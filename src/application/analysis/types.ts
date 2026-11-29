@@ -23,8 +23,8 @@ export interface CallAnalysisAiOptions {
      * - a missing/empty `userApiKey` throws `UserApiKeyMissingError` before any
      *   provider call;
      * - no server key is read anywhere in the call, and
-     *   `fallbackOnProviderFailure` is ignored (the DeepSeek→Gemini fallback
-     *   would bill the server's Gemini key);
+     *   `fallbackOnProviderFailure` is ignored (the DeepSeek→gpt-6-luna fallback
+     *   would bill the server's OpenAI key);
      * - `tier` no longer influences key selection.
      */
     keyPolicy?: KeyPolicy;
@@ -47,7 +47,7 @@ export interface CallAnalysisAiOptions {
     correlationId?: string;
     /**
      * When `true`, a server-key DeepSeek call that fails for provider reasons is
-     * retried once on the Gemini fallback model. **Off by default.** Only callers
+     * retried once on the fallback model (`gpt-6-luna`, server OpenAI key). **Off by default.** Only callers
      * where the user cannot choose the model (SEO prewarm, the ai.siglens.io agent)
      * set it — a user-chosen model must not change silently; its failure should
      * surface so the user can switch models (product decision).

@@ -9,7 +9,7 @@ import { isModelAllowed, requiresByokKey } from '@/domain/tier';
  *   `'byok'`-class model on a non-pro tier falls through to `userApiKey`.
  * - `'byok-only'`: every generation uses the caller's own `userApiKey`, for
  *   any model and any tier. No server key is ever read — not for the call, not
- *   for a retry, not for the DeepSeek→Gemini `providerFallback`. A missing
+ *   for a retry, not for the DeepSeek→`DEEPSEEK_FALLBACK_MODEL` `providerFallback`. A missing
  *   `userApiKey` fails fast, before any provider call.
  *
  * `'byok-only'` changes ONLY who pays. It never changes what is generated or
