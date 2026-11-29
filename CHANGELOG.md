@@ -1,5 +1,13 @@
 # Changelog
 
+# [3.3.0](https://github.com/y0ngha/siglens-core/compare/v3.2.0...v3.3.0) (2026-11-29)
+
+* feat!: 모델 로스터 정리, 구형·프리뷰 6종 퇴역과 회원 등급 교체 (#431) ([a76e515](https://github.com/y0ngha/siglens-core/commit/a76e5150e9de6c8b89615fd7a1c13db2f7d7bd86)), closes [#431](https://github.com/y0ngha/siglens-core/issues/431)
+
+### BREAKING CHANGES
+
+* TierModel/ModelId에서 gemini-3.6-flash, claude-opus-4-8, claude-opus-5, gpt-5.6-sol, gpt-6-sol, gemini-3.1-pro-preview 제거. 후속 id 매핑은 docs/DOMAIN.md 표 참고.
+
 # [3.2.0](https://github.com/y0ngha/siglens-core/compare/v3.1.3...v3.2.0) (2026-11-28)
 
 ### Features
