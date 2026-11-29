@@ -75,14 +75,14 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
 
         expect(mockCacheGet).toHaveBeenCalledWith(
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER)
             )
         );
@@ -95,7 +95,7 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             true
         );
 
@@ -103,7 +103,7 @@ describe('peekAnalysisCache 함수는', () => {
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER),
                 true
             )
@@ -139,14 +139,14 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
 
         expect(mockCacheGet).toHaveBeenCalledWith(
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER)
             )
         );
@@ -159,7 +159,7 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             DEFAULT_TIER,
             TIER_CONFIG,
@@ -170,7 +170,7 @@ describe('peekAnalysisCache 함수는', () => {
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER),
                 undefined,
                 'profit'
@@ -185,14 +185,14 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
 
         expect(mockCacheGet).toHaveBeenCalledWith(
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER)
             )
         );
@@ -205,7 +205,7 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             true,
             DEFAULT_TIER,
             TIER_CONFIG,
@@ -216,7 +216,7 @@ describe('peekAnalysisCache 함수는', () => {
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER),
                 true,
                 'deep-loss'
@@ -231,7 +231,7 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             DEFAULT_TIER,
             TIER_CONFIG,
@@ -243,7 +243,7 @@ describe('peekAnalysisCache 함수는', () => {
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER),
                 undefined,
                 undefined,
@@ -259,14 +259,14 @@ describe('peekAnalysisCache 함수는', () => {
             SYMBOL,
             TIMEFRAME,
             undefined,
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
 
         expect(mockCacheGet).toHaveBeenCalledWith(
             buildAnalysisPeekCacheKey(
                 SYMBOL,
                 TIMEFRAME,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 tierCapKeyPart(DEFAULT_TIER),
                 undefined,
                 undefined,
@@ -439,7 +439,7 @@ describe('peekAnalysisCache 함수는', () => {
                 SYMBOL,
                 TIMEFRAME,
                 undefined,
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 DEFAULT_TIER,
                 TIER_CONFIG,
@@ -453,7 +453,7 @@ describe('peekAnalysisCache 함수는', () => {
                 buildAnalysisPeekCacheKey(
                     SYMBOL,
                     TIMEFRAME,
-                    'gemini-3.6-flash',
+                    'gemini-3.5-flash-lite',
                     tierCapKeyPart(DEFAULT_TIER),
                     undefined,
                     undefined,

@@ -85,9 +85,9 @@ const SERVER_KEY = 'server-key';
 
 /** One model per access class, checked against the registry below. */
 const MODEL_CLASSES = [
-    { access: 'free', model: 'gemini-3.6-flash' },
+    { access: 'free', model: 'gemini-3.5-flash-lite' },
     { access: 'member', model: 'claude-sonnet-5-5' },
-    { access: 'byok', model: 'claude-opus-5' },
+    { access: 'byok', model: 'claude-opus-5-5' },
 ] as const satisfies ReadonlyArray<{ access: string; model: ActiveModelId }>;
 
 const ADAPTERS = [

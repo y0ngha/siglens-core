@@ -35,11 +35,13 @@ const ANALYSIS_MAX_RETRY_DELAY_MS = 30_000;
  * whole prewarm and every free analysis degrades with it — it has gone silent for an hour,
  * and prewarm batches hit their deadline with nothing harvested. Gemini is on a separate vendor, already a server-key
  * analysis model with the same response contract, and the flash tier keeps the
- * fallback cheap (product decision: Gemini 3.6).
+ * fallback cheap (product decision: Gemini 3.8 Flash).
+ *
+ * The fallback's off state is 'low' (hardOff false), so it still spends thinking tokens.
  *
  * @internal
  */
-export const DEEPSEEK_FALLBACK_MODEL: GeminiModelId = 'gemini-3.6-flash';
+export const DEEPSEEK_FALLBACK_MODEL: GeminiModelId = 'gemini-3.8-flash';
 
 /**
  * Whether a DeepSeek failure is worth one attempt on the fallback provider.

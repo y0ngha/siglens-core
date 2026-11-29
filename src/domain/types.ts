@@ -3137,10 +3137,10 @@ export type EffortLevel = 'low' | 'medium' | 'high';
  *
  * Generation-3 Gemini models control thinking with this string rather than a
  * numeric budget. Support is per-model and does NOT follow the version number:
- * `gemini-3.5-flash-lite` and `gemini-3.6-flash` accept `'minimal'` (measured
- * `thoughtsTokenCount === 0`), while `gemini-3.8-flash` and
- * `gemini-3.1-pro-preview` reject it with a 400 and bottom out at
- * `'low'`. Never infer support from the model name — measure it.
+ * `gemini-3.5-flash-lite` accepts `'minimal'` (measured
+ * `thoughtsTokenCount === 0`), while `gemini-3.8-flash` and `gemini-4-argon`
+ * reject it with a 400 and bottom out at `'low'`. Never infer support from the
+ * model name — measure it.
  */
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
 
@@ -3472,9 +3472,7 @@ export function resolveReasoningConfig<TModes extends ReasoningModes<unknown>>(
  * AI model identifiers allowed by tier gating.
  */
 export type TierModel =
-    | 'gemini-3.1-pro-preview'
     | 'gemini-3.5-flash-lite'
-    | 'gemini-3.6-flash'
     | 'gemini-3.8-flash'
     | 'gemini-4-argon'
     | 'gemini-4-carbon'
@@ -3482,13 +3480,9 @@ export type TierModel =
     | 'gemini-4-hydrogen'
     | 'claude-haiku-5-5'
     | 'claude-sonnet-5-5'
-    | 'claude-opus-4-8'
-    | 'claude-opus-5'
     | 'claude-opus-5-5'
     | 'claude-fable-5-2'
     | 'gpt-6-luna'
-    | 'gpt-6-sol'
-    | 'gpt-5.6-sol'
     | 'gpt-6.2-astra'
     | 'gpt-6.2-sol'
     | 'deepseek-v4.1-flash'

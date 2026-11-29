@@ -41,7 +41,7 @@ export interface CallAiProviderOptions {
      * the application layer enforces this invariant.
      */
     serverApiKey: string | undefined;
-    /** Model identifier (e.g. `'gemini-3.6-flash'`, `'gpt-5.6-sol'`, `'claude-opus-5'`). */
+    /** Model identifier (e.g. `'gemini-3.8-flash'`, `'gpt-6.2-sol'`, `'claude-opus-5-5'`). */
     model: string;
     /** Prompt contents — plain string or role-tagged turn list. */
     contents: AiContents;

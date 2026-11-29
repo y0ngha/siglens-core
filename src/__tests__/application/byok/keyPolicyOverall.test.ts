@@ -69,9 +69,9 @@ const USER_KEY = 'user-key';
 const SERVER_KEY = 'server-key';
 
 const MODEL_CLASSES = [
-    { access: 'free', model: 'gemini-3.6-flash' },
+    { access: 'free', model: 'gemini-3.5-flash-lite' },
     { access: 'member', model: 'claude-sonnet-5-5' },
-    { access: 'byok', model: 'claude-opus-5' },
+    { access: 'byok', model: 'claude-opus-5-5' },
 ] as const;
 
 const ADAPTERS = [
@@ -170,7 +170,7 @@ function options(
     return {
         symbol: 'AAPL',
         timeframe: '1Day',
-        modelId: 'gemini-3.6-flash',
+        modelId: 'gemini-3.5-flash-lite',
         technical: {},
         newsItems: [newsItem],
         upcomingCalendar: [],
@@ -289,7 +289,7 @@ describe('runOverallAnalysis — keyPolicy: byok-only', () => {
                 news: loosened,
                 options: {
                     ...(loosened as object),
-                    modelId: 'gemini-3.6-flash',
+                    modelId: 'gemini-3.5-flash-lite',
                 },
             })
         );
@@ -350,7 +350,7 @@ describe('runOverallAnalysis — keyPolicy: byok-only', () => {
 
         const result = await runOverallAnalysis(
             options({
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
                 keyPolicy: 'byok-only',
                 skipEnqueueIfMiss: true,
@@ -365,7 +365,7 @@ describe('runOverallAnalysis — keyPolicy: byok-only', () => {
     it('a keyless cache probe ends at miss_no_trigger on a miss, with no provider call', async () => {
         const result = await runOverallAnalysis(
             options({
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
                 keyPolicy: 'byok-only',
                 skipEnqueueIfMiss: true,
@@ -380,7 +380,7 @@ describe('runOverallAnalysis — keyPolicy: byok-only', () => {
     it('the default policy still denies a keyless byok-class probe up front', async () => {
         const result = await runOverallAnalysis(
             options({
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
                 skipEnqueueIfMiss: true,
             })
@@ -437,14 +437,14 @@ describe('runOverallAnalysis — default keyPolicy is unchanged', () => {
     it('a byok-class model on a non-pro tier is still denied without a key and uses the user key with one', async () => {
         await expect(
             runOverallAnalysis(
-                options({ modelId: 'claude-opus-5', tier: 'free' })
+                options({ modelId: 'claude-opus-5-5', tier: 'free' })
             )
         ).resolves.toMatchObject({ status: 'key_error' });
         expect(dispatchKeys()).toHaveLength(0);
 
         const result = await runOverallAnalysis(
             options({
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
                 userApiKey: USER_KEY,
             })

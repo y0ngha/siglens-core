@@ -44,7 +44,7 @@ const mockCacheProvider = {
     delete: vi.fn(),
 };
 
-const mockModelId: TierModel = 'gemini-3.6-flash';
+const mockModelId: TierModel = 'gemini-3.5-flash-lite';
 
 function makeEnrichedNewsItem(id: string): EnrichedNewsItem {
     return {
@@ -315,7 +315,7 @@ describe('runNewsAnalysis', () => {
         it('비-pro 티어가 BYOK 모델을 키 없이 요청하면 key_error를 반환하고 아무것도 로드하지 않는다', async () => {
             const result = await runNewsAnalysis({
                 ...baseArgs(),
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
             });
@@ -324,7 +324,7 @@ describe('runNewsAnalysis', () => {
                 status: 'key_error',
                 code: 'user_api_key_required',
                 error: expect.any(String),
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
             });
             expect(mockLoadSkillsCached).not.toHaveBeenCalled();
@@ -335,7 +335,7 @@ describe('runNewsAnalysis', () => {
         it('BYOK 모델이라도 userApiKey가 있으면 통과하고 키를 LLM 호출에 전달한다', async () => {
             const result = await runNewsAnalysis({
                 ...baseArgs(),
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
                 userApiKey: 'usr-key',
@@ -344,7 +344,7 @@ describe('runNewsAnalysis', () => {
             expect(result.status).toBe('done');
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    model: 'gemini-3.1-pro-preview',
+                    model: 'gemini-4-hydrogen',
                     userApiKey: 'usr-key',
                 })
             );
@@ -597,7 +597,7 @@ describe('runNewsAnalysis', () => {
             await runNewsAnalysis(baseArgs());
 
             expect(mockCacheGet).toHaveBeenCalledWith(
-                'v1:analysis:news:AAPL:gemini-3.6-flash:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
             );
         });
 
@@ -608,7 +608,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const keyOf = (tierPart: string) =>
-                `v1:analysis:news:AAPL:gemini-3.6-flash:p12:${hashAnalysisInput(
+                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:${hashAnalysisInput(
                     `${tierPart}|news-001|2026-07-25|[]`
                 )}`;
 
@@ -631,13 +631,13 @@ describe('runNewsAnalysis', () => {
             };
             const estimated = await keyFor(false);
             expect(estimated).not.toBe(
-                'v1:analysis:news:AAPL:gemini-3.6-flash:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
             );
             expect(await keyFor(true)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.6-flash:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
             );
             expect(await keyFor(undefined)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.6-flash:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
             );
         });
 
@@ -664,7 +664,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const base =
-                'v1:analysis:news:AAPL:gemini-3.6-flash:p12:3fc13d9bc9585d20';
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20';
             expect(await keyFor({ instrumentKind: 'company' })).toBe(base);
             expect(await keyFor({ instrumentKind: 'fund' })).not.toBe(base);
             expect(

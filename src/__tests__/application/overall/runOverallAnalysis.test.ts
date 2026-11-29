@@ -1208,14 +1208,14 @@ describe('runOverallAnalysis', () => {
         it('BYOK 모델 + 비-pro 티어 + 키 없음 → key_error, 축을 돌리지 않는다', async () => {
             const result = await runOverallAnalysis({
                 ...baseOptions(),
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
             });
 
             expect(result).toMatchObject({
                 status: 'key_error',
                 code: 'user_api_key_required',
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
             });
             expect(mockRunAnalysisForOverall).not.toHaveBeenCalled();
@@ -1225,7 +1225,7 @@ describe('runOverallAnalysis', () => {
         it('BYOK 모델이라도 userApiKey가 있으면 통과하고 그 키로 LLM을 호출한다', async () => {
             const result = await runOverallAnalysis({
                 ...baseOptions(),
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
                 userApiKey: 'sk-user',
             });
@@ -1233,7 +1233,7 @@ describe('runOverallAnalysis', () => {
             expect(result.status).toBe('done');
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    model: 'claude-opus-5',
+                    model: 'claude-opus-5-5',
                     userApiKey: 'sk-user',
                 })
             );
@@ -1572,7 +1572,7 @@ describe('runOverallAnalysis', () => {
                 status: 'key_error',
                 code: 'user_api_key_required',
                 error: 'key required',
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
             };
             mockRunAnalysisForOverall.mockResolvedValueOnce(keyError);
@@ -1623,7 +1623,7 @@ describe('runOverallAnalysis', () => {
                 status: 'key_error',
                 code: 'user_api_key_required',
                 error: 'key required',
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
             };
             mockRunFundamentalAnalysis.mockResolvedValueOnce(keyError);
@@ -1642,7 +1642,7 @@ describe('runOverallAnalysis', () => {
                 status: 'key_error',
                 code: 'user_api_key_required',
                 error: 'key required',
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
             };
             mockRunNewsAnalysis.mockResolvedValueOnce(keyError);
@@ -1671,7 +1671,7 @@ describe('runOverallAnalysis', () => {
                     status: 'key_error',
                     code: 'user_api_key_required',
                     error: 'key required',
-                    modelId: 'claude-opus-5',
+                    modelId: 'claude-opus-5-5',
                     tier: 'free',
                 },
             ],

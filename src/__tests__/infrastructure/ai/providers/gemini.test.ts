@@ -320,14 +320,15 @@ describe('callGemini thinkingConfig', () => {
 });
 
 // Gemini 4 rows (`low`/`high` measured on `models.generateContent`, 2026-11-21
-// 02:55 KST): the default state is `high`, the off state floors at `low`
+// 02:55 KST): the default state is `high` (`low` for the server-paid member row
+// `gemini-4-hydrogen`, which defaults off), the off state floors at `low`
 // because `minimal` is documented as unsupported on Gemini 4 (per vendor docs,
 // not sent).
 describe.each([
-    'gemini-4-carbon',
-    'gemini-4-neon',
-    'gemini-4-hydrogen',
-] as const)('callGemini request shape — %s', model => {
+    ['gemini-4-carbon', 'HIGH'],
+    ['gemini-4-neon', 'HIGH'],
+    ['gemini-4-hydrogen', 'LOW'],
+] as const)('callGemini request shape — %s', (model, defaultLevel) => {
     beforeEach(() => {
         mockGenerateContent.mockClear();
     });
@@ -345,14 +346,14 @@ describe.each([
         return last[0];
     }
 
-    it('sends thinkingLevel HIGH by default and never a budget', async () => {
+    it('sends the default thinkingLevel and never a budget', async () => {
         mockGenerateContent.mockResolvedValueOnce(SUCCESS);
 
         await callGemini('prompt', { model, apiKey: 'key' });
 
         const request = lastSentRequest();
         expect(request.model).toBe(model);
-        expect(request.config.thinkingConfig.thinkingLevel).toBe('HIGH');
+        expect(request.config.thinkingConfig.thinkingLevel).toBe(defaultLevel);
         expect(request.config.thinkingConfig).not.toHaveProperty(
             'thinkingBudget'
         );

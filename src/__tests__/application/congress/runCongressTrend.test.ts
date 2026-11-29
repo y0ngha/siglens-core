@@ -78,7 +78,7 @@ const mockCachedResult = {
 
 const BASE_OPTIONS = {
     symbol: 'AAPL',
-    modelId: 'gemini-3.6-flash' as const,
+    modelId: 'gemini-3.5-flash-lite' as const,
     dataProvider: mockDataProvider,
 };
 
@@ -454,7 +454,7 @@ describe('runCongressTrend', () => {
 
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    model: 'gemini-3.6-flash',
+                    model: 'gemini-3.5-flash-lite',
                     tier: 'member',
                     userApiKey: 'usr-key',
                 })

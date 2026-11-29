@@ -38,22 +38,22 @@ import { callChatGPTWithRetry } from '@/infrastructure/ai/retry/openaiRetry';
 const OK = '{"ok":true}';
 
 /** free 모델(서버 키 경로) — tier와 무관하게 서버 키를 쓴다. */
-const GEMINI_FREE = 'gemini-3.6-flash';
+const GEMINI_FREE = 'gemini-3.5-flash-lite';
 /**
  * 추론을 완전히 끌 수 있는 Gemini 모델 — `reasoning.off`가 `'minimal'`이고
  * 실측 사고 토큰이 0이다.
  */
-const GEMINI_HARD_OFF = 'gemini-3.6-flash';
+const GEMINI_HARD_OFF = 'gemini-3.5-flash-lite';
 /**
  * 추론을 완전히 끄지 못하는 Gemini 모델 — `'minimal'`을 400으로 거부해
  * `reasoning.off`가 `'low'`이고, 그 상태에서도 사고 토큰을 소비한다
  * (`hardOff: false`, 실측).
  */
-const GEMINI_PARTIAL_OFF = 'gemini-3.1-pro-preview';
+const GEMINI_PARTIAL_OFF = 'gemini-4-hydrogen';
 const DEEPSEEK_FREE = 'deepseek-v4.1-flash';
 /** premium 모델 — non-pro tier에서는 BYOK가 필요하다. */
-const CLAUDE_PREMIUM = 'claude-opus-5';
-const GPT_PREMIUM = 'gpt-5.6-sol';
+const CLAUDE_PREMIUM = 'claude-opus-5-5';
+const GPT_PREMIUM = 'gpt-6.2-sol';
 
 function deepseekOptions(): Record<string, unknown> {
     return vi.mocked(callDeepSeekWithRetry).mock.calls[0][3] as Record<
@@ -167,7 +167,7 @@ describe('callAnalysisAi — reasoning 해석', () => {
     });
 
     it('완전히 끄지 못하는 모델은 off level까지만 내리고 경고한다', async () => {
-        // gemini-3.1-pro-preview는 'minimal'을 400으로 거부한다. 요청을 죽이는 대신
+        // gemini-4-hydrogen는 'minimal'을 400으로 거부한다. 요청을 죽이는 대신
         // 그 모델이 받는 최저 level('low')로 내리고, 사용자가 "껐다"고 오해하지
         // 않도록 한 번 경고한다.
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -254,7 +254,7 @@ describe('callAnalysisAi — reasoning 해석', () => {
     it('reasoning=false는 claude를 disabled로, gpt를 effort:none으로 내린다', async () => {
         await callAnalysisAi({
             prompt: 'p',
-            model: CLAUDE_PREMIUM,
+            model: 'claude-haiku-5-5',
             tier: 'pro',
             reasoning: false,
         });
@@ -262,11 +262,32 @@ describe('callAnalysisAi — reasoning 해석', () => {
 
         await callAnalysisAi({
             prompt: 'p',
-            model: GPT_PREMIUM,
+            model: 'gpt-6-luna',
             tier: 'pro',
             reasoning: false,
         });
         expect(chatgptOptions().reasoning).toEqual({ effort: 'none' });
+    });
+
+    it('reasoning=false는 끌 수 없는 모델을 스펙의 최저 강도로 내린다', async () => {
+        await callAnalysisAi({
+            prompt: 'p',
+            model: CLAUDE_PREMIUM,
+            tier: 'pro',
+            reasoning: false,
+        });
+        expect(claudeOptions().reasoning).toEqual({
+            mode: 'adaptive',
+            effort: 'low',
+        });
+
+        await callAnalysisAi({
+            prompt: 'p',
+            model: GPT_PREMIUM,
+            tier: 'pro',
+            reasoning: false,
+        });
+        expect(chatgptOptions().reasoning).toEqual({ effort: 'low' });
     });
 
     it('reasoning=true는 claude/gpt에서도 스펙 on을 적용한다', async () => {
@@ -569,8 +590,10 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
         expect(callGeminiWithRetry).toHaveBeenCalledTimes(1);
         const [, model, key] = vi.mocked(callGeminiWithRetry).mock.calls[0];
         expect(model).toBe(DEEPSEEK_FALLBACK_MODEL);
-        expect(model).toBe('gemini-3.6-flash');
+        expect(model).toBe('gemini-3.8-flash');
         expect(key).toBe('server-gemini');
+        // off resolves to 'low' for gemini-3.8-flash (hardOff false), never 'minimal'.
+        expect(geminiOptions().levelRef).toEqual({ current: 'low' });
     });
 
     it('5xx 재시도 소진·네트워크 오류도 폴백한다', async () => {

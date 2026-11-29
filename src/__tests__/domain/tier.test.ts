@@ -242,7 +242,7 @@ describe('tier', () => {
 
     describe('isModelAllowed', () => {
         it('allows all models when restrictions are disabled', () => {
-            expect(isModelAllowed('free', 'claude-opus-5')).toBe(true);
+            expect(isModelAllowed('free', 'claude-opus-5-5')).toBe(true);
         });
 
         it('ignores granular timeframe and information-depth restrictions', () => {
@@ -254,7 +254,9 @@ describe('tier', () => {
                 },
             };
 
-            expect(isModelAllowed('free', 'claude-opus-5', config)).toBe(true);
+            expect(isModelAllowed('free', 'claude-opus-5-5', config)).toBe(
+                true
+            );
         });
 
         it('checks models when restrictions are enabled', () => {
@@ -262,7 +264,7 @@ describe('tier', () => {
                 isModelAllowed('member', 'claude-sonnet-5-5', restrictedConfig)
             ).toBe(true);
             expect(
-                isModelAllowed('member', 'claude-opus-5', restrictedConfig)
+                isModelAllowed('member', 'claude-opus-5-5', restrictedConfig)
             ).toBe(false);
         });
 
@@ -289,47 +291,42 @@ describe('tier', () => {
             ).toBe(true);
         });
 
-        it('allows gpt-6-sol and gemini-3.8-flash for member tier', () => {
+        it('allows gpt-6.2-sol and gemini-3.8-flash for member tier', () => {
             expect(
-                isModelAllowed('member', 'gpt-6-sol', restrictedConfig)
+                isModelAllowed('member', 'gpt-6.2-sol', restrictedConfig)
             ).toBe(true);
             expect(
                 isModelAllowed('member', 'gemini-3.8-flash', restrictedConfig)
             ).toBe(true);
         });
 
-        it('restricts gpt-6-sol and gemini-3.8-flash from free tier', () => {
-            expect(isModelAllowed('free', 'gpt-6-sol', restrictedConfig)).toBe(
-                false
-            );
+        it('restricts gpt-6.2-sol and gemini-3.8-flash from free tier', () => {
+            expect(
+                isModelAllowed('free', 'gpt-6.2-sol', restrictedConfig)
+            ).toBe(false);
             expect(
                 isModelAllowed('free', 'gemini-3.8-flash', restrictedConfig)
             ).toBe(false);
         });
 
-        it('allows gpt-5.6-sol, gemini-3.1-pro-preview, claude-opus-5 for pro tier', () => {
-            expect(isModelAllowed('pro', 'gpt-5.6-sol', restrictedConfig)).toBe(
+        it('allows gpt-6.2-sol, gemini-4-hydrogen, claude-opus-5-5 for pro tier', () => {
+            expect(isModelAllowed('pro', 'gpt-6.2-sol', restrictedConfig)).toBe(
                 true
             );
             expect(
-                isModelAllowed(
-                    'pro',
-                    'gemini-3.1-pro-preview',
-                    restrictedConfig
-                )
+                isModelAllowed('pro', 'gemini-4-hydrogen', restrictedConfig)
             ).toBe(true);
             expect(
-                isModelAllowed('pro', 'claude-opus-5', restrictedConfig)
+                isModelAllowed('pro', 'claude-opus-5-5', restrictedConfig)
             ).toBe(true);
         });
 
         it('restricts byok models from member tier', () => {
             for (const model of [
-                'gpt-5.6-sol',
-                'claude-opus-4-8',
-                'claude-opus-5',
+                'claude-opus-5-5',
                 'claude-fable-5-2',
                 'gpt-6.2-astra',
+                'gemini-4-argon',
             ] as const) {
                 expect(
                     isModelAllowed('member', model, restrictedConfig),
@@ -344,8 +341,8 @@ describe('tier', () => {
 
         it('restricts byok models from free tier', () => {
             for (const model of [
-                'gpt-5.6-sol',
-                'claude-opus-5',
+                'gpt-6.2-sol',
+                'claude-opus-5-5',
                 'gpt-6.2-astra',
             ] as const) {
                 expect(
@@ -366,13 +363,13 @@ describe('tier', () => {
 
         // isPremiumModel/requiresByokKey는 free 목록 밖이기만 하면 통과하므로
         // member/pro 배치 자체는 검증하지 못한다. 아래 두 테스트가 배치를 고정한다 —
-        // claude-opus-5를 MEMBER_MODELS로 옮기면 반드시 실패해야 한다.
+        // claude-opus-5-5를 MEMBER_MODELS로 옮기면 반드시 실패해야 한다.
         it('places the member models in member but not free', () => {
             for (const model of [
                 'claude-sonnet-5-5',
-                'gpt-6-sol',
+                'gpt-6.2-sol',
                 'gemini-3.8-flash',
-                'gemini-3.1-pro-preview',
+                'gemini-4-hydrogen',
                 'deepseek-v4.1-pro',
             ] as const) {
                 expect(
@@ -386,8 +383,8 @@ describe('tier', () => {
             }
         });
 
-        it('places the 2026-07 flagships in pro only', () => {
-            for (const model of ['claude-opus-5', 'gpt-5.6-sol'] as const) {
+        it('places the byok flagships in pro only', () => {
+            for (const model of ['claude-opus-5-5', 'gpt-6.2-astra'] as const) {
                 expect(
                     isModelAllowed('pro', model, restrictedConfig),
                     model
@@ -413,6 +410,100 @@ describe('tier', () => {
         });
     });
 
+    describe('model roster', () => {
+        const RETIRED_IDS = [
+            'gemini-3.6-flash',
+            'claude-opus-4-8',
+            'claude-opus-5',
+            'gpt-5.6-sol',
+            'gpt-6-sol',
+            'gemini-3.1-pro-preview',
+        ] as const;
+
+        it('lists the free models exactly', () => {
+            expect([...TIER_CONFIG.models.free].sort()).toEqual(
+                [
+                    'gpt-6-luna',
+                    'gemini-3.5-flash-lite',
+                    'deepseek-v4.1-flash',
+                    'claude-haiku-5-5',
+                ].sort()
+            );
+        });
+
+        it('lists the member-only models exactly', () => {
+            const memberOnly = TIER_CONFIG.models.member.filter(
+                model =>
+                    !(TIER_CONFIG.models.free as readonly ModelId[]).includes(
+                        model
+                    )
+            );
+            expect([...memberOnly].sort()).toEqual(
+                [
+                    'gemini-3.8-flash',
+                    'deepseek-v4.1-pro',
+                    'claude-sonnet-5-5',
+                    'gpt-6.2-sol',
+                    'gemini-4-hydrogen',
+                ].sort()
+            );
+        });
+
+        it('lists the byok-only models exactly', () => {
+            const byokOnly = TIER_CONFIG.models.pro.filter(
+                model =>
+                    !(TIER_CONFIG.models.member as readonly ModelId[]).includes(
+                        model
+                    )
+            );
+            expect([...byokOnly].sort()).toEqual(
+                [
+                    'claude-opus-5-5',
+                    'claude-fable-5-2',
+                    'gpt-6.2-astra',
+                    'gemini-4-argon',
+                    'gemini-4-carbon',
+                    'gemini-4-neon',
+                ].sort()
+            );
+        });
+
+        it('has 15 models, each in exactly one list', () => {
+            expect(TIER_CONFIG.models.pro).toHaveLength(15);
+            expect(new Set(TIER_CONFIG.models.pro).size).toBe(15);
+        });
+
+        it('keeps retired ids out of every list, spec and allowed-model result', () => {
+            const everywhere: readonly string[] = [
+                ...TIER_CONFIG.models.free,
+                ...TIER_CONFIG.models.member,
+                ...TIER_CONFIG.models.pro,
+                ...Object.keys(MODEL_SPECS),
+                ...getAllowedModels('free'),
+                ...getAllowedModels('pro', restrictedConfig),
+            ];
+            for (const id of RETIRED_IDS) {
+                expect(everywhere, id).not.toContain(id);
+            }
+        });
+
+        it('serves the moved rows from the server key to members', () => {
+            for (const model of ['gpt-6.2-sol', 'gemini-4-hydrogen'] as const) {
+                expect(getModelAccess(model), model).toBe('member');
+                expect(isModelAllowed('member', model, restrictedConfig)).toBe(
+                    true
+                );
+                expect(isModelAllowed('free', model, restrictedConfig)).toBe(
+                    false
+                );
+                expect(isPremiumModel(model), model).toBe(true);
+                expect(requiresAuth(model), model).toBe(true);
+                expect(requiresByokKey('member', model), model).toBe(false);
+                expect(requiresByokKey('free', model), model).toBe(false);
+            }
+        });
+    });
+
     describe('getModelAccess', () => {
         it('places every model in exactly one access class', () => {
             // The compiler cannot catch a model that exists in MODEL_SPECS but was
@@ -428,7 +519,7 @@ describe('tier', () => {
                 models: { free: [], member: [], pro: [] },
             };
             expect(() =>
-                getModelAccess('claude-opus-5', emptyLists)
+                getModelAccess('claude-opus-5-5', emptyLists)
             ).toThrowError(/not present in any tier model list/);
         });
 
@@ -437,7 +528,6 @@ describe('tier', () => {
                 'gpt-6-luna',
                 'gemini-3.5-flash-lite',
                 'deepseek-v4.1-flash',
-                'gemini-3.6-flash',
                 'claude-haiku-5-5',
             ] as const) {
                 expect(getModelAccess(model), model).toBe('free');
@@ -449,8 +539,8 @@ describe('tier', () => {
                 'gemini-3.8-flash',
                 'deepseek-v4.1-pro',
                 'claude-sonnet-5-5',
-                'gpt-6-sol',
-                'gemini-3.1-pro-preview',
+                'gpt-6.2-sol',
+                'gemini-4-hydrogen',
             ] as const) {
                 expect(getModelAccess(model), model).toBe('member');
             }
@@ -458,17 +548,12 @@ describe('tier', () => {
 
         it('classifies the byok models', () => {
             for (const model of [
-                'gpt-5.6-sol',
-                'claude-opus-4-8',
-                'claude-opus-5',
                 'claude-opus-5-5',
                 'claude-fable-5-2',
                 'gpt-6.2-astra',
-                'gpt-6.2-sol',
                 'gemini-4-argon',
                 'gemini-4-carbon',
                 'gemini-4-neon',
-                'gemini-4-hydrogen',
             ] as const) {
                 expect(getModelAccess(model), model).toBe('byok');
             }
@@ -494,8 +579,7 @@ describe('tier', () => {
         it('defaults free and member models to reasoning off', () => {
             // Server-key classes must not spend thinking tokens unasked.
             for (const model of Object.keys(MODEL_SPECS) as ModelId[]) {
-                const access = getModelAccess(model);
-                if (access === 'byok') continue;
+                if (getModelAccess(model) === 'byok') continue;
                 expect(MODEL_SPECS[model].reasoning.default, model).toBe('off');
             }
         });
@@ -510,7 +594,7 @@ describe('tier', () => {
 
     describe('isPremiumModel', () => {
         it('returns false for free models', () => {
-            expect(isPremiumModel('gemini-3.6-flash')).toBe(false);
+            expect(isPremiumModel('gemini-3.5-flash-lite')).toBe(false);
             expect(isPremiumModel('claude-haiku-5-5')).toBe(false);
         });
 
@@ -518,7 +602,7 @@ describe('tier', () => {
             // "Premium" means "not free" — it spans both paid-by-server member
             // models and user-key byok models.
             expect(isPremiumModel('claude-sonnet-5-5')).toBe(true);
-            expect(isPremiumModel('claude-opus-5')).toBe(true);
+            expect(isPremiumModel('claude-opus-5-5')).toBe(true);
         });
 
         it('is the inverse of isFreeModel for every model', () => {
@@ -535,8 +619,10 @@ describe('tier', () => {
                     enableTierRestrictions: true,
                 },
             };
-            expect(isPremiumModel('claude-opus-5', restricted)).toBe(true);
-            expect(isPremiumModel('gemini-3.6-flash', restricted)).toBe(false);
+            expect(isPremiumModel('claude-opus-5-5', restricted)).toBe(true);
+            expect(isPremiumModel('gemini-3.5-flash-lite', restricted)).toBe(
+                false
+            );
         });
     });
 
@@ -553,9 +639,10 @@ describe('tier', () => {
     describe('requiresByokKey', () => {
         it('is false for free models on every tier', () => {
             for (const tier of ['free', 'member', 'pro'] as const) {
-                expect(requiresByokKey(tier, 'gemini-3.6-flash'), tier).toBe(
-                    false
-                );
+                expect(
+                    requiresByokKey(tier, 'gemini-3.5-flash-lite'),
+                    tier
+                ).toBe(false);
             }
         });
 
@@ -565,8 +652,9 @@ describe('tier', () => {
             // true here, forcing members to supply a key for models we pay for.
             for (const model of [
                 'claude-sonnet-5-5',
-                'gpt-6-sol',
+                'gpt-6.2-sol',
                 'gemini-3.8-flash',
+                'gemini-4-hydrogen',
                 'deepseek-v4.1-pro',
             ] as const) {
                 expect(requiresByokKey('free', model), model).toBe(false);
@@ -576,11 +664,12 @@ describe('tier', () => {
 
         it('is true for byok models on non-pro tiers', () => {
             for (const model of [
-                'gpt-5.6-sol',
-                'claude-opus-4-8',
-                'claude-opus-5',
+                'claude-opus-5-5',
                 'claude-fable-5-2',
                 'gpt-6.2-astra',
+                'gemini-4-argon',
+                'gemini-4-carbon',
+                'gemini-4-neon',
             ] as const) {
                 expect(requiresByokKey('free', model), model).toBe(true);
                 expect(requiresByokKey('member', model), model).toBe(true);
@@ -603,9 +692,9 @@ describe('tier', () => {
                     enableTierRestrictions: true,
                 },
             };
-            expect(requiresByokKey('member', 'claude-opus-5', restricted)).toBe(
-                true
-            );
+            expect(
+                requiresByokKey('member', 'claude-opus-5-5', restricted)
+            ).toBe(true);
             expect(
                 requiresByokKey('member', 'claude-sonnet-5-5', restricted)
             ).toBe(false);

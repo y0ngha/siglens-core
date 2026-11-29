@@ -86,7 +86,7 @@ function isEmptyOverall(result: OverallAnalysisResponse): boolean {
  *     'AAPL',
  *     'Apple Inc.',
  *     '1Day',
- *     'gemini-3.6-flash'
+ *     'gemini-3.8-flash'
  * );
  * if (cached !== null) return cached; // serve in SSR at zero cost
  * ```

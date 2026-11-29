@@ -54,10 +54,10 @@ import type { ModelRunResult } from './runModels';
 import { maxOf, minOf } from '@/domain/extent';
 
 /**
- * Judge model — Claude Opus, resolved from `MODEL_SPECS['claude-opus-4-8']`
+ * Judge model — Claude Opus, resolved from `MODEL_SPECS['claude-opus-5-5']`
  * (the exact Opus id currently configured for production use).
  */
-const JUDGE_MODEL = 'claude-opus-4-8' as const;
+const JUDGE_MODEL = 'claude-opus-5-5' as const;
 const JUDGE_MAX_TOKENS = 4_096;
 const RETRY_DELAY_MS = 2_000;
 

@@ -75,7 +75,7 @@ const CACHED_RESULT = { ...RAW_RESULT, summaryKo: '캐시된 요약.' };
 
 const BASE_OPTIONS = {
     symbol: 'AAPL',
-    modelId: 'gemini-3.6-flash' as const,
+    modelId: 'gemini-3.5-flash-lite' as const,
     dataProvider,
 };
 
@@ -170,7 +170,7 @@ describe('runInvestorFlowsAnalysis', () => {
             expect(mockCacheGet).toHaveBeenCalledWith(
                 buildInvestorFlowsCacheKey(
                     'AAPL',
-                    'gemini-3.6-flash',
+                    'gemini-3.5-flash-lite',
                     true,
                     'en',
                     false
@@ -306,7 +306,7 @@ describe('runInvestorFlowsAnalysis', () => {
             await runInvestorFlowsAnalysis(BASE_OPTIONS);
             await vi.waitFor(() =>
                 expect(mockCacheSet).toHaveBeenCalledWith(
-                    buildInvestorFlowsCacheKey('AAPL', 'gemini-3.6-flash'),
+                    buildInvestorFlowsCacheKey('AAPL', 'gemini-3.5-flash-lite'),
                     expect.objectContaining({
                         summaryKo: RAW_RESULT.summaryKo,
                     }),
@@ -542,7 +542,7 @@ describe('runInvestorFlowsAnalysis', () => {
                 squeezeContext: { dailyBars: dailyBars({ count: 25 }) },
             });
             expect(mockCacheGet).toHaveBeenLastCalledWith(
-                buildInvestorFlowsCacheKey('005930.KS', 'gemini-3.6-flash')
+                buildInvestorFlowsCacheKey('005930.KS', 'gemini-3.5-flash-lite')
             );
         });
 

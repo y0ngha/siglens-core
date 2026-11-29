@@ -261,8 +261,10 @@ describe('computeEffectiveTtl — 세션별 만료', () => {
 
 describe('cache key builders', () => {
     it('buildAnalysisCacheKey includes model identifier and prompt-template version', () => {
-        expect(buildAnalysisCacheKey('AAPL', '1Hour', 'gemini-3.6-flash')).toBe(
-            `analysis:AAPL:1Hour:gemini-3.6-flash:${PROMPT_TEMPLATE_VERSION}`
+        expect(
+            buildAnalysisCacheKey('AAPL', '1Hour', 'gemini-3.5-flash-lite')
+        ).toBe(
+            `analysis:AAPL:1Hour:gemini-3.5-flash-lite:${PROMPT_TEMPLATE_VERSION}`
         );
     });
 
@@ -376,31 +378,31 @@ describe('cache key builders', () => {
 
 describe('new analysis cache keys', () => {
     it('returns {v}:analysis:fundamental:{symbol}:{model}:{promptVersion} format', () => {
-        const a = buildFundamentalCacheKey('AAPL', 'gemini-3.1-pro-preview');
+        const a = buildFundamentalCacheKey('AAPL', 'gemini-4-hydrogen');
         expect(a).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:fundamental:AAPL:gemini-3.1-pro-preview:${FUNDAMENTAL_PROMPT_TEMPLATE_VERSION}`
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:fundamental:AAPL:gemini-4-hydrogen:${FUNDAMENTAL_PROMPT_TEMPLATE_VERSION}`
         );
     });
 
     it('buildNewsCacheKey same shape with version prefix', () => {
-        expect(buildNewsCacheKey('AAPL', 'gemini-3.1-pro-preview', 'h2')).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:news:AAPL:gemini-3.1-pro-preview:${NEWS_PROMPT_TEMPLATE_VERSION}:h2`
+        expect(buildNewsCacheKey('AAPL', 'gemini-4-hydrogen', 'h2')).toBe(
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:news:AAPL:gemini-4-hydrogen:${NEWS_PROMPT_TEMPLATE_VERSION}:h2`
         );
     });
 
     it('buildOverallCacheKey includes timeframe and version prefix', () => {
         expect(
-            buildOverallCacheKey('AAPL', '5Min', 'gemini-3.1-pro-preview', 'h3')
+            buildOverallCacheKey('AAPL', '5Min', 'gemini-4-hydrogen', 'h3')
         ).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:AAPL:5Min:gemini-3.1-pro-preview:${OVERALL_PROMPT_TEMPLATE_VERSION}:h3`
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:AAPL:5Min:gemini-4-hydrogen:${OVERALL_PROMPT_TEMPLATE_VERSION}:h3`
         );
     });
 
     it('buildOverallPeekCacheKey is content-free (no input hash) with peek segment and version prefix', () => {
         expect(
-            buildOverallPeekCacheKey('AAPL', '5Min', 'gemini-3.1-pro-preview')
+            buildOverallPeekCacheKey('AAPL', '5Min', 'gemini-4-hydrogen')
         ).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:peek:AAPL:5Min:gemini-3.1-pro-preview:${OVERALL_PROMPT_TEMPLATE_VERSION}`
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:peek:AAPL:5Min:gemini-4-hydrogen:${OVERALL_PROMPT_TEMPLATE_VERSION}`
         );
     });
 
@@ -409,11 +411,11 @@ describe('new analysis cache keys', () => {
             buildAnalysisPeekCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'free'
             )
         ).toBe(
-            `analysis:peek:AAPL:1Day:gemini-3.6-flash:${PROMPT_TEMPLATE_VERSION}:free`
+            `analysis:peek:AAPL:1Day:gemini-3.5-flash-lite:${PROMPT_TEMPLATE_VERSION}:free`
         );
     });
 
@@ -421,14 +423,14 @@ describe('new analysis cache keys', () => {
         const base = buildAnalysisPeekCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'free'
         );
         expect(
             buildAnalysisPeekCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'free',
                 true,
                 'profit',
@@ -441,13 +443,13 @@ describe('new analysis cache keys', () => {
         const omitted = buildAnalysisPeekCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'free'
         );
         const ko = buildAnalysisPeekCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'free',
             undefined,
             undefined,
@@ -461,7 +463,7 @@ describe('new analysis cache keys', () => {
             buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'a1b2',
                 true,
                 'profit',
@@ -474,7 +476,7 @@ describe('new analysis cache keys', () => {
             buildAnalysisPeekCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'free',
                 true,
                 'profit',
@@ -493,14 +495,14 @@ describe('new analysis cache keys', () => {
         const base = buildAnalysisPeekCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'free'
         );
         expect(
             buildAnalysisPeekCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'free',
                 undefined,
                 undefined,
@@ -530,16 +532,12 @@ describe('prompt-template versions in technical & fundamental keys', () => {
     });
 
     it('technical key ends with the prompt-template version segment', () => {
-        const key = buildAnalysisCacheKey(
-            'AAPL',
-            '1Day',
-            'gemini-3.1-pro-preview'
-        );
+        const key = buildAnalysisCacheKey('AAPL', '1Day', 'gemini-4-hydrogen');
         expect(key.endsWith(`:${PROMPT_TEMPLATE_VERSION}`)).toBe(true);
     });
 
     it('fundamental key ends with its OWN prompt-template version segment', () => {
-        const key = buildFundamentalCacheKey('AAPL', 'gemini-3.1-pro-preview');
+        const key = buildFundamentalCacheKey('AAPL', 'gemini-4-hydrogen');
         expect(key.endsWith(`:${FUNDAMENTAL_PROMPT_TEMPLATE_VERSION}`)).toBe(
             true
         );
@@ -554,7 +552,7 @@ describe('prompt-template versions in technical & fundamental keys', () => {
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).not.toBe(
             PROMPT_TEMPLATE_VERSION
         );
-        const key = buildFundamentalCacheKey('AAPL', 'gemini-3.1-pro-preview');
+        const key = buildFundamentalCacheKey('AAPL', 'gemini-4-hydrogen');
         expect(key).not.toContain(`:${PROMPT_TEMPLATE_VERSION}`);
     });
 });
@@ -563,12 +561,12 @@ describe('buildFinancialsCacheKey', () => {
     it('includes schema version, symbol, period, model, prompt version, and fingerprint', () => {
         const k = buildFinancialsCacheKey(
             'AAPL',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'annual',
             'sk1'
         );
         expect(k).toContain(
-            ':analysis:financials:AAPL:annual:gemini-3.6-flash:'
+            ':analysis:financials:AAPL:annual:gemini-3.5-flash-lite:'
         );
         expect(k.endsWith(':sk1')).toBe(true);
     });
@@ -576,7 +574,7 @@ describe('buildFinancialsCacheKey', () => {
         expect(
             buildFinancialsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'annual'
             ).endsWith(':sk1')
         ).toBe(false);
@@ -584,12 +582,12 @@ describe('buildFinancialsCacheKey', () => {
     it('annual and quarter produce different keys for the same symbol and model', () => {
         const annualKey = buildFinancialsCacheKey(
             'AAPL',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'annual'
         );
         const quarterKey = buildFinancialsCacheKey(
             'AAPL',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'quarter'
         );
         expect(annualKey).not.toBe(quarterKey);
@@ -618,31 +616,40 @@ describe('currency wording template versions (p32 bump set)', () => {
 
     it('financials and options keys carry the bumped version', () => {
         expect(
-            buildFinancialsCacheKey('AAPL', 'gemini-3.6-flash', 'annual')
-        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.6-flash:p9');
+            buildFinancialsCacheKey('AAPL', 'gemini-3.5-flash-lite', 'annual')
+        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p9');
         expect(
-            buildOptionsCacheKey('AAPL', '2026-11-20', 'gemini-3.6-flash', 'h1')
-        ).toBe('v1:analysis:options:AAPL:2026-11-20:gemini-3.6-flash:p5:h1');
+            buildOptionsCacheKey(
+                'AAPL',
+                '2026-11-20',
+                'gemini-3.5-flash-lite',
+                'h1'
+            )
+        ).toBe(
+            'v1:analysis:options:AAPL:2026-11-20:gemini-3.5-flash-lite:p5:h1'
+        );
     });
 });
 
 describe('buildCongressTrendCacheKey', () => {
     it('skillFingerprint 미제공 시 base key', () => {
-        expect(buildCongressTrendCacheKey('AAPL', 'gemini-3.6-flash')).toBe(
-            `v1:analysis:congress:AAPL:gemini-3.6-flash:${CONGRESS_PROMPT_TEMPLATE_VERSION}`
+        expect(
+            buildCongressTrendCacheKey('AAPL', 'gemini-3.5-flash-lite')
+        ).toBe(
+            `v1:analysis:congress:AAPL:gemini-3.5-flash-lite:${CONGRESS_PROMPT_TEMPLATE_VERSION}`
         );
     });
     it('skillFingerprint 제공 시 suffix 추가', () => {
         expect(
-            buildCongressTrendCacheKey('AAPL', 'gemini-3.6-flash', 'sk1')
+            buildCongressTrendCacheKey('AAPL', 'gemini-3.5-flash-lite', 'sk1')
         ).toBe(
-            `v1:analysis:congress:AAPL:gemini-3.6-flash:${CONGRESS_PROMPT_TEMPLATE_VERSION}:sk1`
+            `v1:analysis:congress:AAPL:gemini-3.5-flash-lite:${CONGRESS_PROMPT_TEMPLATE_VERSION}:sk1`
         );
     });
 });
 
 describe('buildInvestorFlowsCacheKey', () => {
-    const base = `v1:analysis:investorFlows:AAPL:gemini-3.6-flash:${INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION}`;
+    const base = `v1:analysis:investorFlows:AAPL:gemini-3.5-flash-lite:${INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION}`;
 
     it('is on template version p7 (currency wording in non-Korean prompts)', () => {
         expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p7');
@@ -652,7 +659,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 false,
@@ -663,7 +670,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 undefined,
@@ -677,7 +684,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 false,
@@ -687,7 +694,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 undefined,
@@ -697,24 +704,24 @@ describe('buildInvestorFlowsCacheKey', () => {
     });
 
     it('has no skill fingerprint or input hash, so the lookup precedes the snapshot fetch', () => {
-        expect(buildInvestorFlowsCacheKey('AAPL', 'gemini-3.6-flash')).toBe(
-            base
-        );
+        expect(
+            buildInvestorFlowsCacheKey('AAPL', 'gemini-3.5-flash-lite')
+        ).toBe(base);
     });
 
     it('is scoped by symbol and model', () => {
-        expect(buildInvestorFlowsCacheKey('MSFT', 'gemini-3.6-flash')).not.toBe(
-            base
-        );
+        expect(
+            buildInvestorFlowsCacheKey('MSFT', 'gemini-3.5-flash-lite')
+        ).not.toBe(base);
         expect(buildInvestorFlowsCacheKey('AAPL', 'gpt-6-luna')).not.toBe(base);
     });
 
     it('reasoning on appends a suffix; off and omitted match the base key', () => {
         expect(
-            buildInvestorFlowsCacheKey('AAPL', 'gemini-3.6-flash', true)
+            buildInvestorFlowsCacheKey('AAPL', 'gemini-3.5-flash-lite', true)
         ).toBe(`${base}:reason=on`);
         expect(
-            buildInvestorFlowsCacheKey('AAPL', 'gemini-3.6-flash', false)
+            buildInvestorFlowsCacheKey('AAPL', 'gemini-3.5-flash-lite', false)
         ).toBe(base);
     });
 
@@ -722,7 +729,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 'ko'
             )
@@ -730,7 +737,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 'en'
             )
@@ -740,7 +747,7 @@ describe('buildInvestorFlowsCacheKey', () => {
     it('FINRA off appends :finra=off; on and omitted match the base key', () => {
         const off = buildInvestorFlowsCacheKey(
             'AAPL',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             undefined,
             false
@@ -749,7 +756,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 true
@@ -761,7 +768,7 @@ describe('buildInvestorFlowsCacheKey', () => {
         expect(
             buildInvestorFlowsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 true,
                 'en',
                 false
@@ -802,11 +809,11 @@ describe('buildMarketNewsDigestCacheKey 함수는', () => {
         expect(
             buildMarketNewsDigestCacheKey(
                 'crypto',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'abc123'
             )
         ).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:market-news:crypto:gemini-3.6-flash:p9:abc123`
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:market-news:crypto:gemini-3.5-flash-lite:p9:abc123`
         );
     });
 
@@ -848,11 +855,15 @@ describe('buildMarketNewsDigestCacheKey 함수는', () => {
 
 describe('reasoning 토글이 캐시 키에 반영될 때', () => {
     it('buildAnalysisCacheKey: reasoning=true는 :reason=on suffix를 추가한다', () => {
-        const off = buildAnalysisCacheKey('AAPL', '1Day', 'gemini-3.6-flash');
+        const off = buildAnalysisCacheKey(
+            'AAPL',
+            '1Day',
+            'gemini-3.5-flash-lite'
+        );
         const on = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             true
         );
@@ -864,13 +875,13 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         const legacy = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
         expect(
             buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 false
             )
@@ -879,7 +890,7 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
             buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined
             )
@@ -890,24 +901,21 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         const key = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'sk1',
             true
         );
         expect(key).toBe(
-            `analysis:AAPL:1Day:gemini-3.6-flash:${PROMPT_TEMPLATE_VERSION}:sk1:reason=on`
+            `analysis:AAPL:1Day:gemini-3.5-flash-lite:${PROMPT_TEMPLATE_VERSION}:sk1:reason=on`
         );
     });
 
     it('buildFundamentalCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
-        const legacy = buildFundamentalCacheKey(
-            'AAPL',
-            'gemini-3.1-pro-preview'
-        );
+        const legacy = buildFundamentalCacheKey('AAPL', 'gemini-4-hydrogen');
         expect(
             buildFundamentalCacheKey(
                 'AAPL',
-                'gemini-3.1-pro-preview',
+                'gemini-4-hydrogen',
                 undefined,
                 false
             )
@@ -915,7 +923,7 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         expect(
             buildFundamentalCacheKey(
                 'AAPL',
-                'gemini-3.1-pro-preview',
+                'gemini-4-hydrogen',
                 undefined,
                 true
             )
@@ -925,13 +933,13 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
     it('buildFinancialsCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
         const legacy = buildFinancialsCacheKey(
             'AAPL',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'annual'
         );
         expect(
             buildFinancialsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'annual',
                 undefined,
                 false
@@ -940,7 +948,7 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         expect(
             buildFinancialsCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 'annual',
                 undefined,
                 true
@@ -949,11 +957,14 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
     });
 
     it('buildCongressTrendCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
-        const legacy = buildCongressTrendCacheKey('AAPL', 'gemini-3.6-flash');
+        const legacy = buildCongressTrendCacheKey(
+            'AAPL',
+            'gemini-3.5-flash-lite'
+        );
         expect(
             buildCongressTrendCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 false
             )
@@ -961,7 +972,7 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         expect(
             buildCongressTrendCacheKey(
                 'AAPL',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 true
             )
@@ -969,31 +980,27 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
     });
 
     it('buildNewsCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
-        const legacy = buildNewsCacheKey(
-            'AAPL',
-            'gemini-3.1-pro-preview',
-            'h2'
-        );
+        const legacy = buildNewsCacheKey('AAPL', 'gemini-4-hydrogen', 'h2');
         expect(
-            buildNewsCacheKey('AAPL', 'gemini-3.1-pro-preview', 'h2', false)
+            buildNewsCacheKey('AAPL', 'gemini-4-hydrogen', 'h2', false)
         ).toBe(legacy);
-        expect(
-            buildNewsCacheKey('AAPL', 'gemini-3.1-pro-preview', 'h2', true)
-        ).toBe(`${legacy}:reason=on`);
+        expect(buildNewsCacheKey('AAPL', 'gemini-4-hydrogen', 'h2', true)).toBe(
+            `${legacy}:reason=on`
+        );
     });
 
     it('buildOverallCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
         const legacy = buildOverallCacheKey(
             'AAPL',
             '5Min',
-            'gemini-3.1-pro-preview',
+            'gemini-4-hydrogen',
             'h3'
         );
         expect(
             buildOverallCacheKey(
                 'AAPL',
                 '5Min',
-                'gemini-3.1-pro-preview',
+                'gemini-4-hydrogen',
                 'h3',
                 false
             )
@@ -1002,7 +1009,7 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
             buildOverallCacheKey(
                 'AAPL',
                 '5Min',
-                'gemini-3.1-pro-preview',
+                'gemini-4-hydrogen',
                 'h3',
                 true
             )
@@ -1013,23 +1020,13 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         const legacy = buildOverallPeekCacheKey(
             'AAPL',
             '5Min',
-            'gemini-3.1-pro-preview'
+            'gemini-4-hydrogen'
         );
         expect(
-            buildOverallPeekCacheKey(
-                'AAPL',
-                '5Min',
-                'gemini-3.1-pro-preview',
-                false
-            )
+            buildOverallPeekCacheKey('AAPL', '5Min', 'gemini-4-hydrogen', false)
         ).toBe(legacy);
         expect(
-            buildOverallPeekCacheKey(
-                'AAPL',
-                '5Min',
-                'gemini-3.1-pro-preview',
-                true
-            )
+            buildOverallPeekCacheKey('AAPL', '5Min', 'gemini-4-hydrogen', true)
         ).toBe(`${legacy}:reason=on`);
     });
 
@@ -1066,16 +1063,16 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         const legacy = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
         expect(legacy).toBe(
-            `analysis:AAPL:1Day:gemini-3.6-flash:${PROMPT_TEMPLATE_VERSION}`
+            `analysis:AAPL:1Day:gemini-3.5-flash-lite:${PROMPT_TEMPLATE_VERSION}`
         );
         expect(
             buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 undefined
@@ -1087,7 +1084,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         const legacy = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
         const buckets: PositionBucket[] = [
             'deep-profit',
@@ -1100,7 +1097,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
             buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 bucket
@@ -1117,13 +1114,13 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         const key = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'sk1',
             true,
             'profit'
         );
         expect(key).toBe(
-            `analysis:AAPL:1Day:gemini-3.6-flash:${PROMPT_TEMPLATE_VERSION}:sk1:reason=on:pos=profit`
+            `analysis:AAPL:1Day:gemini-3.5-flash-lite:${PROMPT_TEMPLATE_VERSION}:sk1:reason=on:pos=profit`
         );
     });
 
@@ -1131,13 +1128,13 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         const key = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             undefined,
             'deep-loss'
         );
         expect(key).toBe(
-            `analysis:AAPL:1Day:gemini-3.6-flash:${PROMPT_TEMPLATE_VERSION}:pos=deep-loss`
+            `analysis:AAPL:1Day:gemini-3.5-flash-lite:${PROMPT_TEMPLATE_VERSION}:pos=deep-loss`
         );
     });
 
@@ -1216,12 +1213,12 @@ describe('locale이 캐시 키에 반영될 때', () => {
         const omitted = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
         const ko = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             undefined,
             undefined,
@@ -1236,12 +1233,12 @@ describe('locale이 캐시 키에 반영될 때', () => {
             const base = buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash'
+                'gemini-3.5-flash-lite'
             );
             const localized = buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 undefined,
@@ -1257,7 +1254,7 @@ describe('locale이 캐시 키에 반영될 때', () => {
             buildAnalysisCacheKey(
                 'AAPL',
                 '1Day',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 undefined,
                 undefined,
                 undefined,
@@ -1272,7 +1269,7 @@ describe('locale이 캐시 키에 반영될 때', () => {
         const both = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             true,
             undefined,
@@ -1672,12 +1669,12 @@ describe('historyFingerprint이 캐시 키에 반영될 때 (prior-analysis-cont
         const legacy = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash'
+            'gemini-3.5-flash-lite'
         );
         const omitted = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             undefined,
             undefined,
@@ -1691,7 +1688,7 @@ describe('historyFingerprint이 캐시 키에 반영될 때 (prior-analysis-cont
         const base = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             true,
             'profit',
@@ -1700,7 +1697,7 @@ describe('historyFingerprint이 캐시 키에 반영될 때 (prior-analysis-cont
         const historied = buildAnalysisCacheKey(
             'AAPL',
             '1Day',
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             undefined,
             true,
             'profit',

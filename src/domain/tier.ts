@@ -52,15 +52,19 @@ const MEMBER_INFO_DEPTH: readonly TierInfoDepth[] = [...PRO_INFO_DEPTH];
 // 겹치지 않는다. provider 내부 순위가 아니라 절대 단가로 자르는 이유는, provider마다
 // 가격 스케일이 달라 상대 순위로 나누면 싼 모델이 상위 등급에 올라가는 역전이
 // 생기기 때문이다. 구간은 서버가 대납하는 등급에 대한 기준이다 — 선임 모델이 없는
-// 새 id는 서버 대납 여부를 정하기 전까지 byok에 두므로, byok에는 Member 구간
-// 단가의 id(`gpt-6.2-sol`, `gemini-4-hydrogen`)도 들어 있다.
+// 새 id는 서버 대납 여부를 정하기 전까지 byok에 두는 것이 기본이다.
+//
+// ⏳ 2027-01-01: Google이 `gemini-3.8-flash`의 단가를 두 배로 올린다(출력
+// $3.75 → $7.50, 벤더 문서 2026-11-29 확인). 인상 후에도 Member 상한($12)
+// 이하이므로 Member에 그대로 두지만, Free 상한($5)은 넘으므로 Free로 내릴 수
+// 없다. 같은 이유로 Flash 계열의 `gemini-3.6-flash`(같은 날 $7.50)는 Free 구간을
+// 벗어나 퇴역시키고 `gemini-3.5-flash-lite`(출력 $2.50, 인상 없음)로 이었다.
 
 /** 서버 키로 대납하며 비회원도 호출할 수 있는 모델. */
 const FREE_MODELS: readonly TierModel[] = [
     'gpt-6-luna',
     'gemini-3.5-flash-lite',
     'deepseek-v4.1-flash',
-    'gemini-3.6-flash',
     'claude-haiku-5-5',
 ];
 
@@ -75,8 +79,8 @@ const MEMBER_MODELS: readonly TierModel[] = [
     'gemini-3.8-flash',
     'deepseek-v4.1-pro',
     'claude-sonnet-5-5',
-    'gpt-6-sol',
-    'gemini-3.1-pro-preview',
+    'gpt-6.2-sol',
+    'gemini-4-hydrogen',
 ];
 
 /**
@@ -88,17 +92,12 @@ const MEMBER_MODELS: readonly TierModel[] = [
  * 현재는 BYOK 키가 유일한 경로다.
  */
 const BYOK_MODELS: readonly TierModel[] = [
-    'gpt-5.6-sol',
-    'claude-opus-4-8',
-    'claude-opus-5',
     'claude-opus-5-5',
     'claude-fable-5-2',
     'gpt-6.2-astra',
-    'gpt-6.2-sol',
     'gemini-4-argon',
     'gemini-4-carbon',
     'gemini-4-neon',
-    'gemini-4-hydrogen',
 ];
 
 /** 등급별 누적 허용 목록 — 상위 등급은 하위 등급 모델을 모두 포함한다. */

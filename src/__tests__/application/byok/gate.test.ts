@@ -13,25 +13,19 @@ import { USER_API_KEY_REQUIRED_MESSAGE } from '@/application/byok/messages';
 
 describe('buildUserApiKeyRequiredError', () => {
     it('returns correct UserApiKeyRequiredError shape', () => {
-        const result = buildUserApiKeyRequiredError(
-            'member',
-            'gemini-3.1-pro-preview'
-        );
+        const result = buildUserApiKeyRequiredError('member', 'gemini-4-argon');
         expect(result).toEqual({
             status: 'key_error',
             code: 'user_api_key_required',
             error: USER_API_KEY_REQUIRED_MESSAGE,
-            modelId: 'gemini-3.1-pro-preview',
+            modelId: 'gemini-4-argon',
             tier: 'member',
         });
     });
 
     it('returns the same error message regardless of inputs', () => {
-        const a = buildUserApiKeyRequiredError(
-            'member',
-            'gemini-3.1-pro-preview'
-        );
-        const b = buildUserApiKeyRequiredError('free', 'claude-opus-5');
+        const a = buildUserApiKeyRequiredError('member', 'gemini-4-argon');
+        const b = buildUserApiKeyRequiredError('free', 'claude-opus-5-5');
         expect(a.error).toBe(b.error);
         expect(a.error).toBe(USER_API_KEY_REQUIRED_MESSAGE);
     });
@@ -46,7 +40,7 @@ describe('isUserApiKeyGateDeniedAt', () => {
         isUserApiKeyGateDeniedAt(
             stage,
             'free',
-            'claude-opus-5',
+            'claude-opus-5-5',
             TIER_CONFIG,
             userApiKey,
             keyPolicy
@@ -80,18 +74,20 @@ describe('isUserApiKeyGateDenied', () => {
     ) => isUserApiKeyGateDenied(tier, model, TIER_CONFIG, key, policy);
 
     it('tier policy: only a byok-class model on a non-pro tier without a key is denied', () => {
-        expect(deny('claude-opus-5', 'free', undefined)).toBe(true);
-        expect(deny('claude-opus-5', 'free', 'k')).toBe(false);
-        expect(deny('claude-opus-5', 'pro', undefined)).toBe(false);
+        expect(deny('claude-opus-5-5', 'free', undefined)).toBe(true);
+        expect(deny('claude-opus-5-5', 'free', 'k')).toBe(false);
+        expect(deny('claude-opus-5-5', 'pro', undefined)).toBe(false);
         expect(deny('claude-sonnet-5-5', 'free', undefined)).toBe(false);
-        expect(deny('gemini-3.6-flash', 'free', undefined, 'tier')).toBe(false);
+        expect(deny('gemini-3.5-flash-lite', 'free', undefined, 'tier')).toBe(
+            false
+        );
     });
 
     it('byok-only: every model and tier is denied without a (non-empty) key', () => {
         for (const model of [
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'claude-sonnet-5-5',
-            'claude-opus-5',
+            'claude-opus-5-5',
         ] as const) {
             for (const tier of ['free', 'member', 'pro'] as const) {
                 expect(deny(model, tier, undefined, 'byok-only')).toBe(true);
@@ -108,7 +104,7 @@ describe('unknown keyPolicy fails closed', () => {
         expect(
             isUserApiKeyGateDenied(
                 'pro',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 TIER_CONFIG,
                 undefined,
                 bogus
@@ -117,7 +113,7 @@ describe('unknown keyPolicy fails closed', () => {
         expect(
             isUserApiKeyGateDenied(
                 'pro',
-                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
                 TIER_CONFIG,
                 'k',
                 bogus

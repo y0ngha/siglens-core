@@ -33,7 +33,7 @@ const SKILL: Skill = {
 function baseArgs() {
     return {
         category: 'crypto' as const,
-        modelId: 'gemini-3.6-flash' as const,
+        modelId: 'gemini-3.5-flash-lite' as const,
         news: [item('digest-001')],
     };
 }

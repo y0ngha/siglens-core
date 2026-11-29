@@ -35,10 +35,10 @@ vi.mock('@/domain/analysis/modelSpecs', async importOriginal => {
             // 프로덕션 스펙으로 고정하기 위해서다.
             'claude-fable-5-2': actual.MODEL_SPECS['claude-fable-5-2'],
             // 추론 기본 ON(byok 등급 상당) — thinking이 실제로 나가는 경로.
-            'claude-opus-5': {
+            'claude-opus-5-5': {
                 provider: 'claude',
                 thinkingApi: 'adaptive',
-                apiModelId: 'claude-opus-5',
+                apiModelId: 'claude-opus-5-5',
                 maxOutputTokens: 128_000,
                 reasoning: {
                     off: { mode: 'disabled' },
@@ -62,10 +62,10 @@ vi.mock('@/domain/analysis/modelSpecs', async importOriginal => {
             // budget API + 토글 가능(budget > 0) — 프로덕션 스펙에는 아직 이런 행이
             // 없어서, 이 mock이 없으면 어댑터의 `budget_tokens > 0` 분기가 어떤
             // 테스트에서도 실행되지 않는다.
-            'claude-opus-4-8': {
+            'claude-haiku-5-5': {
                 provider: 'claude',
                 thinkingApi: 'budget',
-                apiModelId: 'claude-opus-4-8',
+                apiModelId: 'claude-haiku-5-5',
                 maxOutputTokens: 128_000,
                 temperature: 0,
                 reasoning: {
@@ -100,13 +100,13 @@ vi.mock('@/domain/analysis/systemPrompt', () => ({
 const mockedAnthropic = vi.mocked(Anthropic);
 
 /** 추론 기본 ON인 adaptive 모델. */
-const MODEL_WITH_EFFORT: ClaudeModelId = 'claude-opus-5';
+const MODEL_WITH_EFFORT: ClaudeModelId = 'claude-opus-5-5';
 /** 추론 기본 OFF인 adaptive 모델. */
 const MODEL_DEFAULT_OFF: ClaudeModelId = 'claude-sonnet-5-5';
 /** budget API·토글 불가인 합성 mock 모델 — thinking 블록을 보내지 않는 경로. */
 const MODEL_WITHOUT_THINKING = 'claude-budget-only-mock' as ClaudeModelId;
 /** budget API를 쓰면서 추론을 켤 수 있는 모델(mock 전용). */
-const MODEL_BUDGET_THINKING: ClaudeModelId = 'claude-opus-4-8';
+const MODEL_BUDGET_THINKING: ClaudeModelId = 'claude-haiku-5-5';
 
 function makeStream(response: object) {
     return {
@@ -518,7 +518,7 @@ describe('callClaude', () => {
         });
 
         const call = mockStream.mock.calls[0][0];
-        // claude-opus-5 max output = 128000
+        // claude-opus-5-5 max output = 128000
         expect(call.max_tokens).toBe(128_000);
     });
 

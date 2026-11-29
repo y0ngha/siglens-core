@@ -22,7 +22,7 @@ const mockCacheProvider = {
     delete: vi.fn(),
 };
 
-const mockModelId: TierModel = 'gemini-3.6-flash';
+const mockModelId: TierModel = 'gemini-3.5-flash-lite';
 
 /** Minimal valid OptionsSnapshot with 1 chain and 2 strikes each side. */
 function makeSnapshot(overrides?: Partial<OptionsSnapshot>): OptionsSnapshot {
@@ -505,7 +505,7 @@ describe('runOptionsAnalysis', () => {
         it('비-pro 티어 + BYOK 모델 + userApiKey 없음 → key_error, LLM 미호출', async () => {
             const result = await runOptionsAnalysis({
                 ...baseArgs(),
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
             });
@@ -513,7 +513,7 @@ describe('runOptionsAnalysis', () => {
             expect(result).toMatchObject({
                 status: 'key_error',
                 code: 'user_api_key_required',
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
             });
             expect(mockCallAnalysisAi).not.toHaveBeenCalled();
@@ -524,7 +524,7 @@ describe('runOptionsAnalysis', () => {
 
             const result = await runOptionsAnalysis({
                 ...baseArgs(),
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
             });
@@ -535,7 +535,7 @@ describe('runOptionsAnalysis', () => {
         it('userApiKey가 있으면 통과하고 키를 callAnalysisAi에 전달한다', async () => {
             const result = await runOptionsAnalysis({
                 ...baseArgs(),
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
                 userApiKey: 'usr-key',
@@ -545,7 +545,7 @@ describe('runOptionsAnalysis', () => {
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
                 expect.objectContaining({
                     userApiKey: 'usr-key',
-                    model: 'gemini-3.1-pro-preview',
+                    model: 'gemini-4-hydrogen',
                     tier: 'member',
                 })
             );

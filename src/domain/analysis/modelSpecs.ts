@@ -46,7 +46,9 @@ const DEFAULT_TEMPERATURE = 0 as const;
  * Every spec carries both toggle states (`off` / `on`) and which one applies
  * when the caller expresses no preference (`default`). Free- and member-tier
  * models default to `off` so server-key spend stays predictable; BYOK models
- * keep their provider default.
+ * keep their provider default. `gpt-6.2-sol` and `gemini-4-hydrogen` are member
+ * rows, so like every server-paid row they default to `off`; both have
+ * `hardOff: false`, so `off` still spends thinking tokens at their floor.
  *
  * Two optional flags record what a model genuinely cannot do:
  * - `hardOff: false` — `off` is only the lowest strength the model accepts;
@@ -105,18 +107,6 @@ export const MODEL_SPECS = {
         reasoning: {
             off: { thinking: false },
             on: { thinking: true },
-            default: 'off',
-        },
-    },
-    'gemini-3.6-flash': {
-        provider: 'gemini',
-        apiModelId: 'gemini-3.6-flash',
-        maxOutputTokens: 65_536,
-        reasoning: {
-            // Measured 2026-09-06: `minimal` yields thoughtsTokenCount === 0
-            // (omitting the config entirely yields 418).
-            off: { level: 'minimal' },
-            on: { level: 'high' },
             default: 'off',
         },
     },
@@ -195,27 +185,28 @@ export const MODEL_SPECS = {
             default: 'off',
         },
     },
-    'gpt-6-sol': {
+    'gpt-6.2-sol': {
         provider: 'chatgpt',
-        // Explicit variant id, never an alias: a provider can silently
-        // repoint an alias, and this repo binds analysis cache keys and
-        // response characteristics to the model id.
-        apiModelId: 'gpt-6-sol',
+        apiModelId: 'gpt-6.2-sol',
         maxOutputTokens: 128_000,
+        // Measured live 2026-11-21 02:57 KST on the Responses API
+        // (`/v1/responses`): same result as `gpt-6.2-astra` for `low` and
+        // `high` and the `developer` message, and repeat calls with the same
+        // prefix read 3,669 of 3,672 input tokens from the cache. Still per
+        // vendor docs, not sent: `none` is rejected, so the floor is `low`.
+        systemPlacement: 'developer_message',
         reasoning: {
-            off: { effort: 'none' },
+            off: { effort: 'low' },
             on: { effort: 'high' },
             default: 'off',
+            hardOff: false,
         },
     },
-    'gemini-3.1-pro-preview': {
+    'gemini-4-hydrogen': {
         provider: 'gemini',
-        apiModelId: 'gemini-3.1-pro-preview',
+        apiModelId: 'gemini-4-hydrogen',
         maxOutputTokens: 65_536,
         reasoning: {
-            // Measured 2026-09-06: rejects both `thinkingBudget: 0`
-            // ("This model only works in thinking mode") and `minimal`.
-            // `low` is the floor and still spends ~400 thought tokens.
             off: { level: 'low' },
             on: { level: 'high' },
             default: 'off',
@@ -224,41 +215,6 @@ export const MODEL_SPECS = {
     },
 
     // ---------------------------------------------------------------- byok
-    'gpt-5.6-sol': {
-        provider: 'chatgpt',
-        apiModelId: 'gpt-5.6-sol',
-        maxOutputTokens: 128_000,
-        reasoning: {
-            off: { effort: 'none' },
-            on: { effort: 'high' },
-            default: 'on',
-        },
-    },
-    'claude-opus-4-8': {
-        provider: 'claude',
-        thinkingApi: 'adaptive',
-        apiModelId: 'claude-opus-4-8',
-        maxOutputTokens: 128_000,
-        reasoning: {
-            off: { mode: 'disabled' },
-            on: { mode: 'adaptive', effort: 'high' },
-            default: 'on',
-        },
-    },
-    'claude-opus-5': {
-        provider: 'claude',
-        thinkingApi: 'adaptive',
-        apiModelId: 'claude-opus-5',
-        maxOutputTokens: 128_000,
-        reasoning: {
-            // Opus 5 accepts `thinking: {type:'disabled'}` only while effort is
-            // `high` or lower; pairing it with `xhigh`/`max` returns a 400.
-            // Revisit this row if `on.effort` is ever raised past `high`.
-            off: { mode: 'disabled' },
-            on: { mode: 'adaptive', effort: 'high' },
-            default: 'on',
-        },
-    },
     'claude-opus-5-5': {
         provider: 'claude',
         thinkingApi: 'adaptive',
@@ -315,23 +271,6 @@ export const MODEL_SPECS = {
             hardOff: false,
         },
     },
-    'gpt-6.2-sol': {
-        provider: 'chatgpt',
-        apiModelId: 'gpt-6.2-sol',
-        maxOutputTokens: 128_000,
-        // Measured live 2026-11-21 02:57 KST on the Responses API
-        // (`/v1/responses`): same result as `gpt-6.2-astra` for `low` and
-        // `high` and the `developer` message, and repeat calls with the same
-        // prefix read 3,669 of 3,672 input tokens from the cache. Still per
-        // vendor docs, not sent: `none` is rejected, so the floor is `low`.
-        systemPlacement: 'developer_message',
-        reasoning: {
-            off: { effort: 'low' },
-            on: { effort: 'high' },
-            default: 'on',
-            hardOff: false,
-        },
-    },
     'gemini-4-argon': {
         provider: 'gemini',
         apiModelId: 'gemini-4-argon',
@@ -345,7 +284,7 @@ export const MODEL_SPECS = {
             hardOff: false,
         },
     },
-    // Gemini 4 Carbon, Neon and Hydrogen. Measured live 2026-11-21 02:55 KST
+    // Gemini 4 Carbon and Neon, and Hydrogen (member section above). Measured live 2026-11-21 02:55 KST
     // on `models.generateContent` (v1beta): `thinkingConfig.thinkingLevel`
     // `low` and `high`, `responseJsonSchema` and `seed` were accepted
     // (HTTP 200, finishReason STOP, schema-valid JSON). Neon and Hydrogen spent
@@ -366,17 +305,6 @@ export const MODEL_SPECS = {
     'gemini-4-neon': {
         provider: 'gemini',
         apiModelId: 'gemini-4-neon',
-        maxOutputTokens: 65_536,
-        reasoning: {
-            off: { level: 'low' },
-            on: { level: 'high' },
-            default: 'on',
-            hardOff: false,
-        },
-    },
-    'gemini-4-hydrogen': {
-        provider: 'gemini',
-        apiModelId: 'gemini-4-hydrogen',
         maxOutputTokens: 65_536,
         reasoning: {
             off: { level: 'low' },
@@ -417,7 +345,7 @@ export function isActiveModelId(modelId: string): modelId is ActiveModelId {
  * The sequence starts at `initial` and descends to `floor` inclusive.
  *
  * `floor` exists because the weakest level is per-model: `gemini-3.8-flash`
- * and `gemini-3.1-pro-preview` reject `'minimal'` with a
+ * and `gemini-4-argon` reject `'minimal'` with a
  * 400, so their floor is `'low'`. Pass `MODEL_SPECS[model].reasoning.off.level`
  * — the spec already records each model's floor.
  *
