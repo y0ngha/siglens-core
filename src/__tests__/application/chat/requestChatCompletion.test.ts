@@ -20,7 +20,7 @@ import type { Mock } from 'vitest';
 /**
  * Free-access-class model: reachable by anonymous callers on the server key.
  */
-const FREE_MODEL: ModelId = 'gemini-3.6-flash';
+const FREE_MODEL: ModelId = 'gemini-3.5-flash-lite';
 /**
  * Byok-access-class model: a non-pro caller must supply their own key.
  *
@@ -28,7 +28,7 @@ const FREE_MODEL: ModelId = 'gemini-3.6-flash';
  * covered by the server key, so picking one here would silently stop
  * exercising the BYOK gate.
  */
-const BYOK_MODEL: ModelId = 'claude-opus-5';
+const BYOK_MODEL: ModelId = 'claude-opus-5-5';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MINIMAL_ANALYSIS: AnalysisResponse = {
@@ -56,24 +56,24 @@ const restrictedTierConfig: TierConfig = {
     infoDepth: TIER_CONFIG.infoDepth,
     models: {
         free: [
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'gemini-3.5-flash-lite',
             'deepseek-v4.1-flash',
         ],
         member: [
-            'gemini-3.6-flash',
             'gemini-3.5-flash-lite',
-            'gemini-3.1-pro-preview',
+            'gemini-3.5-flash-lite',
+            'gemini-4-hydrogen',
             'deepseek-v4.1-flash',
         ],
         // BYOK_MODEL은 pro 목록에만 둔다 — 세 목록이 누적이므로 "pro에만 있음"이
         // 곧 byok 등급이고, 그래야 BYOK 게이트를 실제로 통과한다.
         pro: [
-            'gemini-3.6-flash',
             'gemini-3.5-flash-lite',
-            'gemini-3.1-pro-preview',
+            'gemini-3.5-flash-lite',
+            'gemini-4-hydrogen',
             'deepseek-v4.1-flash',
-            'claude-opus-5',
+            'claude-opus-5-5',
         ],
     },
     featureFlags: { enableTierRestrictions: true },
@@ -750,9 +750,9 @@ describe('requestChatCompletion', () => {
         const flashOnlyTierConfig: TierConfig = {
             ...restrictedTierConfig,
             models: {
-                free: ['gemini-3.6-flash'],
-                member: ['gemini-3.6-flash'],
-                pro: ['gemini-3.6-flash'],
+                free: ['gemini-3.5-flash-lite'],
+                member: ['gemini-3.5-flash-lite'],
+                pro: ['gemini-3.5-flash-lite'],
             },
         };
 

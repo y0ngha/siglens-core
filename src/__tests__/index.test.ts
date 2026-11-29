@@ -416,8 +416,8 @@ describe('public API exports', () => {
         expect(getTierLimit('free', 'analysisPerDay')).toBe(Infinity);
         expect(isTimeframeAllowed('free', '5Min')).toBe(false);
         expect(isInfoDepthAllowed('free', 'full_detail')).toBe(false);
-        expect(isModelAllowed('free', 'claude-opus-5')).toBe(true);
-        expect(getAllowedModels('free')).toContain('claude-opus-5');
+        expect(isModelAllowed('free', 'claude-opus-5-5')).toBe(true);
+        expect(getAllowedModels('free')).toContain('claude-opus-5-5');
         expect(isTier('member')).toBe(true);
         expect(getMeteredRevealPolicy('free')?.dailySymbols).toBe(1);
         expect(buildRevealedTierConfig('free').infoDepth.free).toEqual(
@@ -463,7 +463,7 @@ describe('public API exports', () => {
 
     it('exports the DeepSeek model type guard from package entrypoint', () => {
         expect(isDeepSeekModel('deepseek-v4.1-flash')).toBe(true);
-        expect(isDeepSeekModel('gemini-3.6-flash')).toBe(false);
+        expect(isDeepSeekModel('gemini-3.5-flash-lite')).toBe(false);
     });
 
     it('exports financials domain and application entrypoints', () => {

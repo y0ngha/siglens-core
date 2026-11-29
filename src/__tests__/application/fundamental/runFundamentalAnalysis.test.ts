@@ -44,7 +44,7 @@ const mockCacheProvider = {
 };
 
 const mockSymbol = 'AAPL';
-const mockModelId = 'gemini-3.6-flash';
+const mockModelId = 'gemini-3.5-flash-lite';
 
 const mockRawResult = {
     overallConclusionKo: '테스트 분석입니다.',
@@ -562,7 +562,7 @@ describe('runFundamentalAnalysis', () => {
         it('non-pro premium model without userApiKey → returns key_error', async () => {
             const result = await runFundamentalAnalysis({
                 symbol: mockSymbol,
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 dataProvider: mockDataProvider,
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
@@ -575,7 +575,7 @@ describe('runFundamentalAnalysis', () => {
         it('non-pro premium model with userApiKey → proceeds', async () => {
             const result = await runFundamentalAnalysis({
                 symbol: mockSymbol,
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 dataProvider: mockDataProvider,
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,

@@ -40,7 +40,7 @@ const mockCacheProvider = {
 };
 
 const mockSymbol = 'AAPL';
-const mockModelId: TierModel = 'gemini-3.6-flash';
+const mockModelId: TierModel = 'gemini-3.5-flash-lite';
 
 const mockRawResult = {
     overallConclusionKo: '재무 상태 양호.',
@@ -525,7 +525,7 @@ describe('runFinancialsAnalysis', () => {
         it('비-pro 티어 + BYOK 모델 + userApiKey 없음 → key_error, 캐시·provider·LLM 모두 건너뛴다', async () => {
             const result = await runFinancialsAnalysis({
                 symbol: mockSymbol,
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 dataProvider: mockDataProvider,
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
@@ -534,7 +534,7 @@ describe('runFinancialsAnalysis', () => {
             expect(result).toMatchObject({
                 status: 'key_error',
                 code: 'user_api_key_required',
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 tier: 'member',
             });
             expect(mockCacheGet).not.toHaveBeenCalled();
@@ -545,7 +545,7 @@ describe('runFinancialsAnalysis', () => {
         it('userApiKey가 있으면 통과하고 키를 callAnalysisAi에 전달한다', async () => {
             const result = await runFinancialsAnalysis({
                 symbol: mockSymbol,
-                modelId: 'gemini-3.1-pro-preview',
+                modelId: 'gemini-4-hydrogen',
                 dataProvider: mockDataProvider,
                 tier: 'member',
                 tierConfig: TEST_TIER_CONFIG,
@@ -556,7 +556,7 @@ describe('runFinancialsAnalysis', () => {
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
                 expect.objectContaining({
                     userApiKey: 'usr-key',
-                    model: 'gemini-3.1-pro-preview',
+                    model: 'gemini-4-hydrogen',
                     tier: 'member',
                 })
             );

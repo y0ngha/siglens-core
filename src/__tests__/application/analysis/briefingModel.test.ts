@@ -9,11 +9,11 @@ const FALLBACK: ActiveModelId = 'deepseek-v4.1-flash';
 
 describe('resolveBriefingModel', () => {
     it('returns the request-supplied model when it is a valid Gemini model', () => {
-        expect(resolveBriefingModel('gemini-3.6-flash', FALLBACK)).toBe(
-            'gemini-3.6-flash'
+        expect(resolveBriefingModel('gemini-3.5-flash-lite', FALLBACK)).toBe(
+            'gemini-3.5-flash-lite'
         );
-        expect(resolveBriefingModel('gemini-3.1-pro-preview', FALLBACK)).toBe(
-            'gemini-3.1-pro-preview'
+        expect(resolveBriefingModel('gemini-4-hydrogen', FALLBACK)).toBe(
+            'gemini-4-hydrogen'
         );
     });
 
@@ -35,8 +35,10 @@ describe('resolveBriefingModel', () => {
         // claude/gpt are real, supported models but callBriefingAi cannot route
         // them, so the resolver degrades to the briefing-capable default instead
         // of returning a model that would later throw in callBriefingAi.
-        expect(resolveBriefingModel('claude-opus-5', FALLBACK)).toBe(FALLBACK);
-        expect(resolveBriefingModel('gpt-5.6-sol', FALLBACK)).toBe(FALLBACK);
+        expect(resolveBriefingModel('claude-opus-5-5', FALLBACK)).toBe(
+            FALLBACK
+        );
+        expect(resolveBriefingModel('gpt-6.2-sol', FALLBACK)).toBe(FALLBACK);
     });
 
     it('falls back to the configured default for an unknown/bogus model string', () => {

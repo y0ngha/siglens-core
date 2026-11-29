@@ -162,7 +162,7 @@ export const TIER_CONFIG = {
     pro: ['direction', 'summary', 'partial_detail', 'full_detail', 'entry', 'stoploss', 'target', 'confidence'],
   },
   // 실제 목록은 모델이 추가될 때마다 바뀐다 — 여기 인라인하면 반드시 드리프트하므로
-  // `src/domain/tier.ts`의 FREE_MODELS / MEMBER_MODELS / PRO_MODELS를 참조할 것.
+  // `src/domain/tier.ts`의 FREE_MODELS / MEMBER_MODELS / BYOK_MODELS를 참조할 것.
   // 구조: free ⊂ member ⊂ pro (member/pro는 각각 하위 목록을 spread한다).
   // free = siglens가 서버 키로 요금을 대납하는 모델. 그 밖은 전부 프리미엄이며
   // pro가 아닌 등급은 BYOK 키가 있어야 호출된다(`isPremiumModel`/`requiresByokKey`).
@@ -210,6 +210,20 @@ free-tier analysis gating부터 `timeframes`/`infoDepth`는 `member`와 `pro`가
 | `claude-fable-5-1` | `claude-fable-5-2` |
 | `gpt-6.1-sol` | `gpt-6.2-sol` |
 | `gpt-6-astra` | `gpt-6.2-astra` |
+| `gemini-3.6-flash` | `gemini-3.5-flash-lite` |
+| `claude-opus-4-8` | `claude-opus-5-5` |
+| `claude-opus-5` | `claude-opus-5-5` |
+| `gpt-5.6-sol` | `gpt-6.2-sol` |
+| `gpt-6-sol` | `gpt-6.2-sol` |
+| `gemini-3.1-pro-preview` | `gemini-4-hydrogen` |
+
+현재 로스터는 15개이며 등급별 배치는 다음과 같다(출력 단가 기준, 구간은 `domain/tier.ts` 주석).
+
+- free: `gpt-6-luna`, `gemini-3.5-flash-lite`, `deepseek-v4.1-flash`, `claude-haiku-5-5`
+- member: `gemini-3.8-flash`, `deepseek-v4.1-pro`, `claude-sonnet-5-5`, `gpt-6.2-sol`, `gemini-4-hydrogen`
+- byok: `claude-opus-5-5`, `claude-fable-5-2`, `gpt-6.2-astra`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-neon`
+
+`gpt-6.2-sol`과 `gemini-4-hydrogen`은 member 행이며, 다른 서버 대납 행처럼 `reasoning.default`가 `'off'`다. 둘 다 `hardOff`가 `false`라서 `off`여도 최저 강도(`low`)로 사고 토큰을 쓴다.
 
 후속 id 여섯 행(`claude-fable-5-2`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`)의 실측 범위는 벤더별로 다음과 같다.
 
@@ -1850,7 +1864,7 @@ display:
   - DeepSeek 재시도: 클라이언트는 `maxRetries: 0`이라 재시도 층은 `withRetry` 하나다. 요청 수는 attempt당
     1회이고, `withRetry`의 `maxAttempts`와 누적 delay 상한이 정한다(분석 30초 상한이면 5xx·연결 오류는 3회,
     429는 최대 5회). `withRetry`는 429/5xx와 SDK가 재시도하던 408/409·연결 오류·타임아웃을 받는다.
-    동작 변화: 연결 오류·타임아웃은 SDK 재시도(약 1.5초) 뒤 원 오류 그대로 Gemini 폴백으로 갔지만, 이제
+    동작 변화: 연결 오류·타임아웃은 SDK 재시도(약 1.5초) 뒤 원 오류 그대로 폴백(당시 Gemini)으로 갔지만, 이제
     5초/10초 backoff로 재시도하고 소진되면 `AI_SERVER_UNSTABLE`로 올라와 폴백 대상이 된다(408/409도 새로
     폴백 대상). 폴백 시작 전 최악 지연은 약 31초에서 약 45초(연결 타임아웃 10초 기준)로 늘고, 429의
     `retry-after` 헤더는 더 이상 따르지 않으며(SDK가 따랐다), 5xx는 요청 9회에서 3회로 줄어든다.

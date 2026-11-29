@@ -384,7 +384,7 @@ describe('logUsage', () => {
 
         logUsage({
             jobId: 'job-1',
-            model: 'claude-opus-5',
+            model: 'claude-opus-5-5',
             promptTokens: 100,
             cachedTokens: 80,
             cacheWriteTokens: 40,
@@ -396,7 +396,7 @@ describe('logUsage', () => {
             '[Usage]',
             JSON.stringify({
                 jobId: 'job-1',
-                model: 'claude-opus-5',
+                model: 'claude-opus-5-5',
                 promptTokens: 100,
                 cachedTokens: 80,
                 cacheWriteTokens: 40,

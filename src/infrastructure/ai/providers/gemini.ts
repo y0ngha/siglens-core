@@ -148,13 +148,13 @@ export async function callGemini(
                     responseJsonSchema: options.responseSchema,
                 }),
                 // thinkingConfig는 **항상** 보낸다. 생략하면 모델의 자연
-                // 기본값이 적용되는데, 그 값은 대체로 추론 ON이다(실측:
-                // `gemini-3.6-flash`는 미지정 시 사고 토큰을 소비한다).
+                // 기본값이 적용되는데, 그 값은 대체로 추론 ON이다(2026-09 실측:
+                // 3세대 Flash는 미지정 시 사고 토큰을 소비했다).
                 // Free·Member 모델의 기본 OFF를 보장하려면 매 호출 명시해야 한다.
                 //
                 // 숫자 `thinkingBudget`은 쓰지 않는다 — 3세대 모델은 이를
-                // 거부하거나(`gemini-3.1-pro-preview`, `3.5-flash-lite`,
-                // `3.6-flash`가 0에 400) 에러 없이 무시한다(`3.8-flash`).
+                // 거부하거나(`3.5-flash-lite`가 0에 400) 에러 없이
+                // 무시한다(`3.8-flash`).
                 // 조용한 무시가 특히 위험해서 level로 전환했다.
                 thinkingConfig: {
                     thinkingLevel: toSdkThinkingLevel(thinkingLevel, sdk),

@@ -23,8 +23,8 @@ export interface CallAnalysisAiOptions {
      * - a missing/empty `userApiKey` throws `UserApiKeyMissingError` before any
      *   provider call;
      * - no server key is read anywhere in the call, and
-     *   `fallbackOnProviderFailure` is ignored (the DeepSeek→Gemini fallback
-     *   would bill the server's Gemini key);
+     *   `fallbackOnProviderFailure` is ignored (the DeepSeek→gpt-6-luna fallback
+     *   would bill the server's OpenAI key);
      * - `tier` no longer influences key selection.
      */
     keyPolicy?: KeyPolicy;
@@ -47,7 +47,7 @@ export interface CallAnalysisAiOptions {
     correlationId?: string;
     /**
      * When `true`, a server-key DeepSeek call that fails for provider reasons is
-     * retried once on the Gemini fallback model. **Off by default.** Only callers
+     * retried once on the fallback model (`gpt-6-luna`, server OpenAI key). **Off by default.** Only callers
      * where the user cannot choose the model (SEO prewarm, the ai.siglens.io agent)
      * set it — a user-chosen model must not change silently; its failure should
      * surface so the user can switch models (product decision).
@@ -62,7 +62,7 @@ export interface CallAnalysisAiOptions {
  *
  * 브리핑은 tier/BYOK 개념이 없이 항상 서버 키를 쓴다 — `callAnalysisAi`를 재사용하면
  * tier가 undefined일 때 non-free 모델이 BYOK 경로를 타서 브리핑이 깨진다
- * (예: gemini-3.1-pro-preview override).
+ * (예: gemini-4-argon override).
  */
 export interface CallBriefingAiOptions {
     prompt: string;

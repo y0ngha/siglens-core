@@ -4,8 +4,8 @@ import type { ModelId } from '@/domain/types';
 
 describe('getProviderForModel', () => {
     describe('active models resolved via MODEL_SPECS', () => {
-        it('returns google for gemini-3.6-flash', () => {
-            expect(getProviderForModel('gemini-3.6-flash')).toBe('google');
+        it('returns google for gemini-3.5-flash-lite', () => {
+            expect(getProviderForModel('gemini-3.5-flash-lite')).toBe('google');
         });
 
         it('returns anthropic for claude-haiku-5-5', () => {

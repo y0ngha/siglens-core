@@ -63,7 +63,7 @@ function baseArgs() {
     return {
         category: 'crypto' as const,
         categoryLabel: '미국 암호화폐',
-        modelId: 'gemini-3.6-flash' as const,
+        modelId: 'gemini-3.5-flash-lite' as const,
         news: [ITEM],
     };
 }
@@ -335,7 +335,7 @@ describe('runMarketNewsDigest', () => {
             await runMarketNewsDigest(baseArgs());
 
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
-                expect.objectContaining({ model: 'gemini-3.6-flash' })
+                expect.objectContaining({ model: 'gemini-3.5-flash-lite' })
             );
         });
     });

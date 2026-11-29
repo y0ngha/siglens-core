@@ -9,11 +9,11 @@ import {
 import type { ActiveModelId } from '@/domain/types';
 
 /** Free class — server key for everyone, anonymous included. */
-const FREE_MODEL: ActiveModelId = 'gemini-3.6-flash';
+const FREE_MODEL: ActiveModelId = 'gemini-3.5-flash-lite';
 /** Member class — server key, but sign-in required. */
 const MEMBER_MODEL: ActiveModelId = 'claude-sonnet-5-5';
 /** Byok class — the caller's own key on any non-pro tier. */
-const BYOK_MODEL: ActiveModelId = 'claude-opus-5';
+const BYOK_MODEL: ActiveModelId = 'claude-opus-5-5';
 
 describe('shouldUseServerKey', () => {
     it('returns true for free models regardless of tier', () => {
@@ -80,9 +80,9 @@ describe('isModelAllowedForTier (defense-in-depth)', () => {
     // src/domain/keyRouting.ts의 isModelAllowedForTier JSDoc — 여기서는 그 정책 하에서 이
     // 함수가 실제로 무엇을 검증하는지만 assert한다: 어느 tier에도 등록되지 않은 model만
     // 걸러낸다.
-    const FREE_TIER_MODEL: ActiveModelId = 'gemini-3.6-flash'; // 모든 tier에 존재
-    const MEMBER_PRO_MODEL: ActiveModelId = 'gemini-3.1-pro-preview'; // member+pro tier 목록에 존재 (free 목록엔 없음)
-    const PRO_ONLY_MODEL: ActiveModelId = 'claude-opus-5'; // pro tier 목록에만 존재
+    const FREE_TIER_MODEL: ActiveModelId = 'gemini-3.5-flash-lite'; // 모든 tier에 존재
+    const MEMBER_PRO_MODEL: ActiveModelId = 'gemini-4-hydrogen'; // member+pro tier 목록에 존재 (free 목록엔 없음)
+    const PRO_ONLY_MODEL: ActiveModelId = 'claude-opus-5-5'; // pro tier 목록에만 존재
     const UNKNOWN_MODEL = 'not-a-real-model' as ActiveModelId;
 
     it('returns true when tier is undefined (check skipped — caller trusts gated tier)', () => {
@@ -122,7 +122,7 @@ describe('cost guard is unaffected by the model-gating policy change', () => {
     //
     // Declared locally rather than reusing the file-level BYOK_MODEL so this block states
     // its own precondition: the model must be absent from the free and member rosters.
-    const BYOK_ONLY_MODEL: ActiveModelId = 'claude-opus-5';
+    const BYOK_ONLY_MODEL: ActiveModelId = 'claude-opus-5-5';
 
     it('still requires a user key and withholds the server key for a non-pro tier on a pro-list model', () => {
         expect(isModelAllowedForTier(BYOK_ONLY_MODEL, 'member')).toBe(true);
@@ -149,9 +149,9 @@ describe('cost guard is unaffected by the model-gating policy change', () => {
 
 describe('keyPolicy', () => {
     const MODELS: ActiveModelId[] = [
-        'gemini-3.6-flash',
+        'gemini-3.5-flash-lite',
         'claude-sonnet-5-5',
-        'claude-opus-5',
+        'claude-opus-5-5',
     ];
     const TIERS = ['free', 'member', 'pro', undefined] as const;
 
@@ -199,9 +199,9 @@ describe('keyPolicy fails closed', () => {
     it('an unknown string never selects the server key', () => {
         const bogus = 'bogus' as never;
         for (const model of [
-            'gemini-3.6-flash',
+            'gemini-3.5-flash-lite',
             'claude-sonnet-5-5',
-            'claude-opus-5',
+            'claude-opus-5-5',
         ] as const) {
             expect(shouldUseServerKey(model, 'pro', bogus)).toBe(false);
             expect(requiresUserApiKey(model, 'pro', bogus)).toBe(true);

@@ -180,9 +180,9 @@ const restrictedTierConfig = {
     timeframes: { free: ['1Day'], member: ['1Day'], pro: ['1Day'] },
     infoDepth: { free: ['summary'], member: ['summary'], pro: ['summary'] },
     models: {
-        free: ['gemini-3.6-flash'],
-        member: ['gemini-3.6-flash'],
-        pro: ['gemini-3.6-flash'],
+        free: ['gemini-3.5-flash-lite'],
+        member: ['gemini-3.5-flash-lite'],
+        pro: ['gemini-3.5-flash-lite'],
     },
     featureFlags: { enableTierRestrictions: true },
 } as const;
@@ -2219,7 +2219,7 @@ describe('runAnalysis — 게이트·장애 내성·내부 변형', () => {
                 {
                     marketDataProvider: fakeProvider,
                     tierContext: { userId: 'u1', tier: 'free' },
-                    modelId: 'claude-opus-5',
+                    modelId: 'claude-opus-5-5',
                 }
             );
 
@@ -2227,7 +2227,7 @@ describe('runAnalysis — 게이트·장애 내성·내부 변형', () => {
                 status: 'key_error',
                 code: 'user_api_key_required',
                 error: USER_API_KEY_REQUIRED_MESSAGE,
-                modelId: 'claude-opus-5',
+                modelId: 'claude-opus-5-5',
                 tier: 'free',
             });
             expect(mockCacheGet).not.toHaveBeenCalled();
@@ -2244,7 +2244,7 @@ describe('runAnalysis — 게이트·장애 내성·내부 변형', () => {
                 {
                     marketDataProvider: fakeProvider,
                     tierContext: { userId: 'u1', tier: 'free' },
-                    modelId: 'claude-opus-5',
+                    modelId: 'claude-opus-5-5',
                     userApiKey: 'sk-user',
                 }
             );
@@ -2252,7 +2252,7 @@ describe('runAnalysis — 게이트·장애 내성·내부 변형', () => {
             expect(result.status).toBe('done');
             expect(mockCallAnalysisAi).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    model: 'claude-opus-5',
+                    model: 'claude-opus-5-5',
                     userApiKey: 'sk-user',
                 })
             );
@@ -2305,7 +2305,7 @@ describe('runAnalysis — 게이트·장애 내성·내부 변형', () => {
                     marketDataProvider: fakeProvider,
                     tierConfig: restrictedTierConfig,
                     tierContext: { userId: 'u1', tier: 'free' },
-                    modelId: 'gemini-3.6-flash',
+                    modelId: 'gemini-3.5-flash-lite',
                     usage: {
                         usageRepository,
                         clientIp: '10.0.0.1',
@@ -2325,7 +2325,7 @@ describe('runAnalysis — 게이트·장애 내성·내부 변형', () => {
                 userId: 'u1',
                 ipAddress: '10.0.0.1',
                 actionType: 'analysis',
-                modelUsed: 'gemini-3.6-flash',
+                modelUsed: 'gemini-3.5-flash-lite',
                 occurredAt,
             });
         });

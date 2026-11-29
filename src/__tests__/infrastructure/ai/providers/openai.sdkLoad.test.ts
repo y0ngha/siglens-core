@@ -32,7 +32,7 @@ vi.mock(
     }
 );
 
-const MODEL: ChatGPTModelId = 'gpt-5.6-sol';
+const MODEL: ChatGPTModelId = 'gpt-6.2-sol';
 
 function fakeSdk() {
     return {

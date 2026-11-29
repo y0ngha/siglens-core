@@ -36,26 +36,20 @@ const ALL_MODELS: readonly ActiveModelId[] = [
     'gpt-6-luna',
     'gemini-3.5-flash-lite',
     'deepseek-v4.1-flash',
-    'gemini-3.6-flash',
     'claude-haiku-5-5',
     // member
     'gemini-3.8-flash',
     'deepseek-v4.1-pro',
     'claude-sonnet-5-5',
-    'gpt-6-sol',
-    'gemini-3.1-pro-preview',
+    'gpt-6.2-sol',
+    'gemini-4-hydrogen',
     // byok
-    'gpt-5.6-sol',
-    'claude-opus-4-8',
-    'claude-opus-5',
     'claude-opus-5-5',
     'claude-fable-5-2',
     'gpt-6.2-astra',
-    'gpt-6.2-sol',
     'gemini-4-argon',
     'gemini-4-carbon',
     'gemini-4-neon',
-    'gemini-4-hydrogen',
 ];
 
 /**
@@ -83,6 +77,13 @@ const REMOVED_MODEL_IDS: readonly string[] = [
     'claude-fable-5-1',
     'gpt-6-astra',
     'gpt-6.1-sol',
+    // 2026-11-29 roster refresh.
+    'gemini-3.6-flash',
+    'claude-opus-4-8',
+    'claude-opus-5',
+    'gpt-5.6-sol',
+    'gpt-6-sol',
+    'gemini-3.1-pro-preview',
 ];
 
 describe('MODEL_SPECS', () => {
@@ -146,8 +147,6 @@ describe('MODEL_SPECS', () => {
         for (const model of [
             'claude-haiku-5-5',
             'claude-sonnet-5-5',
-            'claude-opus-4-8',
-            'claude-opus-5',
             'claude-opus-5-5',
             'claude-fable-5-2',
         ] as const) {
@@ -199,7 +198,6 @@ describe('supportsHardOff', () => {
      */
     const PARTIAL_OFF_MODELS: readonly ActiveModelId[] = [
         'gemini-3.8-flash',
-        'gemini-3.1-pro-preview',
         'claude-opus-5-5',
         'claude-fable-5-2',
         'gpt-6.2-astra',
@@ -223,11 +221,10 @@ describe('supportsHardOff', () => {
     });
 
     it('keeps a partial-off Gemini model off the `minimal` level it rejects', () => {
-        // gemini-3.8-flash / 3.1-pro-preview return 400 for `minimal`, so
+        // gemini-3.8-flash and the Gemini 4 rows return 400 for `minimal`, so
         // their off state must bottom out at `low`.
         for (const model of [
             'gemini-3.8-flash',
-            'gemini-3.1-pro-preview',
             'gemini-4-argon',
             'gemini-4-carbon',
             'gemini-4-neon',
@@ -237,15 +234,10 @@ describe('supportsHardOff', () => {
         }
     });
 
-    it('uses `minimal` for the two Gemini models measured at zero thought tokens', () => {
-        for (const model of [
-            'gemini-3.5-flash-lite',
-            'gemini-3.6-flash',
-        ] as const) {
-            expect(MODEL_SPECS[model].reasoning.off.level, model).toBe(
-                'minimal'
-            );
-        }
+    it('uses `minimal` for the Gemini model measured at zero thought tokens', () => {
+        expect(MODEL_SPECS['gemini-3.5-flash-lite'].reasoning.off.level).toBe(
+            'minimal'
+        );
     });
 });
 
@@ -279,7 +271,7 @@ describe('isReasoningToggleable', () => {
 
 describe('resolveReasoningConfig', () => {
     it('returns the off state for false and the on state for true', () => {
-        const spec: GeminiModelSpec = MODEL_SPECS['gemini-3.6-flash'];
+        const spec: GeminiModelSpec = MODEL_SPECS['gemini-3.5-flash-lite'];
         expect(resolveReasoningConfig(spec.reasoning, false)).toEqual({
             level: 'minimal',
         });
@@ -289,12 +281,12 @@ describe('resolveReasoningConfig', () => {
     });
 
     it('falls back to the spec default when the caller has no preference', () => {
-        const free: GeminiModelSpec = MODEL_SPECS['gemini-3.6-flash'];
+        const free: GeminiModelSpec = MODEL_SPECS['gemini-3.5-flash-lite'];
         expect(resolveReasoningConfig(free.reasoning, undefined)).toEqual(
             free.reasoning.off
         );
 
-        const byok: ClaudeAdaptiveModelSpec = MODEL_SPECS['claude-opus-5'];
+        const byok: ClaudeAdaptiveModelSpec = MODEL_SPECS['claude-opus-5-5'];
         expect(resolveReasoningConfig(byok.reasoning, undefined)).toEqual(
             byok.reasoning.on
         );
@@ -343,7 +335,7 @@ describe('getProvider', () => {
     });
 
     it('routes Gemini models to the gemini provider', () => {
-        expect(getProvider('gemini-3.6-flash')).toBe('gemini');
+        expect(getProvider('gemini-3.5-flash-lite')).toBe('gemini');
         expect(getProvider('gemini-3.8-flash')).toBe('gemini');
     });
 
@@ -372,21 +364,21 @@ describe('provider type guards', () => {
     });
 
     it('isClaudeModel narrows ActiveModelId to ClaudeModelId at the type level', () => {
-        const model = 'claude-opus-5' as ActiveModelId;
+        const model = 'claude-opus-5-5' as ActiveModelId;
         if (isClaudeModel(model)) {
             expectTypeOf(model).toEqualTypeOf<ClaudeModelId>();
         }
     });
 
     it('isGeminiModel narrows ActiveModelId to GeminiModelId at the type level', () => {
-        const model = 'gemini-3.6-flash' as ActiveModelId;
+        const model = 'gemini-3.5-flash-lite' as ActiveModelId;
         if (isGeminiModel(model)) {
             expectTypeOf(model).toEqualTypeOf<GeminiModelId>();
         }
     });
 
     it('isChatGPTModel narrows ActiveModelId to ChatGPTModelId at the type level', () => {
-        const model = 'gpt-5.6-sol' as ActiveModelId;
+        const model = 'gpt-6.2-sol' as ActiveModelId;
         if (isChatGPTModel(model)) {
             expectTypeOf(model).toEqualTypeOf<ChatGPTModelId>();
         }
@@ -452,7 +444,7 @@ describe('spec type guards', () => {
     });
 
     it('narrows to the adaptive Claude spec and exposes its reasoning modes', () => {
-        const spec: ModelSpec = MODEL_SPECS['claude-opus-5'];
+        const spec: ModelSpec = MODEL_SPECS['claude-opus-5-5'];
         if (isClaudeAdaptiveModelSpec(spec)) {
             expectTypeOf(spec).toEqualTypeOf<ClaudeAdaptiveModelSpec>();
             expect(spec.reasoning.on).toEqual({
@@ -471,7 +463,7 @@ describe('spec type guards', () => {
     });
 
     it('narrows a ChatGPT spec through its provider discriminant', () => {
-        const spec: ModelSpec = MODEL_SPECS['gpt-6-sol'];
+        const spec: ModelSpec = MODEL_SPECS['gpt-6-luna'];
         if (spec.provider === 'chatgpt') {
             expectTypeOf(spec).toEqualTypeOf<ChatGPTModelSpec>();
             expect(spec.reasoning.off).toEqual({ effort: 'none' });
@@ -507,12 +499,10 @@ describe('2026-10 roster rows (verified live 2026-10-15)', () => {
         });
     });
 
-    it('turns reasoning fully off on the new gpt-6 free and member rows', () => {
-        for (const model of ['gpt-6-luna', 'gpt-6-sol'] as const) {
-            expect(MODEL_SPECS[model].reasoning.off, model).toEqual({
-                effort: 'none',
-            });
-        }
+    it('turns reasoning fully off on the gpt-6 free row', () => {
+        expect(MODEL_SPECS['gpt-6-luna'].reasoning.off).toEqual({
+            effort: 'none',
+        });
     });
 });
 
@@ -526,26 +516,33 @@ describe('2026-11 roster rows (floors per vendor docs, not sent; low/high measur
     });
 
     it('floors the GPT-6.2 rows at low and sends the system prompt as a developer message', () => {
-        for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra'] as const) {
+        const rows = [
+            ['gpt-6.2-sol', 'off'],
+            ['gpt-6.2-astra', 'on'],
+        ] as const;
+        for (const [model, expectedDefault] of rows) {
             const spec = MODEL_SPECS[model];
             expect(spec.reasoning.off, model).toEqual({ effort: 'low' });
             expect(spec.reasoning.on, model).toEqual({ effort: 'high' });
-            expect(spec.reasoning.default, model).toBe('on');
+            // gpt-6.2-sol is server-paid (member), so it defaults off like every member row.
+            expect(spec.reasoning.default, model).toBe(expectedDefault);
             expect(supportsHardOff(model), model).toBe(false);
             expect(spec.systemPlacement, model).toBe('developer_message');
         }
     });
 
     it('floors the Gemini 4 rows at low (minimal is documented as unsupported)', () => {
-        for (const model of [
-            'gemini-4-carbon',
-            'gemini-4-neon',
-            'gemini-4-hydrogen',
-        ] as const) {
+        const rows = [
+            ['gemini-4-carbon', 'on'],
+            ['gemini-4-neon', 'on'],
+            ['gemini-4-hydrogen', 'off'],
+        ] as const;
+        for (const [model, expectedDefault] of rows) {
             const spec = MODEL_SPECS[model];
             expect(spec.reasoning.off, model).toEqual({ level: 'low' });
             expect(spec.reasoning.on, model).toEqual({ level: 'high' });
-            expect(spec.reasoning.default, model).toBe('on');
+            // gemini-4-hydrogen is server-paid (member), so it defaults off like every member row.
+            expect(spec.reasoning.default, model).toBe(expectedDefault);
             expect(supportsHardOff(model), model).toBe(false);
             expect(spec.maxOutputTokens, model).toBe(65_536);
         }
@@ -565,24 +562,35 @@ describe('2026-11 roster rows (floors per vendor docs, not sent; low/high measur
         ]);
     });
 
-    it('places exactly the six new ids in byok and the retired ids nowhere', () => {
-        const NEW_IDS = [
+    it('places the 2026-11 ids by access class and the retired ids nowhere', () => {
+        const BYOK_IDS = [
             'claude-fable-5-2',
-            'gpt-6.2-sol',
             'gpt-6.2-astra',
             'gemini-4-carbon',
             'gemini-4-neon',
-            'gemini-4-hydrogen',
         ] as const;
+        // Moved byok -> member in the 2026-11-29 roster refresh.
+        const MEMBER_IDS = ['gpt-6.2-sol', 'gemini-4-hydrogen'] as const;
         const RETIRED_IDS = [
             'claude-fable-5-1',
             'gpt-6.1-sol',
             'gpt-6-astra',
+            'gemini-3.6-flash',
+            'claude-opus-4-8',
+            'claude-opus-5',
+            'gpt-5.6-sol',
+            'gpt-6-sol',
+            'gemini-3.1-pro-preview',
         ] as const;
-        for (const model of NEW_IDS) {
+        for (const model of BYOK_IDS) {
             expect(getModelAccess(model), model).toBe('byok');
             expect(TIER_CONFIG.models.free, model).not.toContain(model);
             expect(TIER_CONFIG.models.member, model).not.toContain(model);
+        }
+        for (const model of MEMBER_IDS) {
+            expect(getModelAccess(model), model).toBe('member');
+            expect(TIER_CONFIG.models.free, model).not.toContain(model);
+            expect(TIER_CONFIG.models.member, model).toContain(model);
         }
         for (const model of RETIRED_IDS) {
             expect(Object.keys(MODEL_SPECS), model).not.toContain(model);

@@ -21,10 +21,10 @@ import { resolveServerApiKey } from '@/infrastructure/ai/serverKeys';
 /**
  * 비용/CPU 안전 상한 — provider가 5xx/429로 지속 degrade할 때 누적 재시도 지연을 제한한다.
  *
- * ⚠️ 이 cap은 **Gemini·DeepSeek 경로에만** 적용된다. Claude/ChatGPT는
- * `abortIfCumulativeDelayReachesMs` 없이 호출되어 의도적으로 `withRetry`의 default 5분
- * 상한을 유지한다 — 원래도 Gemini 전용 cap이었다. 향후 유지보수자가 "누락된 cap"으로
- * 오인해 Claude/ChatGPT에 추가하지 않도록 명시한다.
+ * ⚠️ 이 cap은 **Gemini·DeepSeek 경로와 DeepSeek 장애 때의 제공사 폴백 호출**(`DEEPSEEK_FALLBACK_MODEL`)에만
+ * 적용된다. 그 밖의 Claude/ChatGPT 호출은 `abortIfCumulativeDelayReachesMs` 없이 호출되어 의도적으로
+ * `withRetry`의 default 5분 상한을 유지한다. 향후 유지보수자가 "누락된 cap"으로 오인해 추가하지 않도록
+ * 명시한다.
  */
 const ANALYSIS_MAX_RETRY_DELAY_MS = 30_000;
 
@@ -33,13 +33,21 @@ const ANALYSIS_MAX_RETRY_DELAY_MS = 30_000;
  *
  * DeepSeek is the default free-tier analysis provider, so when it degrades the
  * whole prewarm and every free analysis degrades with it — it has gone silent for an hour,
- * and prewarm batches hit their deadline with nothing harvested. Gemini is on a separate vendor, already a server-key
- * analysis model with the same response contract, and the flash tier keeps the
- * fallback cheap (product decision: Gemini 3.6).
+ * and prewarm batches hit their deadline with nothing harvested. OpenAI is a separate vendor,
+ * already a server-key analysis model with the same response contract.
+ *
+ * Why `gpt-6-luna` (product decision, real-LLM A/B over 8 analyses against
+ * `gemini-3.8-flash`): about 8x cheaper, about 1.75x faster, 0 ungrounded plan prices
+ * against 2, and equal schema validity.
+ *
+ * Cost is $0.10 in / $0.50 out per 1M tokens. Its off state is reasoning effort
+ * 'none' (hardOff true), so the fallback spends no thinking tokens unless the
+ * caller passed `reasoning: true`. The fallback key is the server key of the
+ * fallback model's own provider (`OPENAI_API_KEY`).
  *
  * @internal
  */
-export const DEEPSEEK_FALLBACK_MODEL: GeminiModelId = 'gemini-3.6-flash';
+export const DEEPSEEK_FALLBACK_MODEL: ActiveModelId = 'gpt-6-luna';
 
 /**
  * Whether a DeepSeek failure is worth one attempt on the fallback provider.
@@ -185,8 +193,8 @@ export async function callAnalysisAi(
      * the caller opted in with `fallbackOnProviderFailure` (model not user-chosen).
      *
      * Server key only: a BYOK user chose and pays for DeepSeek, so silently billing
-     * our Gemini key instead would be wrong in both directions. A caller abort is
-     * final, and a missing Gemini key rethrows the original DeepSeek error — the
+     * our fallback-provider key instead would be wrong in both directions. A caller abort is
+     * final, and a missing fallback-provider key (`OPENAI_API_KEY`) rethrows the original DeepSeek error — the
      * fallback must never hide the real failure behind a config error.
      *
      * Callers still record usage under the **requested** model. That row is request
@@ -226,13 +234,16 @@ export async function callAnalysisAi(
                         error instanceof Error ? error.message : String(error),
                 }
             );
-            return dispatch(DEEPSEEK_FALLBACK_MODEL, fallbackKey);
+            return dispatch(DEEPSEEK_FALLBACK_MODEL, fallbackKey, {
+                capRetryDelay: true,
+            });
         }
     }
 
     function dispatch(
         targetModel: ActiveModelId,
-        key: string
+        key: string,
+        { capRetryDelay = false }: { readonly capRetryDelay?: boolean } = {}
     ): Promise<string> {
         // 스펙이 OFF/ON 두 상태를 모두 들고 있어 provider별 번역 분기가 필요 없다.
         // `resolveReasoningConfig`가 호출자의 `reasoning`(또는 스펙 기본)을 해석해
@@ -266,6 +277,13 @@ export async function callAnalysisAi(
                     key,
                     {
                         signal,
+                        // 제공사 폴백 호출만 상한을 건다(장애 중에 도는 경로라 프리웜 마감과 겹친다).
+                        ...(capRetryDelay
+                            ? {
+                                  abortIfCumulativeDelayReachesMs:
+                                      ANALYSIS_MAX_RETRY_DELAY_MS,
+                              }
+                            : {}),
                         system,
                         responseSchema,
                         jobId: correlationId,

@@ -26,7 +26,7 @@ vi.mock('@/infrastructure/ai/retry/withRetry', () => ({
 const mockCallClaude = vi.mocked(callClaude);
 const mockWithRetry = vi.mocked(withRetry);
 
-const MODEL: ClaudeModelId = 'claude-opus-5';
+const MODEL: ClaudeModelId = 'claude-opus-5-5';
 
 describe('callClaudeWithRetry', () => {
     beforeEach(() => {

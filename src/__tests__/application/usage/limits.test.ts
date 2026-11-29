@@ -15,9 +15,9 @@ const restrictedConfig: TierConfig = {
     timeframes: { free: ['1Day'], member: ['1Day'], pro: ['1Day'] },
     infoDepth: { free: ['summary'], member: ['summary'], pro: ['summary'] },
     models: {
-        free: ['gemini-3.6-flash'],
-        member: ['gemini-3.6-flash'],
-        pro: ['gemini-3.6-flash'],
+        free: ['gemini-3.5-flash-lite'],
+        member: ['gemini-3.5-flash-lite'],
+        pro: ['gemini-3.5-flash-lite'],
     },
     featureFlags: { enableTierRestrictions: true },
 };

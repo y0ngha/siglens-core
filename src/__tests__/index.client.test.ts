@@ -174,7 +174,7 @@ describe('browser public API exports', () => {
 
     it('exports domain values used by browser consumers', () => {
         const skillType: SkillType = 'indicator_guide';
-        const modelId: ModelId = 'gemini-3.1-pro-preview';
+        const modelId: ModelId = 'gemini-4-hydrogen';
         const tierConfig: TierConfig = TIER_CONFIG;
         const sectorGroup: SectorGroupDef = {
             label: 'Technology',
@@ -189,9 +189,9 @@ describe('browser public API exports', () => {
         expect(VALID_CHAT_MODELS).toContain('gemini-3.5-flash-lite');
         expect(VALID_CHAT_MODELS).toContain('deepseek-v4.1-flash');
         expect(isDeepSeekModel('deepseek-v4.1-flash')).toBe(true);
-        expect(isDeepSeekModel('gemini-3.6-flash')).toBe(false);
+        expect(isDeepSeekModel('gemini-3.5-flash-lite')).toBe(false);
         expect(DEFAULT_TIER).toBe('free');
-        expect(getAllowedModels('free')).toContain('claude-opus-5');
+        expect(getAllowedModels('free')).toContain('claude-opus-5-5');
         expect(getMeteredRevealPolicy('free')?.revealAs).toBe('member');
         expect(typeof buildRevealedTierConfig).toBe('function');
         expect(getAllowedTimeframes('free')).toEqual(['1Day']);

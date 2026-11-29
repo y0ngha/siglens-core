@@ -19,7 +19,8 @@ vi.mock('openai', () => ({
 
 const mockedOpenAI = vi.mocked(OpenAI);
 
-const MODEL: ChatGPTModelId = 'gpt-5.6-sol';
+// The only live row without `systemPlacement` (top-level `instructions`).
+const MODEL: ChatGPTModelId = 'gpt-6-luna';
 
 const SUCCESS = {
     status: 'completed',
@@ -49,7 +50,7 @@ describe('callChatGPT', () => {
         await callChatGPT('prompt', { model: MODEL, apiKey: 'key' });
 
         const call = mockCreate.mock.calls[0][0];
-        expect(call.model).toBe('gpt-5.6-sol');
+        expect(call.model).toBe('gpt-6-luna');
         expect(call.input).toBe('prompt');
         expect(call.instructions).toBeDefined();
         expect(call).not.toHaveProperty('temperature');
@@ -92,23 +93,12 @@ describe('callChatGPT', () => {
         expect(call.text.format.schema).toBe(schema);
     });
 
-    it('passes reasoning.effort from spec', async () => {
+    it('passes the spec default effort (none) for gpt-6-luna', async () => {
         mockCreate.mockResolvedValueOnce(SUCCESS);
 
         await callChatGPT('prompt', { model: MODEL, apiKey: 'key' });
 
-        // gpt-5.6-sol spec.effort = 'high' → reasoning: { effort: 'high' }으로 전달
-        expect(mockCreate.mock.calls[0][0].reasoning).toEqual({
-            effort: 'high',
-        });
-    });
-
-    it("passes the spec's default effort for gpt-6-luna", async () => {
-        mockCreate.mockResolvedValueOnce({ ...SUCCESS, output_text: 'ok' });
-
-        await callChatGPT('prompt', { model: 'gpt-6-luna', apiKey: 'key' });
-
-        // Free-class model → `reasoning.default: 'off'` → `effort: 'none'`.
+        // gpt-6-luna spec 기본 off → reasoning: { effort: 'none' }으로 전달
         expect(mockCreate.mock.calls[0][0].reasoning).toEqual({
             effort: 'none',
         });
@@ -116,11 +106,11 @@ describe('callChatGPT', () => {
 
     // Reasoning toggle: options.effort overrides spec.effort.
     describe('effort override (reasoning toggle)', () => {
-        it('uses the effort override when provided (low), instead of spec.effort (high)', async () => {
+        it('uses the effort override when provided (low), instead of the spec default (none)', async () => {
             mockCreate.mockResolvedValueOnce(SUCCESS);
 
             await callChatGPT('prompt', {
-                model: MODEL, // gpt-5.6-sol spec.effort = 'high'
+                model: MODEL, // gpt-6-luna spec 기본 effort = 'none'
                 apiKey: 'key',
                 reasoning: { effort: 'low' },
             });
@@ -133,13 +123,13 @@ describe('callChatGPT', () => {
             );
         });
 
-        it('falls back to spec.effort when the override is omitted', async () => {
+        it('falls back to the spec default (none) when the override is omitted', async () => {
             mockCreate.mockResolvedValueOnce(SUCCESS);
 
             await callChatGPT('prompt', { model: MODEL, apiKey: 'key' });
 
             expect(mockCreate.mock.calls[0][0].reasoning).toEqual({
-                effort: 'high',
+                effort: 'none',
             });
         });
     });
@@ -369,88 +359,91 @@ function lastSentBody(): Record<string, unknown> {
 // GPT-6.2 rows send the system prompt as a leading `developer` input message
 // (`low`/`high` and this placement measured on `/v1/responses`, 2026-11-21
 // 02:57 KST) so it stays inside the cacheable prefix; every other row keeps top-level `instructions`.
-describe.each(['gpt-6.2-sol', 'gpt-6.2-astra'] as const)(
-    'callChatGPT request shape — %s',
-    model => {
-        beforeEach(() => {
-            mockCreate.mockClear();
+describe.each([
+    ['gpt-6.2-sol', 'low'],
+    ['gpt-6.2-astra', 'high'],
+] as const)('callChatGPT request shape — %s', (model, defaultEffort) => {
+    beforeEach(() => {
+        mockCreate.mockClear();
+    });
+
+    it('sends the system prompt as the first developer input item and no instructions', async () => {
+        mockCreate.mockResolvedValueOnce(SUCCESS);
+
+        await callChatGPT('the prompt', { model, apiKey: 'key' });
+
+        const body = lastSentBody();
+        expect(body).not.toHaveProperty('instructions');
+        expect(body.model).toBe(model);
+        expect(body.input).toEqual([
+            { role: 'developer', content: AI_SYSTEM_PROMPT },
+            { role: 'user', content: 'the prompt' },
+        ]);
+        // gpt-6.2-sol is a server-paid member row and defaults off (floor `low`).
+        expect(body.reasoning).toEqual({
+            effort: defaultEffort,
+        });
+        expect(body.max_output_tokens).toBe(128_000);
+        expect(body.text).toEqual({ format: { type: 'json_object' } });
+        expect(body).not.toHaveProperty('temperature');
+    });
+
+    it('sends effort low for the off state', async () => {
+        mockCreate.mockResolvedValueOnce(SUCCESS);
+
+        await callChatGPT('prompt', {
+            model,
+            apiKey: 'key',
+            reasoning: { effort: 'low' },
         });
 
-        it('sends the system prompt as the first developer input item and no instructions', async () => {
-            mockCreate.mockResolvedValueOnce(SUCCESS);
+        expect(lastSentBody().reasoning).toEqual({ effort: 'low' });
+    });
 
-            await callChatGPT('the prompt', { model, apiKey: 'key' });
+    it('keeps strict json_schema when responseSchema is present', async () => {
+        mockCreate.mockResolvedValueOnce(SUCCESS);
+        const schema = { type: 'object', properties: {} };
 
-            const body = lastSentBody();
-            expect(body).not.toHaveProperty('instructions');
-            expect(body.model).toBe(model);
-            expect(body.input).toEqual([
-                { role: 'developer', content: AI_SYSTEM_PROMPT },
-                { role: 'user', content: 'the prompt' },
-            ]);
-            expect(body.reasoning).toEqual({ effort: 'high' });
-            expect(body.max_output_tokens).toBe(128_000);
-            expect(body.text).toEqual({ format: { type: 'json_object' } });
-            expect(body).not.toHaveProperty('temperature');
+        await callChatGPT('prompt', {
+            model,
+            apiKey: 'key',
+            responseSchema: schema,
         });
 
-        it('sends effort low for the off state', async () => {
-            mockCreate.mockResolvedValueOnce(SUCCESS);
+        expect(lastSentBody().text).toEqual({
+            format: {
+                type: 'json_schema',
+                name: 'analysis_response',
+                strict: true,
+                schema,
+            },
+        });
+    });
 
-            await callChatGPT('prompt', {
-                model,
-                apiKey: 'key',
-                reasoning: { effort: 'low' },
-            });
+    it('puts a caller system override in the developer item', async () => {
+        mockCreate.mockResolvedValueOnce(SUCCESS);
 
-            expect(lastSentBody().reasoning).toEqual({ effort: 'low' });
+        await callChatGPT('prompt', {
+            model,
+            apiKey: 'key',
+            system: 'custom system',
         });
 
-        it('keeps strict json_schema when responseSchema is present', async () => {
-            mockCreate.mockResolvedValueOnce(SUCCESS);
-            const schema = { type: 'object', properties: {} };
-
-            await callChatGPT('prompt', {
-                model,
-                apiKey: 'key',
-                responseSchema: schema,
-            });
-
-            expect(lastSentBody().text).toEqual({
-                format: {
-                    type: 'json_schema',
-                    name: 'analysis_response',
-                    strict: true,
-                    schema,
-                },
-            });
-        });
-
-        it('puts a caller system override in the developer item', async () => {
-            mockCreate.mockResolvedValueOnce(SUCCESS);
-
-            await callChatGPT('prompt', {
-                model,
-                apiKey: 'key',
-                system: 'custom system',
-            });
-
-            const body = lastSentBody();
-            expect(body).not.toHaveProperty('instructions');
-            expect(body.input).toEqual([
-                { role: 'developer', content: 'custom system' },
-                { role: 'user', content: 'prompt' },
-            ]);
-        });
-    }
-);
+        const body = lastSentBody();
+        expect(body).not.toHaveProperty('instructions');
+        expect(body.input).toEqual([
+            { role: 'developer', content: 'custom system' },
+            { role: 'user', content: 'prompt' },
+        ]);
+    });
+});
 
 describe('callChatGPT request shape — rows without systemPlacement', () => {
     beforeEach(() => {
         mockCreate.mockClear();
     });
 
-    it.each(['gpt-6-sol', 'gpt-5.6-sol'] as const)(
+    it.each(['gpt-6-luna'] as const)(
         'keeps top-level instructions and a string input for %s',
         async model => {
             mockCreate.mockResolvedValueOnce(SUCCESS);

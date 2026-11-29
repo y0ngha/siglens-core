@@ -38,22 +38,22 @@ import { callChatGPTWithRetry } from '@/infrastructure/ai/retry/openaiRetry';
 const OK = '{"ok":true}';
 
 /** free 모델(서버 키 경로) — tier와 무관하게 서버 키를 쓴다. */
-const GEMINI_FREE = 'gemini-3.6-flash';
+const GEMINI_FREE = 'gemini-3.5-flash-lite';
 /**
  * 추론을 완전히 끌 수 있는 Gemini 모델 — `reasoning.off`가 `'minimal'`이고
  * 실측 사고 토큰이 0이다.
  */
-const GEMINI_HARD_OFF = 'gemini-3.6-flash';
+const GEMINI_HARD_OFF = 'gemini-3.5-flash-lite';
 /**
  * 추론을 완전히 끄지 못하는 Gemini 모델 — `'minimal'`을 400으로 거부해
  * `reasoning.off`가 `'low'`이고, 그 상태에서도 사고 토큰을 소비한다
  * (`hardOff: false`, 실측).
  */
-const GEMINI_PARTIAL_OFF = 'gemini-3.1-pro-preview';
+const GEMINI_PARTIAL_OFF = 'gemini-4-hydrogen';
 const DEEPSEEK_FREE = 'deepseek-v4.1-flash';
 /** premium 모델 — non-pro tier에서는 BYOK가 필요하다. */
-const CLAUDE_PREMIUM = 'claude-opus-5';
-const GPT_PREMIUM = 'gpt-5.6-sol';
+const CLAUDE_PREMIUM = 'claude-opus-5-5';
+const GPT_PREMIUM = 'gpt-6.2-sol';
 
 function deepseekOptions(): Record<string, unknown> {
     return vi.mocked(callDeepSeekWithRetry).mock.calls[0][3] as Record<
@@ -167,7 +167,7 @@ describe('callAnalysisAi — reasoning 해석', () => {
     });
 
     it('완전히 끄지 못하는 모델은 off level까지만 내리고 경고한다', async () => {
-        // gemini-3.1-pro-preview는 'minimal'을 400으로 거부한다. 요청을 죽이는 대신
+        // gemini-4-hydrogen는 'minimal'을 400으로 거부한다. 요청을 죽이는 대신
         // 그 모델이 받는 최저 level('low')로 내리고, 사용자가 "껐다"고 오해하지
         // 않도록 한 번 경고한다.
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -254,7 +254,7 @@ describe('callAnalysisAi — reasoning 해석', () => {
     it('reasoning=false는 claude를 disabled로, gpt를 effort:none으로 내린다', async () => {
         await callAnalysisAi({
             prompt: 'p',
-            model: CLAUDE_PREMIUM,
+            model: 'claude-haiku-5-5',
             tier: 'pro',
             reasoning: false,
         });
@@ -262,11 +262,32 @@ describe('callAnalysisAi — reasoning 해석', () => {
 
         await callAnalysisAi({
             prompt: 'p',
-            model: GPT_PREMIUM,
+            model: 'gpt-6-luna',
             tier: 'pro',
             reasoning: false,
         });
         expect(chatgptOptions().reasoning).toEqual({ effort: 'none' });
+    });
+
+    it('reasoning=false는 끌 수 없는 모델을 스펙의 최저 강도로 내린다', async () => {
+        await callAnalysisAi({
+            prompt: 'p',
+            model: CLAUDE_PREMIUM,
+            tier: 'pro',
+            reasoning: false,
+        });
+        expect(claudeOptions().reasoning).toEqual({
+            mode: 'adaptive',
+            effort: 'low',
+        });
+
+        await callAnalysisAi({
+            prompt: 'p',
+            model: GPT_PREMIUM,
+            tier: 'pro',
+            reasoning: false,
+        });
+        expect(chatgptOptions().reasoning).toEqual({ effort: 'low' });
     });
 
     it('reasoning=true는 claude/gpt에서도 스펙 on을 적용한다', async () => {
@@ -513,7 +534,7 @@ describe('callAnalysisAi — 파싱 불가 응답 1회 재생성', () => {
     });
 });
 
-describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
+describe('callAnalysisAi — DeepSeek 장애 시 gpt-6-luna 1회 폴백', () => {
     const FALLBACK_ON = { fallbackOnProviderFailure: true } as const;
     const stalled = Object.assign(new Error('DeepSeek stalled'), {
         code: 'DEEPSEEK_STALLED',
@@ -523,7 +544,7 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         // `clearAllMocks` leaves queued `*Once` values behind; start each case clean.
         vi.mocked(callDeepSeekWithRetry).mockReset().mockResolvedValue(OK);
-        vi.mocked(callGeminiWithRetry).mockReset().mockResolvedValue(OK);
+        vi.mocked(callChatGPTWithRetry).mockReset().mockResolvedValue(OK);
     });
 
     /** 사용자가 모델을 고른 경로(기본)는 폴백하지 않는다 — 실패를 드러내 모델 변경을 안내한다. */
@@ -532,14 +553,14 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
         await expect(
             callAnalysisAi({ prompt: 'p', model: DEEPSEEK_FREE, tier: 'free' })
         ).rejects.toBe(stalled);
-        expect(callGeminiWithRetry).not.toHaveBeenCalled();
+        expect(callChatGPTWithRetry).not.toHaveBeenCalled();
     });
 
-    it('JSON 재생성까지 합쳐도 Gemini 호출은 최대 2번이다', async () => {
+    it('JSON 재생성까지 합쳐도 폴백 호출은 최대 2번이다', async () => {
         vi.mocked(callDeepSeekWithRetry)
             .mockRejectedValueOnce(stalled)
             .mockRejectedValueOnce(stalled);
-        vi.mocked(callGeminiWithRetry)
+        vi.mocked(callChatGPTWithRetry)
             .mockResolvedValueOnce('{"a":1,,,,"b":}')
             .mockResolvedValueOnce(OK);
         await expect(
@@ -551,10 +572,10 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
             })
         ).resolves.toBe(OK);
         expect(callDeepSeekWithRetry).toHaveBeenCalledTimes(2);
-        expect(callGeminiWithRetry).toHaveBeenCalledTimes(2);
+        expect(callChatGPTWithRetry).toHaveBeenCalledTimes(2);
     });
 
-    it('서버 키 DeepSeek 호출이 멈추면 서버 Gemini 키로 폴백 모델을 한 번 부른다', async () => {
+    it('서버 키 DeepSeek 호출이 멈추면 서버 OpenAI 키로 폴백 모델을 한 번 부른다', async () => {
         vi.mocked(callDeepSeekWithRetry).mockRejectedValueOnce(stalled);
 
         await expect(
@@ -566,11 +587,42 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
             })
         ).resolves.toBe(OK);
 
-        expect(callGeminiWithRetry).toHaveBeenCalledTimes(1);
-        const [, model, key] = vi.mocked(callGeminiWithRetry).mock.calls[0];
+        expect(callChatGPTWithRetry).toHaveBeenCalledTimes(1);
+        const [, model, key] = vi.mocked(callChatGPTWithRetry).mock.calls[0];
         expect(model).toBe(DEEPSEEK_FALLBACK_MODEL);
-        expect(model).toBe('gemini-3.6-flash');
-        expect(key).toBe('server-gemini');
+        expect(model).toBe('gpt-6-luna');
+        expect(key).toBe('server-openai');
+        // off is a hard 'none' for gpt-6-luna: the fallback spends no thinking tokens.
+        expect(chatgptOptions().reasoning).toEqual({ effort: 'none' });
+        // The fallback runs during an outage, so its retries share the analysis delay cap.
+        expect(chatgptOptions().abortIfCumulativeDelayReachesMs).toBe(30_000);
+        expect(callGeminiWithRetry).not.toHaveBeenCalled();
+    });
+
+    it('폴백도 호출자의 reasoning: true를 따라 추론을 켠다', async () => {
+        vi.mocked(callDeepSeekWithRetry).mockRejectedValueOnce(stalled);
+
+        await callAnalysisAi({
+            ...FALLBACK_ON,
+            prompt: 'p',
+            model: DEEPSEEK_FREE,
+            tier: 'free',
+            reasoning: true,
+        });
+
+        expect(chatgptOptions().reasoning).toEqual({ effort: 'high' });
+    });
+
+    it('폴백이 아닌 ChatGPT 호출에는 지연 상한을 걸지 않는다', async () => {
+        await callAnalysisAi({
+            prompt: 'p',
+            model: 'gpt-6-luna',
+            tier: 'free',
+        });
+
+        expect(chatgptOptions()).not.toHaveProperty(
+            'abortIfCumulativeDelayReachesMs'
+        );
     });
 
     it('5xx 재시도 소진·네트워크 오류도 폴백한다', async () => {
@@ -597,7 +649,7 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
                 tier: 'free',
             })
         ).resolves.toBe(OK);
-        expect(callGeminiWithRetry).toHaveBeenCalledTimes(2);
+        expect(callChatGPTWithRetry).toHaveBeenCalledTimes(2);
     });
 
     it('429 외 4xx(잘못된 요청)는 폴백하지 않는다', async () => {
@@ -613,7 +665,7 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
                 tier: 'free',
             })
         ).rejects.toBe(badRequest);
-        expect(callGeminiWithRetry).not.toHaveBeenCalled();
+        expect(callChatGPTWithRetry).not.toHaveBeenCalled();
     });
 
     it('호출자가 abort했으면 폴백하지 않는다', async () => {
@@ -629,11 +681,11 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
                 signal: controller.signal,
             })
         ).rejects.toBe(stalled);
-        expect(callGeminiWithRetry).not.toHaveBeenCalled();
+        expect(callChatGPTWithRetry).not.toHaveBeenCalled();
     });
 
-    it('Gemini 서버 키가 없으면 원래 DeepSeek 오류를 그대로 던진다', async () => {
-        vi.stubEnv('GEMINI_API_KEY', '');
+    it('OpenAI 서버 키가 없으면 원래 DeepSeek 오류를 그대로 던진다', async () => {
+        vi.stubEnv('OPENAI_API_KEY', '');
         vi.mocked(callDeepSeekWithRetry).mockRejectedValueOnce(stalled);
         await expect(
             callAnalysisAi({
@@ -643,7 +695,7 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
                 tier: 'free',
             })
         ).rejects.toBe(stalled);
-        expect(callGeminiWithRetry).not.toHaveBeenCalled();
+        expect(callChatGPTWithRetry).not.toHaveBeenCalled();
     });
 
     it('DeepSeek이 아닌 모델의 실패는 폴백하지 않는다', async () => {
@@ -658,6 +710,7 @@ describe('callAnalysisAi — DeepSeek 장애 시 Gemini 1회 폴백', () => {
             })
         ).rejects.toBe(failure);
         expect(callGeminiWithRetry).toHaveBeenCalledTimes(1);
+        expect(callChatGPTWithRetry).not.toHaveBeenCalled();
         expect(callDeepSeekWithRetry).not.toHaveBeenCalled();
     });
 });
@@ -771,12 +824,12 @@ describe('callAnalysisAi — keyPolicy', () => {
             beforeEach(() => {
                 vi.spyOn(console, 'warn').mockImplementation(() => {});
                 vi.mocked(callDeepSeekWithRetry).mockReset();
-                vi.mocked(callGeminiWithRetry)
+                vi.mocked(callChatGPTWithRetry)
                     .mockReset()
                     .mockResolvedValue(OK);
             });
 
-            it('is disabled even when requested: the DeepSeek failure surfaces, Gemini is never called', async () => {
+            it('is disabled even when requested: the DeepSeek failure surfaces, the fallback is never called', async () => {
                 vi.mocked(callDeepSeekWithRetry).mockRejectedValue(stalled);
                 const spy = spyServerKeyThrows();
 
@@ -791,7 +844,7 @@ describe('callAnalysisAi — keyPolicy', () => {
                     })
                 ).rejects.toBe(stalled);
 
-                expect(callGeminiWithRetry).not.toHaveBeenCalled();
+                expect(callChatGPTWithRetry).not.toHaveBeenCalled();
                 expect(spy).not.toHaveBeenCalled();
             });
 
@@ -805,7 +858,7 @@ describe('callAnalysisAi — keyPolicy', () => {
                     fallbackOnProviderFailure: true,
                 });
 
-                expect(callGeminiWithRetry).toHaveBeenCalledTimes(1);
+                expect(callChatGPTWithRetry).toHaveBeenCalledTimes(1);
             });
         });
 

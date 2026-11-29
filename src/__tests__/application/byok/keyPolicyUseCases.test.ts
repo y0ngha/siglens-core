@@ -85,9 +85,9 @@ const SERVER_KEY = 'server-key';
 
 /** One model per access class, checked against the registry below. */
 const MODEL_CLASSES = [
-    { access: 'free', model: 'gemini-3.6-flash' },
+    { access: 'free', model: 'gemini-3.5-flash-lite' },
     { access: 'member', model: 'claude-sonnet-5-5' },
-    { access: 'byok', model: 'claude-opus-5' },
+    { access: 'byok', model: 'claude-opus-5-5' },
 ] as const satisfies ReadonlyArray<{ access: string; model: ActiveModelId }>;
 
 const ADAPTERS = [
@@ -832,7 +832,7 @@ describe.each(SCENARIOS)('$name — keyPolicy', scenario => {
                 ).rejects.toThrow('upstream down');
 
                 expect(callDeepSeekWithRetry).toHaveBeenCalledTimes(1);
-                expect(callGeminiWithRetry).not.toHaveBeenCalled();
+                expect(callChatGPTWithRetry).not.toHaveBeenCalled();
                 expect(mockResolveServerApiKey).not.toHaveBeenCalled();
             }
         );
@@ -845,7 +845,7 @@ describe.each(SCENARIOS)('$name — keyPolicy', scenario => {
                 vi.mocked(callDeepSeekWithRetry).mockRejectedValue(
                     Object.assign(new Error('upstream down'), { status: 503 })
                 );
-                vi.mocked(callGeminiWithRetry).mockResolvedValue(
+                vi.mocked(callChatGPTWithRetry).mockResolvedValue(
                     JSON.stringify(scenario.raw)
                 );
 
@@ -855,7 +855,7 @@ describe.each(SCENARIOS)('$name — keyPolicy', scenario => {
                     providerFallback: true,
                 });
 
-                expect(callGeminiWithRetry).toHaveBeenCalledTimes(1);
+                expect(callChatGPTWithRetry).toHaveBeenCalledTimes(1);
             }
         );
     });
