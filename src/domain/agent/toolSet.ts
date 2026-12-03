@@ -33,8 +33,16 @@ export interface AgentToolDefinition extends AgentToolSpec {
      * shared web-search budget (`AGENT_GLOBAL_LIMITS`; in `webSearchMetering:
      * 'executor'` the executor claims the shared units through
      * `ToolExecutionContext.claimWebSearchUnit`).
+     *
+     * `'sharedWebSearch'`: a tool whose job is not web search but which may
+     * run one billed search inside a call (a fallback lookup). It never draws
+     * on the per-user web-search quota and the gate charges nothing for it:
+     * under either `webSearchMetering` its executor gets
+     * `ToolExecutionContext.claimWebSearchUnit` and claims one shared unit
+     * right before the billed request, so a call that does not search costs
+     * no unit.
      */
-    meter?: 'webSearch';
+    meter?: 'webSearch' | 'sharedWebSearch';
     /**
      * Per-user daily quota every call of this tool draws on. `'freshAnalysis'`:
      * `AgentCounters.freshAnalysis` under the caller tier's

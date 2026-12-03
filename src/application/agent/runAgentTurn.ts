@@ -561,7 +561,8 @@ export async function runAgentTurn(
     };
 
     /**
-     * One-call claim closure for `webSearchMetering: 'executor'`. Day then
+     * One-call claim closure for `webSearchMetering: 'executor'` and for
+     * `meter: 'sharedWebSearch'` tools. Day then
      * month, like the gate; the day unit is given back when the month refuses.
      * A unit that was claimed is never refunded afterwards (the upstream
      * request may already have been billed). The first call decides; later
@@ -620,7 +621,7 @@ export async function runAgentTurn(
                 return { ok: true };
             } catch (error) {
                 if (!(error instanceof CounterStoreUnavailableError)) {
-                    // The consumer's own name for its `meter: 'webSearch'` tool.
+                    // The consumer's own name for its metered tool.
                     console.warn('[runAgentTurn] tool quota check failed', {
                         name: toolName,
                         error,
@@ -655,6 +656,11 @@ export async function runAgentTurn(
         const scope = budget.reserve(call.name, spec.perTurn, validated.value);
         if (scope !== null) return serialize({ error: 'quota', scope });
         const metered = spec.meter === 'webSearch';
+        // A `sharedWebSearch` tool searches in some calls only: the gate
+        // charges nothing (no per-user unit, no shared unit) and its executor
+        // claims a shared unit when it does search, whatever the metering mode.
+        const claimsInExecutor =
+            spec.meter === 'sharedWebSearch' || (executorMetering && metered);
         const quota = await consumeToolQuota(
             call.name,
             spec.dailyQuota,
@@ -688,7 +694,7 @@ export async function runAgentTurn(
                         tier,
                         locale: params.locale,
                         signal: turnSignal,
-                        ...(executorMetering && metered
+                        ...(claimsInExecutor
                             ? {
                                   claimWebSearchUnit: createWebSearchClaim(
                                       call.name
