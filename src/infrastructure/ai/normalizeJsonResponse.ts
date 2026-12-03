@@ -58,12 +58,27 @@ function firstCompleteObjectWithTrailingContent(text: string): string | null {
 export interface ResponseSchemaKeys {
     readonly required: readonly string[];
     readonly properties: readonly string[];
+    /**
+     * The `required` keys whose own schema `type` admits `null` — keys that are
+     * required only because strict structured output demands every property be
+     * listed, and whose `null` every normalizer already reads the same as absent.
+     */
+    readonly nullable: readonly string[];
 }
 
 function stringKeys(value: unknown): readonly string[] {
     return Array.isArray(value)
         ? value.filter((k): k is string => typeof k === 'string')
         : [];
+}
+
+/** Whether a property schema's `type` is `'null'` or an array that includes it. */
+function admitsNull(propertySchema: unknown): boolean {
+    if (typeof propertySchema !== 'object' || propertySchema === null) {
+        return false;
+    }
+    const type = 'type' in propertySchema ? propertySchema.type : undefined;
+    return type === 'null' || (Array.isArray(type) && type.includes('null'));
 }
 
 /**
@@ -73,19 +88,26 @@ function stringKeys(value: unknown): readonly string[] {
  */
 export function responseSchemaKeys(schema: unknown): ResponseSchemaKeys {
     if (typeof schema !== 'object' || schema === null) {
-        return { required: [], properties: [] };
+        return { required: [], properties: [], nullable: [] };
     }
     // `in` narrowing, not a cast: the schema is `unknown` (callers pass provider-specific
     // objects), so each key list is read only when the property exists and then
     // validated element by element.
-    const required = 'required' in schema ? schema.required : undefined;
-    const properties = 'properties' in schema ? schema.properties : undefined;
+    const required = stringKeys(
+        'required' in schema ? schema.required : undefined
+    );
+    const rawProperties =
+        'properties' in schema ? schema.properties : undefined;
+    const properties: Readonly<Record<string, unknown>> =
+        typeof rawProperties === 'object' && rawProperties !== null
+            ? Object.fromEntries(Object.entries(rawProperties))
+            : {};
     return {
-        required: stringKeys(required),
-        properties:
-            typeof properties === 'object' && properties !== null
-                ? Object.keys(properties)
-                : [],
+        required,
+        properties: Object.keys(properties),
+        nullable: required.filter(
+            key => Object.hasOwn(properties, key) && admitsNull(properties[key])
+        ),
     };
 }
 
@@ -143,13 +165,32 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Throws {@link IncompleteJsonResponseError} when the parsed reply is not the whole
+ * answer.
+ *
+ * `acceptAbsentNullable` is set only for a reply that parsed as a complete object
+ * (directly, or as the head before trailing noise). A missing nullable key there
+ * is the model leaving out a field whose value would have been `null` anyway —
+ * a provider that does not enforce the schema (DeepSeek) does this for a key the
+ * prompt never asks for, or that the prompt says to omit — so it is accepted as
+ * absent and the normalizer reads it as `null`. A reply cut off mid-stream does
+ * not close its top-level object; it reaches the `jsonrepair` path, where the flag is off
+ * and every required key, nullable or not, must be present. Non-nullable keys
+ * fail on every path, and the lost-keys check below covers nullable keys too.
+ */
 function assertComplete(
     parsed: unknown,
     schema: ResponseSchemaKeys,
-    discardedTail: string
+    discardedTail: string,
+    acceptAbsentNullable: boolean
 ): void {
     if (!isPlainObject(parsed)) return;
-    const missing = schema.required.filter(key => !(key in parsed));
+    const missing = schema.required.filter(
+        key =>
+            !(key in parsed) &&
+            !(acceptAbsentNullable && schema.nullable.includes(key))
+    );
     if (missing.length > 0) {
         throw new IncompleteJsonResponseError(
             `AI response is missing required keys: ${missing.join(', ')}`
@@ -175,7 +216,9 @@ function assertComplete(
  *
  * With `responseSchema`, the parsed object is also checked against the schema's
  * top-level `required` keys (and against salvage having discarded schema keys);
- * a failing reply throws {@link IncompleteJsonResponseError}.
+ * a failing reply throws {@link IncompleteJsonResponseError}. A nullable required
+ * key may be absent unless the reply needed `jsonrepair` (see `assertComplete`).
+ * The reply text is returned as parsed; an absent key is not filled in.
  */
 export function normalizeJsonResponse(
     raw: string,
@@ -196,7 +239,7 @@ export function normalizeJsonResponse(
 
     const direct = attempt(() => JSON.parse(jsonText));
     if (direct.ok) {
-        assertComplete(direct.value, schema, '');
+        assertComplete(direct.value, schema, '', true);
         return JSON.stringify(direct.value);
     }
 
@@ -207,7 +250,8 @@ export function normalizeJsonResponse(
             assertComplete(
                 head.value,
                 schema,
-                jsonText.slice(firstObject.length)
+                jsonText.slice(firstObject.length),
+                true
             );
             return JSON.stringify(head.value);
         }
@@ -218,6 +262,6 @@ export function normalizeJsonResponse(
     if (!repaired.ok) {
         throw direct.error; // rethrow the original SyntaxError for backward compatibility
     }
-    assertComplete(repaired.value, schema, '');
+    assertComplete(repaired.value, schema, '', false);
     return JSON.stringify(repaired.value);
 }

@@ -4,6 +4,19 @@ import {
     normalizeJsonResponse,
     responseSchemaKeys,
 } from '@/infrastructure/ai/normalizeJsonResponse';
+import {
+    CONGRESS_RESPONSE_SCHEMA,
+    FINANCIALS_RESPONSE_SCHEMA,
+    FUNDAMENTAL_RESPONSE_SCHEMA,
+    INVESTOR_FLOWS_RESPONSE_SCHEMA,
+    NEWS_CARD_RESPONSE_SCHEMA,
+    NEWS_RESPONSE_SCHEMA,
+    OPTIONS_RESPONSE_SCHEMA,
+    OVERALL_RESPONSE_SCHEMA,
+    OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
+    TECHNICAL_RESPONSE_SCHEMA,
+} from '@/domain/analysis/responseSchemas';
+import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
 
 describe('normalizeJsonResponse', () => {
     it('removes json code fence only when both start and end markers are present', () => {
@@ -215,20 +228,180 @@ describe('normalizeJsonResponse — response schema completeness', () => {
     });
 });
 
+describe('normalizeJsonResponse — absent nullable required keys', () => {
+    // `maybe` is required only because strict mode lists every property; its type
+    // admits null. `summary` is required and not nullable.
+    const schema = {
+        type: 'object',
+        properties: {
+            summary: { type: 'string' },
+            maybe: { type: ['object', 'null'] },
+            note: { type: 'string' },
+        },
+        required: ['summary', 'maybe'],
+    };
+
+    it('accepts a complete reply that leaves out a nullable required key, unchanged', () => {
+        const raw = '{"summary":"s"}';
+
+        expect(normalizeJsonResponse(raw, schema)).toBe(raw);
+    });
+
+    it('still rejects a complete reply that leaves out a non-nullable required key', () => {
+        const raw = '{"maybe":null}';
+
+        expect(() => normalizeJsonResponse(raw, schema)).toThrow(
+            /missing required keys: summary$/
+        );
+    });
+
+    it('still rejects a jsonrepair-salvaged truncation that lost a nullable required key', () => {
+        // Cut mid-stream after `note`: the object never closed, so `maybe` may have
+        // been about to follow.
+        const raw = '{"summary":"s","note":"n"';
+
+        expect(() => normalizeJsonResponse(raw, schema)).toThrow(
+            /missing required keys: maybe$/
+        );
+    });
+
+    it('accepts a kept head without the nullable key when the tail does not hold it', () => {
+        const head = '{"summary":"s"}';
+
+        expect(normalizeJsonResponse(`${head}\n${head}`, schema)).toBe(head);
+    });
+
+    it('still rejects a kept head whose discarded tail holds the nullable key', () => {
+        const raw = '{"summary":"s"}, "maybe":{"a":1}}';
+
+        expect(() => normalizeJsonResponse(raw, schema)).toThrow(
+            /lost keys after a stray closing brace: maybe$/
+        );
+    });
+});
+
+describe('normalizeJsonResponse — real response schemas', () => {
+    // The overall reply as the prompt's JSON example asks for it: no
+    // `optionsOiStale`, which core sets from its own context.
+    const overallReply = {
+        headlineKo: '헤드라인',
+        technicalBulletsKo: ['기술'],
+        fundamentalBulletsKo: [],
+        newsBulletsKo: [],
+        optionsBulletsKo: ['옵션'],
+        financialsBulletsKo: [],
+        integratedConclusionKo: '종합',
+        scenarios: [
+            {
+                name: 'bullish',
+                triggerConditionKo: '조건',
+                priceRangeKo: '범위',
+            },
+        ],
+        riskFactorsKo: ['리스크'],
+    };
+
+    it('accepts an overall reply without optionsOiStale and the normalizer sets it from context', () => {
+        const raw = JSON.stringify(overallReply);
+
+        const text = normalizeJsonResponse(raw, OVERALL_RESPONSE_SCHEMA);
+        const result = normalizeOverallAnalysisResponse(JSON.parse(text), {
+            optionsOiStale: true,
+        });
+
+        expect(result.optionsOiStale).toBe(true);
+    });
+
+    it('accepts an investor-flows overall reply without optionsOiStale', () => {
+        const raw = JSON.stringify({
+            ...overallReply,
+            investorFlowsBulletsKo: ['수급'],
+        });
+
+        expect(
+            normalizeJsonResponse(
+                raw,
+                OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA
+            )
+        ).toBe(raw);
+    });
+
+    it('still rejects an overall reply that leaves out a non-nullable key', () => {
+        const { riskFactorsKo: _omitted, ...rest } = overallReply;
+
+        expect(() =>
+            normalizeJsonResponse(JSON.stringify(rest), OVERALL_RESPONSE_SCHEMA)
+        ).toThrow(IncompleteJsonResponseError);
+    });
+
+    it('accepts a previously cached overall entry that still carries optionsOiStale', () => {
+        const cached = { ...overallReply, optionsOiStale: true };
+
+        const result = normalizeOverallAnalysisResponse(cached);
+
+        expect(result.headlineKo).toBe('헤드라인');
+        // Staleness comes only from the current call's context, never the entry.
+        expect(result.optionsOiStale).toBeUndefined();
+    });
+
+    // Pins the audit: the only top-level keys exempt from the completeness check on
+    // a complete reply. Each one's normalizer reads absent as null.
+    it.each([
+        ['NEWS_CARD', NEWS_CARD_RESPONSE_SCHEMA, ['bodyKo']],
+        ['NEWS', NEWS_RESPONSE_SCHEMA, []],
+        ['FUNDAMENTAL', FUNDAMENTAL_RESPONSE_SCHEMA, []],
+        ['FINANCIALS', FINANCIALS_RESPONSE_SCHEMA, []],
+        ['CONGRESS', CONGRESS_RESPONSE_SCHEMA, []],
+        ['INVESTOR_FLOWS', INVESTOR_FLOWS_RESPONSE_SCHEMA, []],
+        ['OVERALL', OVERALL_RESPONSE_SCHEMA, []],
+        [
+            'OVERALL_WITH_INVESTOR_FLOWS',
+            OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
+            [],
+        ],
+        ['OPTIONS', OPTIONS_RESPONSE_SCHEMA, []],
+        ['TECHNICAL', TECHNICAL_RESPONSE_SCHEMA, ['actionRecommendation']],
+    ] as const)(
+        '%s schema: nullable required keys',
+        (_name, schema, expected) => {
+            expect(responseSchemaKeys(schema).nullable).toEqual(expected);
+        }
+    );
+});
+
 describe('responseSchemaKeys', () => {
-    it('reads the top-level required and property names', () => {
+    it('reads the top-level required, property and nullable-required names', () => {
         expect(
             responseSchemaKeys({
-                properties: { a: {}, b: {} },
-                required: ['a', 7],
+                properties: {
+                    a: {},
+                    b: {},
+                    c: { type: ['string', 'null'] },
+                    d: { type: 'null' },
+                },
+                required: ['a', 7, 'c', 'd', 'e'],
             })
-        ).toEqual({ required: ['a'], properties: ['a', 'b'] });
+        ).toEqual({
+            required: ['a', 'c', 'd', 'e'],
+            properties: ['a', 'b', 'c', 'd'],
+            nullable: ['c', 'd'],
+        });
+    });
+
+    it('lists a nullable property only when it is also required', () => {
+        expect(
+            responseSchemaKeys({
+                properties: { a: { type: ['string', 'null'] } },
+                required: [],
+            }).nullable
+        ).toEqual([]);
     });
 
     it('returns empty lists for anything that is not a schema object', () => {
         expect(responseSchemaKeys(undefined)).toEqual({
             required: [],
             properties: [],
+            nullable: [],
         });
     });
 });

@@ -28,6 +28,7 @@ import {
     DEEPSEEK_FALLBACK_MODEL,
 } from '@/application/analysis/callAnalysisAi';
 import { UserApiKeyMissingError } from '@/application/byok/errors';
+import { OVERALL_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
 import type { ActiveModelId } from '@/domain/types';
 import * as serverKeysModule from '@/infrastructure/ai/serverKeys';
 import { callClaudeWithRetry } from '@/infrastructure/ai/retry/anthropicRetry';
@@ -484,6 +485,36 @@ describe('callAnalysisAi — 파싱 불가 응답 1회 재생성', () => {
 
             expect(callDeepSeekWithRetry).toHaveBeenCalledTimes(2);
             warn.mockRestore();
+        });
+
+        it('accepts an overall reply without the server-set optionsOiStale on the first call', async () => {
+            // Reproduces the DeepSeek reply that failed twice in a row: every key the
+            // overall prompt asks for, and no `optionsOiStale`.
+            const overallReply = JSON.stringify({
+                headlineKo: 'h',
+                technicalBulletsKo: ['t'],
+                fundamentalBulletsKo: [],
+                newsBulletsKo: [],
+                optionsBulletsKo: [],
+                financialsBulletsKo: [],
+                integratedConclusionKo: 'c',
+                scenarios: [],
+                riskFactorsKo: ['r'],
+            });
+            vi.mocked(callDeepSeekWithRetry).mockResolvedValueOnce(
+                overallReply
+            );
+
+            await expect(
+                callAnalysisAi({
+                    prompt: 'p',
+                    model: DEEPSEEK_FREE,
+                    tier: 'free',
+                    responseSchema: OVERALL_RESPONSE_SCHEMA,
+                })
+            ).resolves.toBe(overallReply);
+
+            expect(callDeepSeekWithRetry).toHaveBeenCalledTimes(1);
         });
 
         it('accepts a complete answer without regenerating', async () => {
