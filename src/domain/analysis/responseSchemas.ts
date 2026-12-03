@@ -7,7 +7,8 @@ import type { ResponseJsonSchema } from '@/domain/types';
  * Each schema follows OpenAI strict `json_schema` conventions — every key of
  * `properties` also appears in `required` and `additionalProperties` is `false`.
  * A TS `string | null` field is modelled as `type: ['string', 'null']`, and an
- * optional `field?: T` is modelled as nullable for the same reason.
+ * optional `field?: T` is modelled as nullable for the same reason. A field that
+ * core sets after the reply (server-set) is left out of the schema altogether.
  *
  * @see ResponseJsonSchema
  */
@@ -234,8 +235,13 @@ export const INVESTOR_FLOWS_RESPONSE_SCHEMA = {
  * Structured-output schema for {@link OverallAnalysisResponse}
  * (analysisType `overall`). `scenarios` is an array of nested objects.
  *
- * `optionsOiStale` is an optional TS field (`optionsOiStale?: boolean`); under
- * strict mode it must still be present, so it is modelled as nullable boolean.
+ * `optionsOiStale` and `analyzedAt` are intentionally omitted: both are server-set
+ * (`normalizeOverallAnalysisResponse` writes `optionsOiStale` from its context,
+ * `runOverallAnalysis` sets `analyzedAt`), so a model-supplied value would be
+ * discarded. Do not add a server-set field back as a nullable required key: the
+ * prompt never asks for it, a provider that does not enforce the schema (DeepSeek)
+ * leaves it out, and the completeness check in `normalizeJsonResponse` would then
+ * reject the whole reply.
  */
 export const OVERALL_RESPONSE_SCHEMA = {
     type: 'object',
@@ -261,7 +267,6 @@ export const OVERALL_RESPONSE_SCHEMA = {
             },
         },
         riskFactorsKo: { type: 'array', items: { type: 'string' } },
-        optionsOiStale: { type: ['boolean', 'null'] },
     },
     required: [
         'headlineKo',
@@ -273,7 +278,6 @@ export const OVERALL_RESPONSE_SCHEMA = {
         'integratedConclusionKo',
         'scenarios',
         'riskFactorsKo',
-        'optionsOiStale',
     ],
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;
@@ -421,8 +425,7 @@ const PRICE_SCENARIO_SCHEMA = {
  * `required` / `additionalProperties: false`.
  *
  * Optional TS fields are modelled as nullable so they satisfy strict mode (every
- * `properties` key must appear in `required`), following the same convention as
- * `optionsOiStale` in {@link OVERALL_RESPONSE_SCHEMA}:
+ * `properties` key must appear in `required`):
  *   - `actionRecommendation?` → nullable object (`type: ['object', 'null']`);
  *   - pattern `keyPrices?` / `renderConfig?`,
  *     and every optional `actionRecommendation` field → nullable.

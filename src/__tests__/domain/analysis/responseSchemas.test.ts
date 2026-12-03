@@ -416,9 +416,9 @@ describe('OVERALL_RESPONSE_SCHEMA drift guard', () => {
         triggerConditionKo: '조건',
         priceRangeKo: '범위',
     };
-    // Required<> forces optionsOiStale (an OPTIONAL field) into the fixture, so
-    // its key is part of the key-set comparison and cannot silently drift away
-    // from the nullable schema property under strict mode.
+    // Required<> forces every OPTIONAL field into the fixture, so a new response
+    // field fails the key-set comparison until the schema models it or it is
+    // listed below as server-set.
     const sample: Required<OverallAnalysisResponse> = {
         headlineKo: '헤드라인',
         technicalBulletsKo: ['기술'],
@@ -433,11 +433,13 @@ describe('OVERALL_RESPONSE_SCHEMA drift guard', () => {
         optionsOiStale: false,
         analyzedAt: '2026-05-30T00:00:00Z',
     };
-    // `analyzedAt` is server-set by `runOverallAnalysis`,
-    // never emitted by the LLM — same pattern as `AnalysisResponse.analyzedAt`
-    // below. The expected LLM-output key-set is the response's keys minus it.
+    // `analyzedAt` (set by `runOverallAnalysis`) and `optionsOiStale` (set by
+    // `normalizeOverallAnalysisResponse` from its context) are server-set, never
+    // emitted by the LLM — same pattern as `AnalysisResponse.analyzedAt` below.
+    // The expected LLM-output key-set is the response's keys minus them.
+    const SERVER_SET_KEYS: readonly string[] = ['analyzedAt', 'optionsOiStale'];
     const llmSampleKeys = sortedKeys(sample).filter(
-        key => key !== 'analyzedAt'
+        key => !SERVER_SET_KEYS.includes(key)
     );
     // `investorFlowsBulletsKo` is requested only on investor-flows-integrated runs, so the
     // base schema omits it and the with-investor-flows schema carries it.
@@ -445,7 +447,7 @@ describe('OVERALL_RESPONSE_SCHEMA drift guard', () => {
         key => key !== 'investorFlowsBulletsKo'
     );
 
-    it('schema key-set matches the response interface (minus server-set analyzedAt and the investor-flows-only field)', () => {
+    it('schema key-set matches the response interface (minus the server-set fields and the investor-flows-only field)', () => {
         expect(sortedRequired(OVERALL_RESPONSE_SCHEMA)).toEqual(baseSampleKeys);
         expect(propertyKeys(OVERALL_RESPONSE_SCHEMA)).toEqual(baseSampleKeys);
     });
@@ -459,11 +461,16 @@ describe('OVERALL_RESPONSE_SCHEMA drift guard', () => {
         ).toEqual(llmSampleKeys);
     });
 
-    it('models the optional optionsOiStale field as a boolean|null union', () => {
-        const prop = OVERALL_RESPONSE_SCHEMA.properties.optionsOiStale as {
-            type: readonly string[];
-        };
-        expect(prop.type.toSorted()).toEqual(['boolean', 'null']);
+    it('leaves the server-set optionsOiStale out of both overall schemas', () => {
+        for (const schema of [
+            OVERALL_RESPONSE_SCHEMA,
+            OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
+        ]) {
+            expect(Object.keys(schema.properties)).not.toContain(
+                'optionsOiStale'
+            );
+            expect(schema.required).not.toContain('optionsOiStale');
+        }
     });
 
     it('nested scenarios schema matches the nested interface', () => {
