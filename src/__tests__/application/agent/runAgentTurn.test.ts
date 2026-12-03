@@ -2513,6 +2513,28 @@ describe('runAgentTurn toolSet', () => {
             expect(d.counters.webSearchGlobalMonth.count).toBe(0);
         });
 
+        it('월 공용 예산이 찼으면 global_month로 거절하고, 잡아 둔 일 단위는 돌려준다', async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const p = oneStep(find('f1'));
+            const d = deps(p, {
+                executeTool: fallbackExecutor(true),
+                globalLimits: { webSearchPerDay: 7, webSearchPerMonth: 0 },
+            });
+            await runAgentTurn(sharedParams(), d);
+            expect(toolResults(required(p.calls[1]))).toEqual([
+                {
+                    tool: 'find_thing',
+                    offered: true,
+                    claim: {
+                        ok: false,
+                        refusal: { error: 'quota', scope: 'global_month' },
+                    },
+                },
+            ]);
+            expect(d.counters.webSearchGlobalDay.count).toBe(0);
+            expect(d.counters.webSearchUser.count).toBe(0);
+        });
+
         it('gate 계량에서 다른 도구의 claim 유무는 그대로다', async () => {
             const p = oneStep(
                 find('f'),
