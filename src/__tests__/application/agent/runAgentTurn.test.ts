@@ -2393,6 +2393,154 @@ describe('runAgentTurn toolSet', () => {
         expect(d.counters.webSearchGlobalDay.count).toBe(0);
     });
 
+    describe("meter 'sharedWebSearch'", () => {
+        const fallback: AgentToolDefinition = {
+            name: 'find_thing',
+            description: 'Find a thing, searching the web only when needed.',
+            costClass: 'external',
+            inputSchema: schemaWith('id'),
+            meter: 'sharedWebSearch',
+        };
+        const sharedSet: AgentToolSet = {
+            ...customSet,
+            tools: [lookup, scan, fallback],
+        };
+        const sharedParams = () =>
+            customParams({
+                toolSet: sharedSet,
+                availableTools: new Set([
+                    'lookup_thing',
+                    'scan_web',
+                    'find_thing',
+                ]),
+            });
+        const find = (id: string) => ({
+            id,
+            name: 'find_thing',
+            args: { id: 'x' },
+        });
+        /** Claims once when `search` is true, like an executor that hit its fallback. */
+        const fallbackExecutor = (search: boolean) =>
+            vi.fn(
+                async (
+                    name: string,
+                    _args: Record<string, unknown>,
+                    ctx: ToolExecutionContext
+                ) => ({
+                    tool: name,
+                    offered: ctx.claimWebSearchUnit !== undefined,
+                    claim: search ? await ctx.claimWebSearchUnit?.() : null,
+                })
+            );
+
+        // Every tier's `webSearchPerDay` is `Infinity`, which never touches the
+        // per-user counter, so "no per-user unit" is only observable under a finite limit.
+        const limits = AGENT_LIMITS.webSearchPerDay as Record<Tier, number>;
+        const original = limits.member;
+        afterEach(() => {
+            limits.member = original;
+        });
+
+        it.each(['gate', 'executor'] as const)(
+            '%s 계량: 검색하지 않는 호출은 유저 쿼터도 공용 예산도 쓰지 않고, claim 클로저는 받는다',
+            async metering => {
+                limits.member = 5;
+                const p = oneStep(find('f1'));
+                const d = deps(p, {
+                    webSearchMetering: metering,
+                    executeTool: fallbackExecutor(false),
+                });
+                await runAgentTurn(sharedParams(), d);
+                expect(toolResults(required(p.calls[1]))).toEqual([
+                    { tool: 'find_thing', offered: true, claim: null },
+                ]);
+                expect(d.counters.webSearchUser.count).toBe(0);
+                expect(d.counters.webSearchGlobalDay.count).toBe(0);
+                expect(d.counters.webSearchGlobalMonth.count).toBe(0);
+            }
+        );
+
+        it.each(['gate', 'executor'] as const)(
+            '%s 계량: 실행기가 claim하면 공용 일·월 예산을 한 단위씩 쓰고 유저 쿼터는 쓰지 않는다',
+            async metering => {
+                limits.member = 5;
+                const p = oneStep(find('f1'));
+                const d = deps(p, {
+                    webSearchMetering: metering,
+                    executeTool: fallbackExecutor(true),
+                });
+                await runAgentTurn(sharedParams(), d);
+                expect(toolResults(required(p.calls[1]))).toEqual([
+                    {
+                        tool: 'find_thing',
+                        offered: true,
+                        claim: { ok: true },
+                    },
+                ]);
+                expect(d.counters.webSearchUser.count).toBe(0);
+                expect(d.counters.webSearchGlobalDay.count).toBe(1);
+                expect(d.counters.webSearchGlobalMonth.count).toBe(1);
+            }
+        );
+
+        it("같은 조건에서 meter 'webSearch' 도구는 유저 쿼터를 쓴다(대조)", async () => {
+            limits.member = 5;
+            const p = oneStep({ id: 's', name: 'scan_web', args: { q: 'x' } });
+            const d = deps(p);
+            await runAgentTurn(sharedParams(), d);
+            expect(d.counters.webSearchUser.count).toBe(1);
+        });
+
+        it('공용 예산이 찼으면 claim이 거절을 돌려주고, 실행기는 계속 실행된다', async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const p = oneStep(find('f1'));
+            const d = deps(p, {
+                executeTool: fallbackExecutor(true),
+                globalLimits: { webSearchPerDay: 0, webSearchPerMonth: 70 },
+            });
+            await runAgentTurn(sharedParams(), d);
+            expect(d.executeTool).toHaveBeenCalledTimes(1);
+            expect(toolResults(required(p.calls[1]))).toEqual([
+                {
+                    tool: 'find_thing',
+                    offered: true,
+                    claim: {
+                        ok: false,
+                        refusal: { error: 'quota', scope: 'global_day' },
+                    },
+                },
+            ]);
+            expect(d.counters.webSearchGlobalMonth.count).toBe(0);
+        });
+
+        it('gate 계량에서 다른 도구의 claim 유무는 그대로다', async () => {
+            const p = oneStep(
+                find('f'),
+                { id: 's', name: 'scan_web', args: { q: 'x' } },
+                { id: 'l', name: 'lookup_thing', args: { id: 'x' } }
+            );
+            const seen = new Map<string, boolean>();
+            const d = deps(p, {
+                executeTool: vi.fn(
+                    async (
+                        name: string,
+                        _a: unknown,
+                        ctx: ToolExecutionContext
+                    ) => {
+                        seen.set(name, ctx.claimWebSearchUnit !== undefined);
+                        return { ok: true };
+                    }
+                ),
+            });
+            await runAgentTurn(sharedParams(), d);
+            expect(Object.fromEntries(seen)).toEqual({
+                find_thing: true,
+                scan_web: false,
+                lookup_thing: false,
+            });
+        });
+    });
+
     it('estimatedSeconds는 tool_start에 실리고, undefined면 키가 없다', async () => {
         const p = oneStep(
             { id: 'l', name: 'slow_job', args: { mode: 'long' } },

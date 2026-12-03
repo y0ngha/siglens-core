@@ -98,13 +98,16 @@ export interface ToolExecutionContext {
     /** Combined caller/deadline abort signal for the in-flight tool call. */
     signal: AbortSignal;
     /**
-     * Present only for calls of a `meter: 'webSearch'` tool when
-     * `RunAgentTurnDependencies.webSearchMetering === 'executor'`. Claims one
-     * unit of the service-wide budget: call it immediately before the billed
-     * upstream request, never for a cache hit or a provider that is not
-     * billed. Idempotent per tool call: the first call decides, later calls
-     * return the same result without charging again. On `ok: false` the
-     * executor returns `refusal` as its result.
+     * Present for calls of a `meter: 'webSearch'` tool when
+     * `RunAgentTurnDependencies.webSearchMetering === 'executor'`, and for
+     * every call of a `meter: 'sharedWebSearch'` tool. Absent otherwise.
+     * Claims one unit of the service-wide budget: call it immediately before
+     * the billed upstream request, never for a cache hit or a provider that
+     * is not billed. Idempotent per tool call: the first call decides, later
+     * calls return the same result without charging again. On `ok: false` a
+     * `meter: 'webSearch'` executor returns `refusal` as its result; a
+     * `meter: 'sharedWebSearch'` executor skips its search and answers
+     * without it.
      */
     claimWebSearchUnit?: () => Promise<WebSearchClaim>;
 }
@@ -147,10 +150,12 @@ export interface RunAgentTurnDependencies {
     /** Service-wide web-search caps; defaults to `AGENT_GLOBAL_LIMITS`. */
     globalLimits?: AgentGlobalLimits;
     /**
-     * Where the service-wide web-search budget is charged. `'gate'` (default)
-     * charges it before the executor runs, for every call. `'executor'` leaves
-     * it to the executor, which claims one unit per billed request through
-     * `ToolExecutionContext.claimWebSearchUnit`.
+     * Where the service-wide web-search budget is charged for `meter:
+     * 'webSearch'` tools. `'gate'` (default) charges it before the executor
+     * runs, for every call. `'executor'` leaves it to the executor, which
+     * claims one unit per billed request through
+     * `ToolExecutionContext.claimWebSearchUnit`. A `meter: 'sharedWebSearch'`
+     * tool claims in its executor under either value.
      */
     webSearchMetering?: 'gate' | 'executor';
 }
