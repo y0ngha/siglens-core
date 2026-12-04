@@ -422,12 +422,12 @@ ${CORE_SKILL_REFERENCE_POINTER}
 
 ## Output Schema
 {
-  "overallConclusionKo": "${schemaLang} 한 단락 — 종합 결론",
+  "overallConclusionKo": "${schemaLang} 한 단락: 종합 결론",
   "categoryAssessments": [
     {
       "category": "valuation" | "profitability" | "growth" | "health" | "futureDirection",
       "sentiment": "bullish" | "neutral" | "bearish",
-      "rationaleKo": "${schemaLang} 한 단락 — 카테고리별 평가"
+      "rationaleKo": "${schemaLang} 한 단락: 카테고리별 평가"
     }
   ],
   "riskFactorsKo": ["위험 요인 1 (${schemaLang})", "위험 요인 2 (${schemaLang})"],

@@ -293,13 +293,13 @@ function outputSchema(axisUnion: string, schemaLang: string): string {
     return `## Output Schema
 Respond with a JSON object matching exactly:
 {
-  "summaryKo": "${schemaLang} 한 단락 — 수급 종합 요약 (기준 시점 포함)",
+  "summaryKo": "${schemaLang} 한 단락: 수급 종합 요약 (기준 시점 포함)",
   "axisInterpretations": [
-    { "axis": ${axisUnion}, "interpretationKo": "${schemaLang} — 해당 축 해석" }
+    { "axis": ${axisUnion}, "interpretationKo": "${schemaLang}: 해당 축 해석" }
   ],
   "keySignalsKo": ["핵심 신호 설명 (${schemaLang})", "..."],
-  "risksKo": ["리스크·주의사항 (${schemaLang})", "..."],
-  "dataNotesKo": ["데이터 시점·한계 안내 (${schemaLang})", "..."]
+  "risksKo": ["리스크와 주의사항 (${schemaLang})", "..."],
+  "dataNotesKo": ["데이터 시점과 한계 안내 (${schemaLang})", "..."]
 }`;
 }
 

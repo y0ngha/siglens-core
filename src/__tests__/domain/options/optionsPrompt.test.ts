@@ -1,5 +1,6 @@
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import { describe, it, expect } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import { buildOptionsAnalysisPrompt as buildOptionsAnalysisPromptRaw } from '@/domain/options/optionsPrompt';
 import type { OptionsSnapshot } from '@/domain/options/types';
 
@@ -39,6 +40,10 @@ describe('buildOptionsAnalysisPrompt', () => {
         expirationDate: 'all',
         companyName: 'Apple Inc.',
         snapshot,
+    });
+
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        expectNoDottedOrDashedKorean(allExpirationsPrompt);
     });
 
     it('filters to specific expiration when given', () => {

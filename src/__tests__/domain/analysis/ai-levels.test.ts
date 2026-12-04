@@ -737,7 +737,7 @@ describe('reconcileBullishActionRecommendation', () => {
         const reason = result.recommendation.reconciledLevels?.reason ?? '';
         expect(reason).toContain(
             // 200 is above the zone, not merely close to its low: out of range.
-            '손절가가 내부 기준을 벗어나 ATR 기준값으로 계산했습니다'
+            '손절가가 내부 기준을 벗어나 ATR 기준값으로 계산했어요'
         );
         expect(reason).toContain('진입 구간 위가 아닌');
     });
@@ -2218,7 +2218,7 @@ describe('stop floor, plan state and the computed verdict (WP-15 core-2)', () =>
             expect(levels?.stopLoss).toBe(94);
             expect(levels?.stopBasis).toBe('level');
             expect(levels?.reason).toBe(
-                'AI가 제시한 손절가가 진입 구간 하단에서 1 ATR보다 가까워 그 아래 기준 가격대로 옮겼습니다.'
+                'AI가 제시한 손절가가 진입 구간 하단에서 1 ATR보다 가까워 그 아래 기준 가격대로 옮겼어요.'
             );
             expect(result.changes).toContain(
                 'stopLoss: 97.00 → 94.00 (floor, level)'
@@ -2258,7 +2258,7 @@ describe('stop floor, plan state and the computed verdict (WP-15 core-2)', () =>
             );
             // The prose is not edited; the stop it does not name is stated after it.
             expect(unnamed.recommendation.exit).toBe(
-                '손절은 지지선 아래입니다.\n\n이 계획의 손절가는 $94.00입니다.'
+                '손절은 지지선 아래입니다.\n\n이 계획은 $94.00에 손절가를 둬요.'
             );
             expect(
                 unnamed.changes.some(line => line.startsWith('exit/riskReward'))
@@ -2274,7 +2274,7 @@ describe('stop floor, plan state and the computed verdict (WP-15 core-2)', () =>
             expect(levels?.stopLoss).toBe(95);
             expect(levels?.stopBasis).toBe('atr');
             expect(levels?.reason).toBe(
-                'AI가 제시한 손절가가 진입 구간 하단에서 1 ATR보다 가까워 ATR 기준값으로 계산했습니다.'
+                'AI가 제시한 손절가가 진입 구간 하단에서 1 ATR보다 가까워 ATR 기준값으로 계산했어요.'
             );
             expect(result.changes).toContain(
                 'stopLoss: 97.00 → 95.00 (floor, atr)'
@@ -2285,16 +2285,16 @@ describe('stop floor, plan state and the computed verdict (WP-15 core-2)', () =>
             const reason = (rec: ActionRecommendation, c: readonly number[]) =>
                 reconcile(rec, c).recommendation.reconciledLevels?.reason;
             expect(reason({ ...zoneRec, stopLoss: undefined }, [93])).toBe(
-                'AI가 손절가를 제시하지 않아 진입 구간 하단에서 1 ATR 이상 아래의 기준 가격대를 손절가로 정했습니다.'
+                'AI가 손절가를 제시하지 않아 진입 구간 하단에서 1 ATR 이상 아래의 기준 가격대를 손절가로 정했어요.'
             );
             expect(reason({ ...zoneRec, stopLoss: undefined }, [])).toBe(
-                'AI가 손절가를 제시하지 않아 ATR 기반 기본값을 계산했습니다.'
+                'AI가 손절가를 제시하지 않아 ATR 기반 기본값을 계산했어요.'
             );
             expect(reason({ ...zoneRec, stopLoss: 80 }, [93])).toBe(
-                'AI가 제시한 손절가가 내부 기준을 벗어나 진입 구간 하단에서 1 ATR 이상 아래의 기준 가격대로 옮겼습니다.'
+                'AI가 제시한 손절가가 내부 기준을 벗어나 진입 구간 하단에서 1 ATR 이상 아래의 기준 가격대로 옮겼어요.'
             );
             expect(reason({ ...zoneRec, stopLoss: 80 }, [])).toBe(
-                'AI가 제시한 손절가가 내부 기준을 벗어나 ATR 기준값으로 계산했습니다.'
+                'AI가 제시한 손절가가 내부 기준을 벗어나 ATR 기준값으로 계산했어요.'
             );
         });
 
@@ -2332,7 +2332,7 @@ describe('stop floor, plan state and the computed verdict (WP-15 core-2)', () =>
             const levels = result.recommendation.reconciledLevels;
             expect(levels?.stopLossRejected).toBe(true);
             expect(levels?.stopLoss).toBeUndefined();
-            expect(levels?.reason).toContain('손절가를 정할 수 없습니다');
+            expect(levels?.reason).toContain('손절가를 정할 수 없어요');
             expect(result.changes.join(' ')).toContain('no stop fits the band');
         });
 
@@ -2534,7 +2534,7 @@ describe('the exit states the effective stop (QA AN-01)', () => {
         expect(result.wasReconciled).toBe(false);
         expect(result.recommendation.reconciledLevels).toBeUndefined();
         expect(result.recommendation.exit).toBe(
-            `${nvda.exit}\n\n이 계획의 손절가는 $126.98입니다.`
+            `${nvda.exit}\n\n이 계획은 $126.98에 손절가를 둬요.`
         );
         expect(result.recommendation.riskReward).toBe(nvda.riskReward);
         expect(result.changes).toEqual(['exit: stated effective stop 126.98']);
@@ -2547,7 +2547,7 @@ describe('the exit states the effective stop (QA AN-01)', () => {
         ).actionRecommendation;
         expect(out?.planState?.stopBasis).toBe('model');
         expect(out?.exit).toBe(
-            `${nvda.exit}\n\n이 계획의 손절가는 $126.98입니다.`
+            `${nvda.exit}\n\n이 계획은 $126.98에 손절가를 둬요.`
         );
         // riskReward is never edited (only the deterministic line is prepended).
         expect(out?.riskReward?.endsWith(nvda.riskReward)).toBe(true);
@@ -2614,7 +2614,7 @@ describe('the exit states the effective stop (QA AN-01)', () => {
         [
             'ko',
             '손절 기준은 진입 구간 아래입니다.',
-            '이 계획의 손절가는 변동성(ATR)을 기준으로 정한 $457.65입니다.',
+            '이 계획은 변동성(ATR)을 기준으로 $457.65에 손절가를 둬요.',
         ],
         [
             'en',
@@ -2685,7 +2685,7 @@ describe('the exit states the effective stop (QA AN-01)', () => {
             'ko'
         ).actionRecommendation;
         expect(ko?.exit).toBe(
-            '손절은 구간 아래입니다.\n\n이 계획의 손절가는 변동성(ATR)을 기준으로 정한 28,500원입니다.'
+            '손절은 구간 아래입니다.\n\n이 계획은 변동성(ATR)을 기준으로 28,500원에 손절가를 둬요.'
         );
         // A figure written at the tick counts as naming the stop.
         const named = postProcessAnalysisWithReconcile(

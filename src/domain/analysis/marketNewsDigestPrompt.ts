@@ -131,7 +131,7 @@ ${CORE_SKILL_REFERENCE_POINTER}
 
 ## Output Schema
 {
-  "currentDriverKo": "${schemaLang} 한 단락 — 이 카테고리의 핵심 흐름/동인.",
+  "currentDriverKo": "${schemaLang} 한 단락: 이 카테고리의 핵심 흐름/동인.",
   "keyEventsKo": ["핵심 이벤트 bullet 1 (${schemaLang})", "핵심 이벤트 bullet 2 (${schemaLang})"],
   "upcomingEventsKo": ["향후 주의 이벤트 bullet 1 (${schemaLang})"],
   "overallSentiment": "neutral"

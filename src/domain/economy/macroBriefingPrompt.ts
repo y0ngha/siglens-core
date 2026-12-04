@@ -14,6 +14,7 @@ import {
 } from '@/domain/analysis/promptFormat';
 import { MS_PER_DAY, MS_PER_HOUR } from '@/domain/constants/time';
 import type { AssembledPrompt } from '@/domain/types';
+import { KOREAN_PROSE_STYLE } from '@/domain/analysis/outputLocale';
 
 /** 프롬프트에 포함할 임박 캘린더 이벤트 최대 수(매직넘버 상수화). */
 const MAX_CALENDAR_IN_PROMPT = 6;
@@ -280,7 +281,7 @@ function formatCalendarTime(isoDate: string, now: Date): string {
  *
  * 경제지표 스냅샷(name/latest/previous) + 2s10s 스프레드 + 임박 US 캘린더
  * 이벤트를 데이터로 제시하고, `MacroBriefingResponse` 스키마(JSON, 한국어
- * 존댓말)를 강제한다. market-briefing 프롬프트와 동일하게 데이터-경계(anti
+ * 해요체, 공유 `KOREAN_PROSE_STYLE`)를 강제한다. market-briefing 프롬프트와 동일하게 데이터-경계(anti
  * prompt-injection) 섹션을 둔다.
  *
  * @returns `{ stable, dynamic }` — LLM worker로 dispatch할 준비가 된 값.
@@ -349,12 +350,15 @@ export function buildMacroBriefingPrompt(
 - The calendar rows are a selection: rate decisions first, then the most important events. Never say they are the only events scheduled.
 - Calendar rows end with a relative-time suffix such as (in Nh), (Nh ago) or (in N days). It is only valid at generation time and this briefing is shown for a full day, so never restate it or any equivalent wording ('곧', 'N시간 뒤', 'N시간 전'); refer to a scheduled event by its date instead.
 
-Schema (string fields are Korean 존댓말):
+Schema (string fields are Korean):
 {
-  "summary": "string — 한국어(존댓말) 1~2문단 현재 미국 거시 국면 요약",
-  "highlights": ["string — 한국어(존댓말) 핵심 포인트", ...],
+  "summary": "string: 한국어 1~2문단 현재 미국 거시 국면 요약",
+  "highlights": ["string: 한국어 핵심 포인트", ...],
   "regime": "expansion | slowdown | contraction | recovery | neutral 중 하나"
 }
+
+## Korean Writing Style
+${KOREAN_PROSE_STYLE}
 
 ## 경제지표
 ${indicatorLines || '(없음)'}

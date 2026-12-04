@@ -43,10 +43,10 @@ Daily positional chart. Fundamental valuation and news catalysts carry high weig
 
 ## Axis 4 — Options Analysis
 [옵션 시장]
-이 종목의 옵션 시장 데이터는 분석에 포함되지 않았습니다 (옵션 미상장 또는 데이터 없음). optionsBulletsKo는 빈 배열로 유지하세요.
+이 종목의 옵션 시장 데이터는 분석에 포함되지 않았어요 (옵션 미상장 또는 데이터 없음). optionsBulletsKo는 빈 배열로 유지하세요.
 
 ## Financials Scorecard
-[재무 스코어카드] 데이터 없음 — financialsBulletsKo는 빈 배열로 둘 것.
+[재무 스코어카드] 데이터 없음. financialsBulletsKo는 빈 배열로 둘 것.
 
 ## Axis Weighting (computed, not yours to re-derive)
 Each axis was mapped to a 0–100 directional read and combined with the weights below. Weights come from the timeframe: intraday charts lean on price action, daily charts give valuation real say.
@@ -96,7 +96,7 @@ The three-value axis reads are compressed to 25/50/75 rather than 0/50/100 becau
 
 Rules:
 - Respond with valid JSON only. No markdown fences.
-- All KO fields must be written in Korean (존댓말).
+- All KO fields must be written in Korean (해요체).
 - scenarios must include all three entries: bullish, neutral, bearish — in any order.
 - technicalBulletsKo: provide 2–4 bullets.
 - newsBulletsKo: provide 2–4 bullets when news analysis is present; leave the array empty when the news axis indicates no coverage was available.
@@ -112,8 +112,8 @@ Rules:
 
 ## Few-Shot — conflict preservation + axis attribution
 For integratedConclusionKo, when the technical axis is bearish but the news axis turns positive, do NOT smooth them into a vague "중립" verdict. Instead, attribute and preserve the tension:
-BAD: "기술적 분석과 뉴스·펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단됩니다." (smooths away the conflict; no axis attribution)
-GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세합니다. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단합니다.""
+BAD: "기술적 분석과 뉴스, 펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)
+GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요.""
 `;
 
 exports[`buildOverallAnalysisPrompt > full-prompt byte pins > 크립토 + news 없음 전체 프롬프트 스냅샷 1`] = `
@@ -149,10 +149,10 @@ No news items were available for this symbol in the analysis window. Absence of 
 
 ## Axis 4 — Options Analysis
 [옵션 시장]
-이 종목의 옵션 시장 데이터는 분석에 포함되지 않았습니다 (옵션 미상장 또는 데이터 없음). optionsBulletsKo는 빈 배열로 유지하세요.
+이 종목의 옵션 시장 데이터는 분석에 포함되지 않았어요 (옵션 미상장 또는 데이터 없음). optionsBulletsKo는 빈 배열로 유지하세요.
 
 ## Financials Scorecard
-[재무 스코어카드] 데이터 없음 — financialsBulletsKo는 빈 배열로 둘 것.
+[재무 스코어카드] 데이터 없음. financialsBulletsKo는 빈 배열로 둘 것.
 
 ## Axis Weighting (computed, not yours to re-derive)
 Each axis was mapped to a 0–100 directional read and combined with the weights below. Weights come from the timeframe: intraday charts lean on price action, daily charts give valuation real say.
@@ -202,7 +202,7 @@ The three-value axis reads are compressed to 25/50/75 rather than 0/50/100 becau
 
 Rules:
 - Respond with valid JSON only. No markdown fences.
-- All KO fields must be written in Korean (존댓말).
+- All KO fields must be written in Korean (해요체).
 - scenarios must include all three entries: bullish, neutral, bearish — in any order.
 - technicalBulletsKo: provide 2–4 bullets.
 - newsBulletsKo: provide 2–4 bullets when news analysis is present; leave the array empty when the news axis indicates no coverage was available.
@@ -218,6 +218,6 @@ Rules:
 
 ## Few-Shot — conflict preservation + axis attribution
 For integratedConclusionKo, when the technical axis is bearish but the news axis turns positive, do NOT smooth them into a vague "중립" verdict. Instead, attribute and preserve the tension:
-BAD: "기술적 분석과 뉴스·펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단됩니다." (smooths away the conflict; no axis attribution)
-GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세합니다. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단합니다.""
+BAD: "기술적 분석과 뉴스, 펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)
+GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요.""
 `;

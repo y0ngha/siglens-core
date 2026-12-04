@@ -215,7 +215,8 @@ export function readArmCase(result: CaseResultFile): ArmCase {
             arrays &&
             asArray(levels?.support).length === 0 &&
             asArray(levels?.resistance).length === 0 &&
-            (summary ?? '').startsWith('AI로부터 분석 결과를 받지 못했습니다'),
+            // 합니다체(옛 기록)와 해요체(현재 core) 문구를 둘 다 잡는다.
+            (summary ?? '').startsWith('AI로부터 분석 결과를 받지 못했'),
         hasSummary: summary !== null && summary.trim() !== '',
         hasPlan:
             ar !== null && asArray(ar.entryPrices).some(p => asNum(p) !== null),

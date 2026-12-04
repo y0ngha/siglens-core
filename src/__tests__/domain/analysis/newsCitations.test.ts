@@ -23,14 +23,14 @@ const ctx = (over: Partial<CitationContext> = {}): CitationContext => ({
 });
 
 describe('resolveCitationMarkers', () => {
-    it('표식을 기사 게시일·출처로 바꾸고 마침표 앞에 둔다', () => {
+    it('표식을 기사 게시일, 출처로 바꾸고 마침표 앞에 둔다 (ko·en 구분자는 쉼표)', () => {
         expect(
             resolveCitationMarkers(
                 '9개월 매출이 65% 늘었다 [#1].',
                 'event',
                 ctx()
             )
-        ).toBe('9개월 매출이 65% 늘었다 (10월 15일 · Reuters).');
+        ).toBe('9개월 매출이 65% 늘었다 (10월 15일, Reuters).');
     });
 
     it('게시일은 시장 달력으로 읽는다: KRW 종목은 서울 날짜', () => {
@@ -40,24 +40,27 @@ describe('resolveCitationMarkers', () => {
                 'event',
                 ctx({ currency: 'KRW' })
             )
-        ).toBe('실적 발표 (10월 16일 · Reuters)');
+        ).toBe('실적 발표 (10월 16일, Reuters)');
     });
 
     it.each([
-        ['en', 'Revenue rose (Oct 15 · Reuters).'],
+        ['en', 'Revenue rose (Oct 15, Reuters).'],
         ['ja', '売上が増えた（10月15日・Reuters）。'],
         ['zh', '营收增长（10月15日，Reuters）。'],
-    ] as const)('%s 로케일 표기', (locale, expected) => {
-        const text =
-            locale === 'en'
-                ? 'Revenue rose [#1].'
-                : locale === 'ja'
-                  ? '売上が増えた[#1]。'
-                  : '营收增长[#1]。';
-        expect(resolveCitationMarkers(text, 'event', ctx({ locale }))).toBe(
-            expected
-        );
-    });
+    ] as const)(
+        '%s 로케일 표기 (en은 쉼표, ja는 ・, zh는 ，)',
+        (locale, expected) => {
+            const text =
+                locale === 'en'
+                    ? 'Revenue rose [#1].'
+                    : locale === 'ja'
+                      ? '売上が増えた[#1]。'
+                      : '营收增长[#1]。';
+            expect(resolveCitationMarkers(text, 'event', ctx({ locale }))).toBe(
+                expected
+            );
+        }
+    );
 
     it('예정 이벤트는 보도 형식으로 적어 이벤트 날짜로 읽히지 않게 한다', () => {
         expect(
@@ -79,7 +82,7 @@ describe('resolveCitationMarkers', () => {
     it('표식이 여럿이면 첫 유효 기사 하나만 인용하고 나머지는 지운다', () => {
         expect(
             resolveCitationMarkers('A [#9] 그리고 B [#2, #1].', 'event', ctx())
-        ).toBe('A 그리고 B (10월 20일 · GlobeNewswire).');
+        ).toBe('A 그리고 B (10월 20일, GlobeNewswire).');
     });
 
     it('범위 밖·출처 없는 기사 번호는 인용 없이 지운다', () => {
@@ -110,7 +113,7 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
                 'event',
                 ctx()
             )
-        ).toBe('앞선 보도와 달리 가이던스를 올렸다 (10월 15일 · Reuters).');
+        ).toBe('앞선 보도와 달리 가이던스를 올렸다 (10월 15일, Reuters).');
     });
 
     it.each([
@@ -141,7 +144,7 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
         ['뒤 번호만 따옴표', '매수세가 유입됐다 [#1, "#2"].'],
     ])('#앞에 단어가 붙은 표식(%s)도 인용한다', (_label, text) => {
         expect(resolveCitationMarkers(text, 'event', ctx())).toBe(
-            '매수세가 유입됐다 (10월 15일 · Reuters).'
+            '매수세가 유입됐다 (10월 15일, Reuters).'
         );
     });
 
@@ -168,7 +171,7 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
         ['번호마다 라벨', '매수세가 유입됐다 [실적: #1, 구조조정: #1].'],
     ])('콜론으로 끝나는 라벨 표식(%s)도 인용한다', (_label, text) => {
         expect(resolveCitationMarkers(text, 'event', ctx())).toBe(
-            '매수세가 유입됐다 (10월 15일 · Reuters).'
+            '매수세가 유입됐다 (10월 15일, Reuters).'
         );
     });
 
@@ -180,14 +183,14 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
         const bullets = [
             [
                 '2,000명 규모 근로자 보호를 위한 수단 동원 의사를 밝혔습니다. [동향: #4]',
-                '(11월 4일 · Outlet4)',
+                '(11월 4일, Outlet4)',
             ],
-            ['핵심 변수로 남았습니다. [실적: #12]', '(11월 12일 · Outlet12)'],
-            ['실행 속도가 관건입니다. [구조조정: #1]', '(11월 1일 · Outlet1)'],
-            ['부담이 부각됐습니다. [생산·품질: #10]', '(11월 10일 · Outlet10)'],
+            ['핵심 변수로 남았습니다. [실적: #12]', '(11월 12일, Outlet12)'],
+            ['실행 속도가 관건입니다. [구조조정: #1]', '(11월 1일, Outlet1)'],
+            ['부담이 부각됐습니다. [생산·품질: #10]', '(11월 10일, Outlet10)'],
             [
                 '핵심 논점으로 제시됐습니다. [밸류에이션: #3]',
-                '(11월 3일 · Outlet3)',
+                '(11월 3일, Outlet3)',
             ],
         ] as const;
         for (const [text, citation] of bullets) {
@@ -225,7 +228,7 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
                 ctx()
             )
         ).toBe(
-            '앞선 보도와 달리 가이던스를 올렸다 (10월 20일 · GlobeNewswire).'
+            '앞선 보도와 달리 가이던스를 올렸다 (10월 20일, GlobeNewswire).'
         );
     });
 
@@ -255,7 +258,7 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
 
     it('목록 번호를 그대로 베낀 끝자리 [3]도 표식으로 본다(문장 중간 [3]은 본문)', () => {
         expect(resolveCitationMarkers('실적 발표 [2].', 'event', ctx())).toBe(
-            '실적 발표 (10월 20일 · GlobeNewswire).'
+            '실적 발표 (10월 20일, GlobeNewswire).'
         );
         expect(resolveCitationMarkers('규정 [2]조 개정', 'event', ctx())).toBe(
             '규정 [2]조 개정'
@@ -264,7 +267,7 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
 
     it('물음표·닫는 따옴표·약어 마침표 뒤에 붙인다', () => {
         expect(resolveCitationMarkers('반등할까? [#1]', 'event', ctx())).toBe(
-            '반등할까? (10월 15일 · Reuters)'
+            '반등할까? (10월 15일, Reuters)'
         );
         expect(
             resolveCitationMarkers(
@@ -272,13 +275,13 @@ describe('resolveCitationMarkers — 모델이 실제로 쓰는 변형', () => {
                 'event',
                 ctx({ locale: 'en' })
             )
-        ).toBe('Shares of Apple Inc. (Oct 15 · Reuters)');
+        ).toBe('Shares of Apple Inc. (Oct 15, Reuters)');
     });
 
     it('프롬프트가 요구하는 표식 문법(citationMarker)을 그대로 해석한다', () => {
         expect(
             resolveCitationMarkers(`A ${citationMarker(2)}`, 'event', ctx())
-        ).toBe('A (10월 20일 · GlobeNewswire)');
+        ).toBe('A (10월 20일, GlobeNewswire)');
     });
 });
 
@@ -305,7 +308,7 @@ describe('applyNewsCitations', () => {
             )
         ).toEqual({
             currentDriverKo: '동인',
-            keyEventsKo: ['사건 (10월 15일 · Reuters)'],
+            keyEventsKo: ['사건 (10월 15일, Reuters)'],
             upcomingEventsKo: ['11월 20일 실적 발표'],
             overallSentiment: 'neutral',
         });
@@ -331,8 +334,8 @@ describe('applyNewsCitations', () => {
         ).toEqual({
             currentDriverKo: '동인',
             keyEventsKo: [
-                '매출이 39% 늘었습니다 (10월 15일 · Reuters).',
-                '가이던스를 올렸습니다 (10월 20일 · GlobeNewswire).',
+                '매출이 39% 늘었습니다 (10월 15일, Reuters).',
+                '가이던스를 올렸습니다 (10월 20일, GlobeNewswire).',
             ],
             // 다가오는 일정은 '[일정 미정]' 같은 필수 문구일 수 있어 지우지 않는다.
             upcomingEventsKo: [
@@ -355,14 +358,14 @@ describe('applyNewsCitations', () => {
 
     it('합칠 앞 불릿이 없는 번호 불릿(맨 앞·연속)은 버린다', () => {
         expect(keyEvents(['#1', '#2', '사건 [보도에 따르면]', '#1'])).toEqual([
-            '사건 (10월 15일 · Reuters)',
+            '사건 (10월 15일, Reuters)',
         ]);
     });
 
     it('이미 표식이 있는 불릿 뒤의 번호 불릿은 합치지 않고 버린다(원래 인용 유지)', () => {
         expect(keyEvents(['사건 A [#1]', '#2', '사건 B [#2]'])).toEqual([
-            '사건 A (10월 15일 · Reuters)',
-            '사건 B (10월 20일 · GlobeNewswire)',
+            '사건 A (10월 15일, Reuters)',
+            '사건 B (10월 20일, GlobeNewswire)',
         ]);
     });
 
@@ -371,19 +374,19 @@ describe('applyNewsCitations', () => {
             '마침표 뒤 문구',
             '매출이 늘었다. [보도에 따르면].',
             '#1',
-            '매출이 늘었다 (10월 15일 · Reuters).',
+            '매출이 늘었다 (10월 15일, Reuters).',
         ],
         [
             '전각 괄호 번호',
             '매출이 늘었다 [보도에 따르면]',
             '［#1］',
-            '매출이 늘었다 (10월 15일 · Reuters)',
+            '매출이 늘었다 (10월 15일, Reuters)',
         ],
         [
             '번호 목록',
             '매출이 늘었다 [보도에 따르면]',
             '#1, #2',
-            '매출이 늘었다 (10월 15일 · Reuters)',
+            '매출이 늘었다 (10월 15일, Reuters)',
         ],
         // 범위 밖 번호: 문구는 지워지고 인용은 붙지 않는다(문구가 노출되는 것보다 낫다).
         [
@@ -398,7 +401,7 @@ describe('applyNewsCitations', () => {
 
     it('문구가 없으면 끝 문장부호를 건드리지 않는다(말줄임표)', () => {
         expect(keyEvents(['논의가 이어졌다..', '#1'])).toEqual([
-            '논의가 이어졌다. (10월 15일 · Reuters).',
+            '논의가 이어졌다. (10월 15일, Reuters).',
         ]);
     });
 
@@ -411,10 +414,10 @@ describe('applyNewsCitations', () => {
 
     it('앞 불릿 끝 공백·느낌표 뒤의 대괄호 문구도 지운다', () => {
         expect(keyEvents(['매출이 늘었다 [보도에 따르면] ', '#1'])).toEqual([
-            '매출이 늘었다 (10월 15일 · Reuters)',
+            '매출이 늘었다 (10월 15일, Reuters)',
         ]);
         expect(keyEvents(['사상 최대 매출 [보도에 따르면]!', '#1'])).toEqual([
-            '사상 최대 매출! (10월 15일 · Reuters)',
+            '사상 최대 매출! (10월 15일, Reuters)',
         ]);
     });
 

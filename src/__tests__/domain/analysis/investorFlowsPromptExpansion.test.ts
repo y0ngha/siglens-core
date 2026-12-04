@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import { buildInvestorFlowsAnalysisPrompt } from '@/domain/analysis/investorFlowsPrompt';
 import { investorFlowsSystemPrompt } from '@/domain/analysis/systemPrompt';
 import {
@@ -103,7 +104,7 @@ describe('buildInvestorFlowsAnalysisPrompt — US expansion', () => {
 
     it('renders the dilution axis and asks for five axis interpretations in order', () => {
         expect(prompt).toContain(
-            '- 증자·희석 (axis "dilution") — SEC registration and offering filings'
+            '- 증자와 희석 (axis "dilution"): SEC registration and offering filings'
         );
         expect(prompt).toContain('atm_offering_active');
         expect(prompt).toContain(
@@ -277,10 +278,10 @@ describe('Korean (DART) prompt', () => {
 
     it('renders the DART-scored axes with DART headings and freshness', () => {
         expect(prompt).toContain(
-            '- 내부자 (axis "insider") — DART executive / major-shareholder'
+            '- 내부자 (axis "insider"): DART executive / major-shareholder'
         );
         expect(prompt).toContain(
-            '- 5% 이상 대량보유자 (axis "largeHolders") — DART 5%+ major-holder reports'
+            '- 5% 이상 대량보유자 (axis "largeHolders"): DART 5%+ major-holder reports'
         );
         expect(prompt).toContain('kr_major_holder_new');
         expect(prompt).toContain('Latest DART receipt date:');
@@ -485,7 +486,7 @@ describe('investor-flows prompt — real-LLM A/B fixes', () => {
             'never with the latest fails-to-deliver file date'
         );
         expect(prompt).toContain(
-            'Whenever the output mentions fails to deliver at all, risksKo or dataNotesKo must also carry the fails-to-deliver caveat, written as exactly this one Korean sentence: "결제불이행은 결제 시점·청산·운영 지연 등 여러 원인으로 생기며 무차입(불법) 공매도의 증거가 아닙니다".'
+            'Whenever the output mentions fails to deliver at all, risksKo or dataNotesKo must also carry the fails-to-deliver caveat, written as exactly this one Korean sentence: "결제불이행은 결제 시점, 청산, 운영 지연 등 여러 원인으로 생기며 무차입(불법) 공매도의 증거가 아니에요".'
         );
         expect(prompt).toContain(
             'That sentence is the whole caveat: never add a second sentence that restates either part'
@@ -867,8 +868,8 @@ describe('investor-flows prompt — A/B round 6', () => {
             /Composite: label: (강한 강세|강세|중립|약세|강한 약세), score: /
         );
         expect(withBars).not.toMatch(/label=|axes used: [a-z]/);
-        expect(withBars).toContain('- 기관 (axis "institutional") — SEC 13F');
-        expect(withBars).toContain('- 공매도 (axis "short") — FINRA');
+        expect(withBars).toContain('- 기관 (axis "institutional"): SEC 13F');
+        expect(withBars).toContain('- 공매도 (axis "short"): FINRA');
         expect(withBars).toMatch(
             /: (강세|약세|중립\(참고\)), (약함|보통|강함) \(/
         );
@@ -885,9 +886,9 @@ describe('investor-flows prompt — A/B round 6', () => {
         expect(en).toMatch(
             /Composite: label: (strongly bullish|bullish|neutral|bearish|strongly bearish), score: /
         );
-        expect(en).toContain('- institutions (axis "institutional") — SEC 13F');
+        expect(en).toContain('- institutions (axis "institutional"): SEC 13F');
         expect(en).toContain(
-            '- 5% holders (axis "largeHolders") — SEC Schedule 13D'
+            '- 5% holders (axis "largeHolders"): SEC Schedule 13D'
         );
         expect(en).not.toMatch(/[가-힣]{2,} \(axis/);
     });
@@ -936,10 +937,10 @@ describe('investor-flows prompt — A/B round 6', () => {
 
     it('names the not-provided Korean axes with display names', () => {
         expect(krNotProvidedLine('ko')).toMatch(
-            /^- 기관, 공매도, 증자·희석 — NOT PROVIDED/
+            /^- 기관, 공매도, 증자와 희석: NOT PROVIDED/
         );
         expect(krNotProvidedLine('en')).toMatch(
-            /^- institutions, short selling, dilution — NOT PROVIDED/
+            /^- institutions, short selling, dilution: NOT PROVIDED/
         );
     });
 });
@@ -1280,7 +1281,7 @@ describe('investor-flows prompt — render audit', () => {
             })
         );
         const dilution = none.slice(
-            none.indexOf('- 증자·희석 (axis "dilution")')
+            none.indexOf('- 증자와 희석 (axis "dilution")')
         );
         expect(dilution.split('\n')[1]).toMatch(/^  label: 중립, score: 0\b/);
         expect(dilution).toContain(
@@ -1291,7 +1292,7 @@ describe('investor-flows prompt — render audit', () => {
         );
         expect(
             absent
-                .slice(absent.indexOf('- 증자·희석 (axis "dilution")'))
+                .slice(absent.indexOf('- 증자와 희석 (axis "dilution")'))
                 .split('\n')[1]
         ).toMatch(/^  NO DATA — /);
         const quiet = build(
@@ -1567,7 +1568,7 @@ describe('investor-flows prompt — 13D/13G positions, filings and percent of cl
     it('renders positions next to filings in the words to copy, per locale', () => {
         const ko = build(stacked);
         expect(ko).toContain(
-            '  positions vs filings: 13D 포지션 1건 · 신고 3회; 13G 포지션 0건 · 신고 0회'
+            '  positions vs filings: 13D 포지션 1건, 신고 3회; 13G 포지션 0건, 신고 0회'
         );
         const en = buildInvestorFlowsAnalysisPrompt(
             'ACME',
@@ -1581,7 +1582,7 @@ describe('investor-flows prompt — 13D/13G positions, filings and percent of cl
         expect(ko).toContain(
             '- 13D/13G counts: events13d / events13g are positions'
         );
-        expect(ko).toContain('(e.g. "13D 포지션 1건 · 신고 7회")');
+        expect(ko).toContain('(e.g. "13D 포지션 1건, 신고 7회")');
         expect(en).not.toContain('포지션');
     });
 
@@ -1719,5 +1720,22 @@ describe('investor-flows prompt — not-scored markers', () => {
         );
         expect(text).toContain(`  ${NOT_SCORED_MARKERS.finraUnavailable} — `);
         expect(text).toContain(`  ${NOT_SCORED_MARKERS.noData} — `);
+    });
+});
+
+describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        expectNoDottedOrDashedKorean(
+            build(
+                emptySnapshot({
+                    market: 'kr',
+                    kr: {
+                        majorHolders: [krMajorHolderReport()],
+                        insiders: [krInsiderReport()],
+                        tradingPlans: [krTradingPlan()],
+                    },
+                })
+            )
+        );
     });
 });

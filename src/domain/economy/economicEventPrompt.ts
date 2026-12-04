@@ -6,6 +6,7 @@ import {
     formatSignedNumber,
 } from '@/domain/analysis/promptFormat';
 import type { AssembledPrompt } from '@/domain/types';
+import { KOREAN_PROSE_STYLE } from '@/domain/analysis/outputLocale';
 
 const PERCENT_UNIT = '%';
 
@@ -163,8 +164,8 @@ Region rule: This release belongs to ${input.region}. When you name a central ba
 ## Output Schema
 {
   "sentiment": "bullish | neutral | bearish",
-  "summaryKo": "한국어 존댓말 핵심 요약",
-  "interpretationKo": "한국어 존댓말 시장 해석"
+  "summaryKo": "한국어 핵심 요약",
+  "interpretationKo": "한국어 시장 해석"
 }
 
 ## Allowed Values
@@ -174,25 +175,26 @@ Rules:
 - Respond with valid JSON only. No markdown fences.
 - sentiment: the directional implication for ${input.region}'s equity market (not for bonds or FX).
   - Decide from the release's economic meaning, not from the raw sign of actual − estimate. For many indicators a higher number is the worse outcome (CPI, PPI, import prices, unemployment, trade deficit, inventories); for those the lower-than-expected print is the equity-positive surprise.
-  - bullish: the surprise points to easier policy or stronger demand for ${input.region} — cooler-than-expected inflation, a rate cut or dovish surprise, falling auction yields or market rates, stronger-than-expected growth, exports, or confidence.
+  - bullish: the surprise points to easier policy or stronger demand for ${input.region}: cooler-than-expected inflation, a rate cut or dovish surprise, falling auction yields or market rates, stronger-than-expected growth, exports, or confidence.
   - bearish: the surprise points to tighter policy or weaker demand — hotter-than-expected inflation, a rate hike or hawkish surprise, rising auction yields or market rates, weaker-than-expected growth, exports, or confidence.
   - neutral: actual matches estimate within rounding; actual is null; no estimate was published and actual is close to previous; or the growth and policy channels point opposite ways (e.g. strong growth that also argues against a rate cut).
   - Never pick the label from the currency direction alone. A weaker domestic currency is not automatically bullish.
-- summaryKo: Korean (존댓말) 1–2 sentence factual summary. State the region and what was announced (event name), the actual figure vs estimate and vs previous, and whether it was a beat, miss, or in-line result. Include the unit. If actual is null, state that the release is pending.
-- interpretationKo: Korean (존댓말) 1–2 sentence market-interpretation commentary. Explain what this release implies for ${input.region}'s risk assets, interest rates, or its own currency — grounded only in the provided figures. Attribute the release to ${input.region}'s own institutions. Name its central bank when the release bears on the policy path — a policy decision, or an inflation or employment print. For debt auctions, trade, or survey data name the transmission channel instead (시장금리, 수출, 소비 심리) — for those the channel matters more to the reader than the issuing body. No fabrication.
-- Both Korean fields must be concise 존댓말, grounded strictly in the provided data.
+- summaryKo: Korean 1–2 sentence factual summary. State the region and what was announced (event name), the actual figure vs estimate and vs previous, and whether it was a beat, miss, or in-line result. Include the unit. If actual is null, state that the release is pending.
+- interpretationKo: Korean 1–2 sentence market-interpretation commentary. Explain what this release implies for ${input.region}'s risk assets, interest rates, or its own currency — grounded only in the provided figures. Attribute the release to ${input.region}'s own institutions. Name its central bank when the release bears on the policy path — a policy decision, or an inflation or employment print. For debt auctions, trade, or survey data name the transmission channel instead (시장금리, 수출, 소비 심리) — for those the channel matters more to the reader than the issuing body. No fabrication.
+- Both Korean fields must be concise, grounded strictly in the provided data.
+${KOREAN_PROSE_STYLE}
 
 ## Few-shot examples
 Note how the institution, the currency, and the framing follow the Region field rather than the event name, and how the label follows the release's economic meaning rather than the sign of actual − estimate.
 
 Input: Region=미국, CPI MoM, actual=0.2%, estimate=0.3%, previous=0.4% →
-Output: { "sentiment": "bullish", "summaryKo": "미국 소비자물가지수(CPI)가 전월 대비 0.2% 올라 시장 예상치 0.3%를 밑돌았고, 직전 0.4%보다 오름폭이 줄었습니다.", "interpretationKo": "예상보다 낮은 인플레이션은 연준의 금리 인하 기대를 높여 위험 자산에 긍정적으로 작용할 수 있습니다." }
+Output: { "sentiment": "bullish", "summaryKo": "미국 소비자물가지수(CPI)가 전월 대비 0.2% 올라 시장 예상치 0.3%를 밑돌았고, 직전 0.4%보다 오름폭이 줄었어요.", "interpretationKo": "예상보다 낮은 인플레이션은 연준의 금리 인하 기대를 높여 위험 자산에 긍정적으로 작용할 수 있어요." }
 
 Input: Region=한국, CPI YoY, actual=2.8%, estimate=2.6%, previous=2.4% →
-Output: { "sentiment": "bearish", "summaryKo": "한국 소비자물가지수(CPI)가 전년 대비 2.8% 상승해 시장 예상치 2.6%를 웃돌았고, 직전 2.4%보다 오름폭이 커졌습니다.", "interpretationKo": "물가 상승세가 예상보다 가팔라 한국은행의 금리 인하 기대가 후퇴할 수 있고, 국내 증시에는 부담으로 작용할 수 있습니다." }
+Output: { "sentiment": "bearish", "summaryKo": "한국 소비자물가지수(CPI)가 전년 대비 2.8% 상승해 시장 예상치 2.6%를 웃돌았고, 직전 2.4%보다 오름폭이 커졌어요.", "interpretationKo": "물가 상승세가 예상보다 가팔라 한국은행의 금리 인하 기대가 후퇴할 수 있고, 국내 증시에는 부담으로 작용할 수 있어요." }
 
 Input: Region=한국, 10-Year KTB Auction, actual=4.415%, estimate=N/A, previous=4.210% →
-Output: { "sentiment": "bearish", "summaryKo": "10년 만기 국고채 입찰 낙찰금리가 4.415%로, 시장 예상치는 공개되지 않았으나 직전 4.210%보다 높아졌습니다.", "interpretationKo": "장기 금리 상승은 조달 비용을 높여 국내 위험 자산에 부담이 될 수 있습니다." }`;
+Output: { "sentiment": "bearish", "summaryKo": "10년 만기 국고채 입찰 낙찰금리가 4.415%로, 시장 예상치는 공개되지 않았으나 직전 4.210%보다 높아졌어요.", "interpretationKo": "장기 금리 상승은 조달 비용을 높여 국내 위험 자산에 부담이 될 수 있어요." }`;
 
     return { stable, dynamic };
 }

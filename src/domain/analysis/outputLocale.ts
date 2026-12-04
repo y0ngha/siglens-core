@@ -63,8 +63,9 @@ function resolve(locale: AnalysisLocale): AnalysisLocale {
  * 머리말)을 따른다 — 지시문 자체를 대상 언어로 쓰면 모델이 그 언어를 "예시"로
  * 읽고 지시를 흉내 내는 일이 생긴다.
  *
- * `register`는 각 언어의 **공손 층위**다. 한국어의 존댓말처럼 언어마다 기본
- * 문체가 다르고, 지정하지 않으면 같은 분석이 호출마다 반말/존댓말을 오간다.
+ * `register`는 각 언어의 **공손 층위**다. 한국어의 해요체처럼 언어마다 기본
+ * 문체가 다르고, 지정하지 않으면 같은 분석이 호출마다 해요체/합니다체를 오간다.
+ * ko도 이 값으로 출력 계약과 필드 지시를 만든다.
  */
 const OUTPUT_LANGUAGE: Record<
     AnalysisLocale,
@@ -75,7 +76,7 @@ const OUTPUT_LANGUAGE: Record<
         // `Respond in ${name}.` 문장이 이 기능 이전과 **바이트가 같아야**
         // 이미 쌓인 한국어 캐시가 그대로 살아 있다.
         name: 'Korean',
-        register: 'formal speech level (존댓말, e.g. "~입니다", "~습니다")',
+        register: '해요체',
     },
     en: {
         name: 'English',
@@ -108,6 +109,30 @@ const CURRENCY_WRITING_RULE =
     '- Write USD prices with a leading $ and cents ($214.13), never "214.13 dollars" or "USD 214.13"; write large amounts as $1.2B. Write KRW prices as ₩122,000 (or "122,000 won"). The Korean-language examples elsewhere in this prompt (e.g. "122,000원") show structure only — do not copy their wording or their currency; use the listing currency in the format above. This applies to EVERY string field in the JSON, not only the prose — key-level and target reasons, rationale, signal descriptions and scenario triggers: write "pivot S1 at $213.90", never "pivot S1 at 213.90". Price ranges carry the symbol on both ends: "the $208.93 to $243.37 leg", never "the 208.93 to 243.37 leg".';
 
 /**
+ * @internal 사용자가 읽는 한국어 산문의 문체 규칙 — 모든 한국어 출력 프롬프트가
+ * 이 블록 하나를 공유한다.
+ *
+ * 운영자의 UX 라이팅 규칙(해요체, 가운데 점·em dash 금지, 짧고 평이한 문장,
+ * 도메인 용어 유지)을 프롬프트에서 지킨다. 모델 문장을 코드가 고쳐 쓰지 않으므로
+ * (고쳐 쓰기는 새 모순을 만든다) 규칙은 여기서만 건다. 지시문은 영어로 쓰고
+ * 예시만 한국어로 둔다. 정적 문자열이라 시스템 프롬프트의 캐시 가능한 접두부를
+ * 흔들지 않는다.
+ */
+export const KOREAN_PROSE_STYLE = [
+    '- Korean style: write every sentence in 해요체, never 합니다체. A "~습니다" or noun + "입니다" ending is 합니다체 ("유지됩니다" → "유지돼요", "저항입니다" → "저항이에요", "남아 있습니다" → "남아 있어요").',
+    '- Never write a middle dot (·) or an em dash (—) in a sentence you write, even where an example or an output template in this prompt has one ("수익성·성장·재무" → "수익성, 성장, 재무"; "주봉 상승 — EMA20이 …" → "주봉 상승. EMA20이 …"). Join items with a comma or 와/과, and put an aside in its own sentence.',
+    '- Exception: a value this prompt tells you to copy exactly keeps its characters (a sector or theme name copied into a name list, an enum value, a sentence this prompt says to write word for word, an official report name such as 임원·주요주주 소유상황보고).',
+    '- Keep sentences plain and short. Keep standard terms as they are (RSI, MACD, 지지, 저항).',
+].join('\n');
+
+/**
+ * @internal 비-ko 출력의 문장 부호 규칙. 가운데 점은 일본어(・)·중국어 표기에서
+ * 자연스러운 부호라 em dash만 막는다.
+ */
+const NON_KOREAN_PUNCTUATION_RULE =
+    '- Never write an em dash (—) in any text value; use a comma, a period or parentheses.';
+
+/**
  * @internal
  *
  * 시스템 프롬프트의 출력 언어 계약 한 줄.
@@ -118,21 +143,22 @@ const CURRENCY_WRITING_RULE =
  */
 export function outputLanguageContract(locale: AnalysisLocale): string {
     /*
-     * **기본 로케일은 예전 문장 그대로다.** 이 기능이 들어오기 전 시스템
-     * 프롬프트와 바이트가 같아야 한국어 캐시·프리픽스 캐시가 살아 있고,
-     * `PROMPT_TEMPLATE_VERSION`을 올려 전체를 재생성할 이유도 없어진다.
-     * 덧붙인 오버라이드 문구는 비-ko에서만 필요하다 — 유저 프롬프트가
-     * "Korean"이라고 못 박아 둔 필드 설명을 뒤집어야 하는 쪽이 그쪽뿐이다.
+     * 기본 로케일은 언어 한 줄 + {@link KOREAN_PROSE_STYLE}이다. 이 문장을
+     * 바꾸면 모든 한국어 프롬프트 바이트가 바뀌므로 각 축의 프롬프트 버전을
+     * 함께 올린다. 덧붙인 오버라이드 문구는 비-ko에서만 필요하다 — 유저
+     * 프롬프트가 "Korean"이라고 못 박아 둔 필드 설명을 뒤집어야 하는 쪽이
+     * 그쪽뿐이다.
      */
     const safe = resolve(locale);
     if (safe === DEFAULT_ANALYSIS_LOCALE) {
-        return '- All text content inside the JSON MUST be written in Korean (한국어) in formal speech level (존댓말, e.g. "~입니다", "~습니다").';
+        return `- All text content inside the JSON MUST be written in Korean (한국어) in ${OUTPUT_LANGUAGE.ko.register}.\n${KOREAN_PROSE_STYLE}`;
     }
     const { name, register } = OUTPUT_LANGUAGE[safe];
     return [
         `- All text content inside the JSON MUST be written in ${name} in ${register}.`,
         `- This language rule overrides every other language hint in the user prompt. If a field description names a different language, ignore that name and still write ${name}.`,
         '- Ticker symbols, company names as officially registered, and standard finance abbreviations (RSI, MACD, EPS, P/E) stay in their original form.',
+        NON_KOREAN_PUNCTUATION_RULE,
         CURRENCY_WRITING_RULE,
     ].join('\n');
 }
@@ -179,8 +205,7 @@ export function outputLanguageReminder(locale: AnalysisLocale): string {
 export function localizedFieldDirective(locale: AnalysisLocale): string {
     const safe = resolve(locale);
     if (safe === DEFAULT_ANALYSIS_LOCALE) {
-        // 기본 로케일은 예전 문장 그대로 — 프롬프트 바이트가 같아야 한다.
-        return '- All KO fields must be written in Korean (존댓말).';
+        return `- All KO fields must be written in Korean (${OUTPUT_LANGUAGE.ko.register}).`;
     }
     const { name, register } = OUTPUT_LANGUAGE[safe];
     return `- The KO-suffixed fields are schema names, not a language claim — write their content in ${name} in ${register}.`;

@@ -597,7 +597,7 @@ describe('runNewsAnalysis', () => {
             await runNewsAnalysis(baseArgs());
 
             expect(mockCacheGet).toHaveBeenCalledWith(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
             );
         });
 
@@ -608,7 +608,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const keyOf = (tierPart: string) =>
-                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:${hashAnalysisInput(
+                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:${hashAnalysisInput(
                     `${tierPart}|news-001|2026-07-25|[]`
                 )}`;
 
@@ -631,13 +631,13 @@ describe('runNewsAnalysis', () => {
             };
             const estimated = await keyFor(false);
             expect(estimated).not.toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
             );
             expect(await keyFor(true)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
             );
             expect(await keyFor(undefined)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
             );
         });
 
@@ -664,7 +664,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const base =
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p12:3fc13d9bc9585d20';
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20';
             expect(await keyFor({ instrumentKind: 'company' })).toBe(base);
             expect(await keyFor({ instrumentKind: 'fund' })).not.toBe(base);
             expect(
@@ -732,7 +732,7 @@ describe('runNewsAnalysis', () => {
         };
         const resolved = {
             currentDriverKo: '신제품 발표가 뉴스 흐름을 이끈다.',
-            keyEventsKo: ['애플이 신제품을 발표했다 (5월 1일 · Reuters).'],
+            keyEventsKo: ['애플이 신제품을 발표했다 (5월 1일, Reuters).'],
             upcomingEventsKo: ['신제품 출시, 날짜 미정 (Reuters 5월 1일 보도)'],
             overallSentiment: 'bullish' as const,
         };
@@ -789,7 +789,7 @@ describe('runNewsAnalysis', () => {
                 })
             );
 
-            const cite = '애플이 신제품을 발표했다 (5월 1일 · Reuters).';
+            const cite = '애플이 신제품을 발표했다 (5월 1일, Reuters).';
             for (const r of await Promise.all([first, joiner])) {
                 expect(r).toMatchObject({
                     status: 'done',

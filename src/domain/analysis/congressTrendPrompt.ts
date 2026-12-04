@@ -139,9 +139,9 @@ ${CORE_SKILL_REFERENCE_POINTER}
 ## Output Schema
 Respond with a JSON object matching exactly:
 {
-  "summaryKo": "${schemaLang} 한 단락 — 의원 거래 동향 종합 요약",
+  "summaryKo": "${schemaLang} 한 단락: 의원 거래 동향 종합 요약",
   "notableMembersKo": ["주목할 의원 또는 거래 설명 (${schemaLang})", "..."],
-  "riskNoteKo": "${schemaLang} — 공시 지연 및 데이터 한계 포함 리스크 주의사항",
+  "riskNoteKo": "${schemaLang}: 공시 지연 및 데이터 한계 포함 리스크 주의사항",
   "overallSentiment": "bullish" | "neutral" | "bearish"
 }
 

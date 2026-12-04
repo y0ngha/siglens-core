@@ -87,7 +87,7 @@ const KO_WORDS: ScorecardWords = {
         insider: '내부자',
         largeHolders: '5% 이상 대량보유자',
         short: '공매도',
-        dilution: '증자·희석',
+        dilution: '증자와 희석',
     },
     label: {
         strong_bullish: '강한 강세',
@@ -106,7 +106,7 @@ const KO_WORDS: ScorecardWords = {
         extreme: '매우 높음',
     },
     positionsAndFilings: (schedule, events, filings) =>
-        `${schedule} 포지션 ${groupDigits(events)}건 · 신고 ${groupDigits(filings)}회`,
+        `${schedule} 포지션 ${groupDigits(events)}건, 신고 ${groupDigits(filings)}회`,
 };
 
 /** Display names for an output locale: Korean for `ko`, plain English otherwise. */
@@ -175,7 +175,7 @@ export function krNotProvidedLine(
     locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE
 ): string {
     const { axis } = scorecardWords(locale);
-    return `- ${axis.institutional}, ${axis.short}, ${axis.dilution} — NOT PROVIDED for Korean listings: institutional / foreign net buying, short selling and offering filings are not in this dataset. Say they are not provided; never describe them as neutral or fill them in from general knowledge.`;
+    return `- ${axis.institutional}, ${axis.short}, ${axis.dilution}: NOT PROVIDED for Korean listings. Institutional / foreign net buying, short selling and offering filings are not in this dataset. Say they are not provided; never describe them as neutral or fill them in from general knowledge.`;
 }
 
 /**
@@ -224,7 +224,7 @@ export function investorFlowsInterpretationRules(
 
 /** Korean FTD caveat: the whole caveat, both parts in one sentence. Prompt wording. */
 const FTD_CAVEAT_KO_SENTENCE =
-    '결제불이행은 결제 시점·청산·운영 지연 등 여러 원인으로 생기며 무차입(불법) 공매도의 증거가 아닙니다';
+    '결제불이행은 결제 시점, 청산, 운영 지연 등 여러 원인으로 생기며 무차입(불법) 공매도의 증거가 아니에요';
 
 /** The FTD caveat rule, one sentence per locale (see {@link investorFlowsOutputRules}). */
 function ftdCaveatRule(caveatTarget: string, locale: AnalysisLocale): string {
@@ -261,7 +261,7 @@ export function investorFlowsOutputRules(
         '- Fails to deliver: quote an FTD quantity only with its own settlement date — the peak with the peak settlement date shown next to it, never with the latest fails-to-deliver file date.',
         ftdCaveatRule(caveatTarget, locale),
         `- Never call fails to deliver routine, normal or usual (일상적) when the baseline multiple (failsToDeliverMultiple) is ${FTD_SPIKE_MIN_MULTIPLE} or more, even when the peak is too small to raise a signal; say the peak is elevated against its usual (baseline) level but small relative to shares outstanding. When the multiple is n/a the baseline was too thin to compare against; make no baseline comparison and use no spike or surge wording (spike, surge, 급증, 급등) — describe only the level against shares outstanding.`,
-        `- 13D/13G counts: events13d / events13g are positions — one per holder after a filer's amendments are netted and a joint filing's co-filers merged — and filings13d / filings13g are how many filings they made. Quote positions as the number of holders or positions and filings only as how often they filed, as the "positions vs filings" line renders them${locale === 'ko' ? ' (e.g. "13D 포지션 1건 · 신고 7회")' : ''}; never call the filing count positions or holders.`,
+        `- 13D/13G counts: events13d / events13g are positions — one per holder after a filer's amendments are netted and a joint filing's co-filers merged — and filings13d / filings13g are how many filings they made. Quote positions as the number of holders or positions and filings only as how often they filed, as the "positions vs filings" line renders them${locale === 'ko' ? ' (e.g. "13D 포지션 1건, 신고 7회")' : ''}; never call the filing count positions or holders.`,
         '- An active at-the-market (ATM) program means the company may be selling new shares into the market right now, at market prices — say so. Do not describe the size or pace of ATM sales; the filings do not show it. A shelf or a full registration only creates the capacity to sell later and does not mean shares are being sold.',
         INVESTOR_FLOWS_PLAIN_TEXT_RULE,
     ].join('\n');
@@ -765,7 +765,8 @@ function formatAxis(
     asOfDay: number | null = null
 ): string {
     const id = axisIds ? ` (axis "${axis.id}")` : '';
-    const heading = `- ${words.axis[axis.id]}${id} — ${source}`;
+    // `:` not `—`: the Korean axis label sits right before it, and the model copies the shape.
+    const heading = `- ${words.axis[axis.id]}${id}: ${source}`;
     const signalLine = (signal: InvestorFlowsSignal): string =>
         formatSignal(signal, words, asOfDay);
     if (axis.sufficiency === 'insufficient') {

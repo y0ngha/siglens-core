@@ -105,9 +105,9 @@ export type MacroRegime =
  * `summary` is required: if empty, callers must treat the briefing as failed.
  */
 export interface MacroBriefingResponse {
-    /** Korean (존댓말) 1–2 paragraph summary of the current US macro regime. */
+    /** Korean (해요체) 1–2 paragraph summary of the current US macro regime. */
     summary: string;
-    /** Korean (존댓말) bullet highlights (may be empty). */
+    /** Korean (해요체) bullet highlights (may be empty). */
     highlights: string[];
     /** Current macro regime label. */
     regime: MacroRegime;
@@ -174,12 +174,12 @@ export interface EconomicEventAnalysis {
      */
     sentiment: NewsSentiment;
     /**
-     * Korean (존댓말) one-to-two sentence factual summary of what was
+     * Korean (해요체) one-to-two sentence factual summary of what was
      * announced: actual figure, deviation from estimate/previous.
      */
     summaryKo: string;
     /**
-     * Korean (존댓말) market-interpretation commentary: what the release
+     * Korean (해요체) market-interpretation commentary: what the release
      * implies for the region's risk assets, interest rates, or its own
      * currency — never another economy's.
      */

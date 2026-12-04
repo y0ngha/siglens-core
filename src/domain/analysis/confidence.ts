@@ -62,7 +62,7 @@ import {
  * real LLM response or a synthesised default.
  */
 export const EMPTY_ANALYSIS_FALLBACK_SUMMARY =
-    'AI로부터 분석 결과를 받지 못했습니다. 재분석을 시도해 주세요.';
+    'AI로부터 분석 결과를 받지 못했어요. 재분석을 시도해 주세요.';
 
 /**
  * @internal

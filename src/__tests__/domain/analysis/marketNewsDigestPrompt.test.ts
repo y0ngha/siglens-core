@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import { buildMarketNewsDigestPrompt as buildMarketNewsDigestPromptRaw } from '@/domain/analysis/marketNewsDigestPrompt';
 import { DRIVER_READER_FACING_RULE } from '@/domain/analysis/newsPrompt';
 import type { EnrichedNewsItem, Skill } from '@/domain/types';
@@ -123,7 +124,7 @@ describe('buildMarketNewsDigestPrompt — 출력 로케일', () => {
                 locale
             );
             expect(prompt).not.toContain('must be written in Korean');
-            expect(prompt).not.toContain('in Korean (존댓말)');
+            expect(prompt).not.toContain('in Korean (해요체)');
 
             // 스키마 예시는 모델이 그대로 흉내 내는 자리라 지시문보다 힘이 셀
             // 수 있다 — `(한국어)` 표기가 남으면 리마인더가 무력해진다.
@@ -134,7 +135,7 @@ describe('buildMarketNewsDigestPrompt — 출력 로케일', () => {
     it('ko: 예전 지시문이 그대로다', () => {
         expect(
             buildMarketNewsDigestPrompt('미국 암호화폐', [ITEM], [], 'ko')
-        ).toContain('Korean (존댓말)');
+        ).toContain('Korean (해요체)');
     });
 });
 
@@ -240,4 +241,12 @@ describe('buildMarketNewsDigestPrompt — 티어 상한', () => {
             );
         }
     );
+});
+
+describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        expectNoDottedOrDashedKorean(
+            buildMarketNewsDigestPrompt('미국 암호화폐', [ITEM], [])
+        );
+    });
 });

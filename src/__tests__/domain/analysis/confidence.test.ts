@@ -830,7 +830,7 @@ describe('confidence', () => {
                 const analysis = makeAnalysisResponse({ summary: undefined });
                 const result = enrichAnalysisWithConfidence(analysis, []);
                 expect(result.summary).toBe(
-                    'AI로부터 분석 결과를 받지 못했습니다. 재분석을 시도해 주세요.'
+                    'AI로부터 분석 결과를 받지 못했어요. 재분석을 시도해 주세요.'
                 );
             });
 
@@ -1050,7 +1050,7 @@ describe('confidence', () => {
             });
 
             expect(result.summary).toBe(
-                'AI로부터 분석 결과를 받지 못했습니다. 재분석을 시도해 주세요.'
+                'AI로부터 분석 결과를 받지 못했어요. 재분석을 시도해 주세요.'
             );
             expect(result.patternSummaries[0]).toMatchObject({
                 id: 'cached-pattern-id',

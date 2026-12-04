@@ -43,6 +43,7 @@ import {
     INVESTOR_FLOWS_CACHE_TTL_SECONDS,
     INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION,
     MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION,
+    ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION,
     MARKET_BRIEFING_CACHE_TTL,
     MARKET_BRIEFING_PROMPT_TEMPLATE_VERSION,
     narrowMarketEventsForCacheKey,
@@ -599,25 +600,29 @@ describe('buildFinancialsCacheKey', () => {
     });
 });
 
-describe('currency wording template versions (p32 bump set)', () => {
-    // p36 (technical) and p12 (overall) bumped again after the currency rule; p35 is the
-    // real-LLM A/B fix on top of the reference-level change (p34, 2026-11-20), p36 the QA fix of p35, p12 relabels the volatility grade. The other six still sit at their
-    // currency-rule versions.
-    it('pins every version whose non-Korean prompt bytes gained the currency rule', () => {
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p36');
-        expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f7');
-        expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p12');
-        expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p12');
-        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p9');
-        expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p5');
-        expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p7');
-        expect(OPTIONS_PROMPT_TEMPLATE_VERSION).toBe('p5');
+describe('Korean prose style template versions (p37 bump set)', () => {
+    // p37 (2026-12-04): every Korean-output prompt gained the shared KOREAN_PROSE_STYLE block
+    // (해요체, no middle dot or em dash) and every non-Korean contract a no-em-dash line, so
+    // all twelve prompt families bump together and go cold together on deploy.
+    it('pins every version bumped for the Korean prose style', () => {
+        expect(MARKET_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p5');
+        expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
+        expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
+        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p10');
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p37');
+        expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
+        expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p13');
+        expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p13');
+        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p10');
+        expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');
+        expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
+        expect(OPTIONS_PROMPT_TEMPLATE_VERSION).toBe('p6');
     });
 
     it('financials and options keys carry the bumped version', () => {
         expect(
             buildFinancialsCacheKey('AAPL', 'gemini-3.5-flash-lite', 'annual')
-        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p9');
+        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p10');
         expect(
             buildOptionsCacheKey(
                 'AAPL',
@@ -626,7 +631,7 @@ describe('currency wording template versions (p32 bump set)', () => {
                 'h1'
             )
         ).toBe(
-            'v1:analysis:options:AAPL:2026-11-20:gemini-3.5-flash-lite:p5:h1'
+            'v1:analysis:options:AAPL:2026-11-20:gemini-3.5-flash-lite:p6:h1'
         );
     });
 });
@@ -651,8 +656,8 @@ describe('buildCongressTrendCacheKey', () => {
 describe('buildInvestorFlowsCacheKey', () => {
     const base = `v1:analysis:investorFlows:AAPL:gemini-3.5-flash-lite:${INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION}`;
 
-    it('is on template version p7 (currency wording in non-Korean prompts)', () => {
-        expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p7');
+    it('is on template version p8 (Korean prose style, p37 bump set)', () => {
+        expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
     });
 
     it('a squeeze context appends :squeeze=on last; false and omitted match the base key', () => {
@@ -813,12 +818,12 @@ describe('buildMarketNewsDigestCacheKey 함수는', () => {
                 'abc123'
             )
         ).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:market-news:crypto:gemini-3.5-flash-lite:p9:abc123`
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:market-news:crypto:gemini-3.5-flash-lite:p10:abc123`
         );
     });
 
     it('종목 뉴스 프롬프트 버전과 분리돼 있다 — 종목 뉴스만 바꾸면 다이제스트 키는 그대로', () => {
-        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p9');
+        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p10');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).not.toBe(
             NEWS_PROMPT_TEMPLATE_VERSION
         );
@@ -1138,7 +1143,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 pure-Korean 규칙 + holder-consistent 재구성으로 p8로 bump되었고, prior-analysis-context 섹션으로 p9로 다시 bump된다, 그리고 봉 타임스탬프 분 단위 통일로 p10이 된다', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p37이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1198,7 +1203,8 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // p35 (2026-11-28): 진입 구간을 종가에 두라는 문장 제거, 문헌 확률 금지, 미완성 주봉 규칙,
         // 옮겨진 손절을 exit·riskReward 본문에 반영.
         // p36 (2026-11-28): "손절은 코드가 설정" 문구를 시키던 문장 제거, 본문 손절을 실효 손절로 맞춘다.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p36');
+        // p37 (2026-12-04): 한국어 산문 문체(해요체, 가운데 점·em dash 금지) 공유 블록.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p37');
     });
 });
 

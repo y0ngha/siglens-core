@@ -206,7 +206,7 @@ function formatCitation(
         switch (locale) {
             case 'ko':
             case 'en':
-                return ` (${date} · ${source})`;
+                return ` (${date}, ${source})`;
             case 'ja':
                 return `（${date}・${source}）`;
             case 'zh':

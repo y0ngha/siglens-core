@@ -1354,9 +1354,24 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * entry (and its peek and overall keys) goes cold at once; deploy outside U.S. and Korean
  * market hours with the prewarm's model capacity in mind.
  *
+ * `p37` — Korean prose style (2026-12-04). The Korean output contract becomes 해요체 plus the
+ * shared `KOREAN_PROSE_STYLE` block (no middle dot or em dash in a sentence, plain short
+ * sentences), the Korean examples in the prompt move to 해요체, and the holder-position
+ * hint drops its middle dots and em dashes. Bytes change for every Korean prompt (and every
+ * non-Korean prompt, whose contract gains a no-em-dash line). The code-written Korean in the
+ * cached result moves to 해요체 too (`reconciledLevels.reason`, the appended stop sentence and
+ * the empty-result fallback summary), so no `p36` entry may be served next to `p37` text.
+ *
+ * Deploy impact: wider than `p35`. Twelve prompt families bump in the same release and go cold
+ * together: technical (`p37`, with its peek keys), overall (`p13`), news (`p13`), market-news
+ * digest (`p10`), fundamental (`f8`), financials (`p10`), congress (`p6`), investor flows
+ * (`p8`), options (`p6`), market briefing (`p5`), macro briefing (`p7`) and economic events
+ * (`p8`). Every symbol, tier, timeframe and locale regenerates on first read, so deploy outside
+ * U.S. and Korean market hours and with the prewarm's model capacity in mind.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p36' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p37' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest
@@ -1502,9 +1517,12 @@ export function buildAnalysisCacheKey(
  * index's, so folding it in reported a number that tracked VIX noise more
  * than the market. Bytes change whenever `indices` includes a VIX row.
  *
+ * **`p5`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const MARKET_BRIEFING_PROMPT_TEMPLATE_VERSION = 'p4' as const;
+export const MARKET_BRIEFING_PROMPT_TEMPLATE_VERSION = 'p5' as const;
 
 /**
  * @internal Build the Redis key for a cached market briefing.
@@ -1630,9 +1648,12 @@ export function buildMacroBriefingDateBucket(now: Date): string {
  * one. The input hash is unchanged (it hashes the snapshot, not the prompt),
  * so without this bump deploy day would keep serving the pre-fix briefing.
  *
+ * **`p7`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION = 'p6' as const;
+export const MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION = 'p7' as const;
 
 /**
  * @internal Build the Redis key for a cached macro (economy) briefing.
@@ -1706,9 +1727,12 @@ export function buildMacroBriefingCacheKey(
  * other unit keeps the space (`150 K`). Bytes change for every `%`-unit
  * request; unchanged for every other unit.
  *
+ * **`p8`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION = 'p7' as const;
+export const ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION = 'p8' as const;
 
 /**
  * @internal TTL for cached economic-event AI analysis results.
@@ -1858,9 +1882,12 @@ export const OPTIONS_CACHE_TTL_SECONDS = SECONDS_PER_DAY;
  * **`f7`** — currency wording (see {@link PROMPT_TEMPLATE_VERSION} `p32`).
  * Non-Korean system prompts gain the currency-writing rule.
  *
+ * **`f8`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const FUNDAMENTAL_PROMPT_TEMPLATE_VERSION = 'f7' as const;
+export const FUNDAMENTAL_PROMPT_TEMPLATE_VERSION = 'f8' as const;
 
 /**
  * Build the Redis key for a cached fundamental analysis result.
@@ -1966,9 +1993,12 @@ export function buildFundamentalCacheKey(
  * currency-writing rule (`$214.13`, never "214.13 dollars"); Korean bytes are
  * unchanged, but the version bumps every key so non-Korean entries regenerate.
  *
+ * **`p10`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p9' as const;
+export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p10' as const;
 
 /**
  * Build the Redis key for a cached financials (multi-year statement) analysis result.
@@ -2062,9 +2092,12 @@ export function buildFinancialsCacheKey(
  * currency-writing rule (`$214.13`, never "214.13 dollars"); Korean bytes are
  * unchanged, but the version bumps every key so non-Korean entries regenerate.
  *
+ * **`p6`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const CONGRESS_PROMPT_TEMPLATE_VERSION = 'p5' as const;
+export const CONGRESS_PROMPT_TEMPLATE_VERSION = 'p6' as const;
 
 /** @internal TTL for congressional-trade trend analysis cache results. Default: 24 hours. */
 export const CONGRESS_CACHE_TTL_SECONDS = SECONDS_PER_DAY;
@@ -2191,9 +2224,12 @@ export function buildCongressTrendCacheKey(
  * (`formatScorecard` → `formatMetrics`), and the insider axis now carries
  * `largestSingleDayFiling`.
  *
+ * **`p8`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION = 'p7' as const;
+export const INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION = 'p8' as const;
 
 /**
  * @internal TTL for investor-flows analysis cache results. Default: 12 hours —
@@ -2344,9 +2380,14 @@ export function buildInvestorFlowsCacheKey(
  * (2026-11 production: one result wrote `[보도에 따르면]` and split `#16`
  * into the next bullet).
  *
+ * **`p13`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request. The code-resolved
+ * event citation also changes separator for ko and en: `(10월 15일, Reuters)` and
+ * `(Oct 15, Reuters)` instead of `·` (ja keeps `・`, zh already used `，`).
+ *
  * @internal
  */
-export const NEWS_PROMPT_TEMPLATE_VERSION = 'p12' as const;
+export const NEWS_PROMPT_TEMPLATE_VERSION = 'p13' as const;
 
 /**
  * Prompt-template version for the market-news category digest
@@ -2354,9 +2395,12 @@ export const NEWS_PROMPT_TEMPLATE_VERSION = 'p12' as const;
  * at `p9` — the value both shared until then — so existing digest keys stay
  * warm. Bump only when the digest prompt or its normalization changes.
  *
+ * **`p10`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION = 'p9' as const;
+export const MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION = 'p10' as const;
 
 /**
  * Build the Redis key for a cached market-news category digest.
@@ -2551,9 +2595,12 @@ export function buildNewsCacheKey(
  * bars plus a pointer to the printed weights. One line of the dynamic block changes, only for
  * those timeframes; no bump is needed only because `p12` is unreleased.
  *
+ * **`p13`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p12' as const;
+export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p13' as const;
 
 /**
  * Build the Redis key for a cached overall (3-axis) analysis result.
@@ -2877,9 +2924,12 @@ export function buildOverallPeekCacheKey(
  * currency-writing rule (`$214.13`, never "214.13 dollars"); Korean bytes are
  * unchanged, but the version bumps every key so non-Korean entries regenerate.
  *
+ * **`p6`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
+ * no middle dot or em dash in a sentence. Bytes change for every request.
+ *
  * @internal
  */
-export const OPTIONS_PROMPT_TEMPLATE_VERSION = 'p5' as const;
+export const OPTIONS_PROMPT_TEMPLATE_VERSION = 'p6' as const;
 
 /**
  * @internal Build the Redis key for a cached options analysis result.
