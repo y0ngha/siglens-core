@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.5.0](https://github.com/y0ngha/siglens-core/compare/v3.4.0...v3.5.0) (2026-12-04)
+
+### Features
+
+* AI 한국어 출력을 해요체로 맞추고 가운데 점과 줄표를 쓰지 않게 한다 ([#434](https://github.com/y0ngha/siglens-core/issues/434)) ([f7ab41e](https://github.com/y0ngha/siglens-core/commit/f7ab41ec608836bbedc394cf8b348c44bc9b9f96)), closes [PUBLIC_API.md#API-6](https://github.com/PUBLIC_API.md/issues/API-6)
+
 # [3.4.0](https://github.com/y0ngha/siglens-core/compare/v3.3.0...v3.4.0) (2026-12-04)
 
 ### Bug Fixes
