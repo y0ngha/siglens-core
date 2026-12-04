@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import {
     buildNewsAnalysisPrompt as buildNewsAnalysisPromptRaw,
     DRIVER_READER_FACING_RULE,
@@ -388,13 +389,13 @@ describe('buildNewsAnalysisPrompt — 출력 로케일', () => {
         '%s: 한국어로 쓰라는 지시가 본문에 남지 않는다',
         locale => {
             expect(build(locale)).not.toContain('must be written in Korean');
-            expect(build(locale)).not.toContain('in Korean (존댓말)');
+            expect(build(locale)).not.toContain('in Korean (해요체)');
             expect(build(locale)).not.toContain('한국어');
         }
     );
 
     it('ko: 예전 지시문이 그대로다', () => {
-        expect(build('ko')).toContain('Korean (존댓말)');
+        expect(build('ko')).toContain('Korean (해요체)');
     });
 });
 
@@ -1213,4 +1214,18 @@ describe('buildNewsAnalysisPrompt — 티어 상한', () => {
             );
         }
     );
+});
+
+describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        expectNoDottedOrDashedKorean(
+            buildNewsAnalysisPrompt(
+                TEST_SYMBOL,
+                'Apple Inc.',
+                [NEWS_ITEM_1, NEWS_ITEM_2],
+                [UPCOMING_EARNINGS],
+                [NEWS_SKILL_HIGH]
+            )
+        );
+    });
 });

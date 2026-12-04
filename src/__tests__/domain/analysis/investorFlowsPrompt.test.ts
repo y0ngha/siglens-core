@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import { scorecardWords } from '@/domain/investorFlows/formatScorecard';
 import { buildInvestorFlowsAnalysisPrompt } from '@/domain/analysis/investorFlowsPrompt';
 import {
@@ -275,7 +276,7 @@ describe('buildInvestorFlowsAnalysisPrompt', () => {
         it('writes the ko schema labels in Korean', () => {
             expect(build().dynamic).toContain('"summaryKo": "한국어 한 단락');
             expect(build().dynamic).toContain(
-                '- All KO fields must be written in Korean (존댓말).'
+                '- All KO fields must be written in Korean (해요체).'
             );
         });
 
@@ -310,5 +311,12 @@ describe('investorFlowsSystemPrompt', () => {
         expect(investorFlowsSystemPrompt('en')).not.toBe(
             investorFlowsSystemPrompt('ko')
         );
+    });
+});
+
+describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        const { stable, dynamic } = build(fullSnapshot(), 'ko');
+        expectNoDottedOrDashedKorean(`${stable}\n\n${dynamic}`);
     });
 });

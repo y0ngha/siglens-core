@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import {
     buildFundamentalAnalysisPrompt as buildFundamentalAnalysisPromptRaw,
     DERIVED_METRICS_SECTION_HEADER,
@@ -326,7 +327,7 @@ describe('buildFundamentalAnalysisPrompt — 출력 로케일', () => {
                 locale
             );
             expect(prompt).not.toContain('must be written in Korean');
-            expect(prompt).not.toContain('in Korean (존댓말)');
+            expect(prompt).not.toContain('in Korean (해요체)');
 
             // 스키마 예시는 모델이 그대로 흉내 내는 자리라 지시문보다 힘이 셀
             // 수 있다 — `(한국어)` 표기가 남으면 리마인더가 무력해진다.
@@ -337,7 +338,7 @@ describe('buildFundamentalAnalysisPrompt — 출력 로케일', () => {
     it('ko: 예전 지시문이 그대로다', () => {
         expect(
             buildFundamentalAnalysisPrompt(TEST_SYMBOL, TEST_SNAPSHOT, [], 'ko')
-        ).toContain('Korean (존댓말)');
+        ).toContain('Korean (해요체)');
     });
 });
 
@@ -945,4 +946,14 @@ describe('buildFundamentalAnalysisPrompt — 티어 상한', () => {
             );
         }
     );
+});
+
+describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        expectNoDottedOrDashedKorean(
+            buildFundamentalAnalysisPrompt(TEST_SYMBOL, TEST_SNAPSHOT, [
+                FUNDAMENTAL_SKILL_HIGH,
+            ])
+        );
+    });
 });

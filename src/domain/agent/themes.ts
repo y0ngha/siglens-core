@@ -22,7 +22,7 @@ export const AGENT_THEMES = [
     },
     {
         id: 'neocloud',
-        nameKo: '네오클라우드·AI 데이터센터',
+        nameKo: '네오클라우드와 AI 데이터센터',
         nameEn: 'Neocloud and AI data centers',
         market: 'us',
         symbols: ['CRWV', 'NBIS', 'IREN', 'APLD', 'CORZ', 'WULF', 'CIFR'],
@@ -36,7 +36,7 @@ export const AGENT_THEMES = [
     },
     {
         id: 'nuclear',
-        nameKo: '원자력·SMR',
+        nameKo: '원자력과 SMR',
         nameEn: 'Nuclear power and SMRs',
         market: 'us',
         symbols: ['OKLO', 'SMR', 'CEG', 'VST', 'CCJ', 'NNE', 'LEU', 'BWXT'],

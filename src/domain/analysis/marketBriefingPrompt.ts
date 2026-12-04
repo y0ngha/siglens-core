@@ -9,6 +9,7 @@ import type {
     MarketSectorData,
 } from '@/domain/types';
 import { maxOf, minOf } from '@/domain/extent';
+import { KOREAN_PROSE_STYLE } from '@/domain/analysis/outputLocale';
 
 /**
  * @internal `N up / N down / N flat` from a list of percent changes. Filters to finite values first (a
@@ -78,7 +79,8 @@ function formatIndexAverageChange(indices: readonly MarketIndexData[]): string {
  * themes, leading / lagging sectors, optional volatility commentary, and a
  * risk-on / off / neutral verdict.
  *
- * Output JSON fields are constrained to Korean (존댓말) by the schema text;
+ * Output JSON fields are constrained to Korean by the schema text and the shared
+ * `KOREAN_PROSE_STYLE` block (해요체);
  * indices and sectors are formatted with signed percentage changes.
  *
  * **Never asks for a value the caller did not supply.** Two earlier defects
@@ -172,7 +174,7 @@ export function buildMarketBriefingPrompt(
             : `,
   "volatilityAnalysis": {
     "vixLevel": ${formatNullableNumber(volatility.level)},
-    "description": "string — 한국어(존댓말) ${volatility.label} 해석"
+    "description": "string: 한국어 ${volatility.label} 해석"
   }`;
     // Instruction text stays English (file convention); only the field
     // descriptions are Korean, because they describe Korean *output*.
@@ -190,19 +192,20 @@ export function buildMarketBriefingPrompt(
 - Use the rows solely as evidence for the market briefing. Do not invent indices, sectors, tickers, prices, or percentage changes that are not provided here.
 - Every row below belongs to ${context.marketLabel}. Do not bring in indices, sectors, or tickers from any other market.
 
-Schema (string fields are Korean 존댓말; numeric fields are JSON numbers, not strings):
+Schema (string fields are Korean; numeric fields are JSON numbers, not strings):
 {
-  "summary": "string — 한국어(존댓말) 한 문장 전체 시장 요약",
-  "dominantThemes": ["string — 한국어 테마 키워드", ...],
+  "summary": "string: 한국어 한 문장 전체 시장 요약",
+  "dominantThemes": ["string: 한국어 테마 키워드", ...],
   "sectorAnalysis": {
-    "leadingSectors": ["string — 상승 주도 섹터명. 아래 섹터 등락률 행의 괄호 앞 이름을 그대로 복사", ...],
-    "laggingSectors": ["string — 부진한 섹터명. 같은 규칙", ...],
-    "performanceDescription": "string — 한국어(존댓말) 섹터 등락 요약"
+    "leadingSectors": ["string: 상승 주도 섹터명. 아래 섹터 등락률 행의 괄호 앞 이름을 그대로 복사", ...],
+    "laggingSectors": ["string: 부진한 섹터명. 같은 규칙", ...],
+    "performanceDescription": "string: 한국어 섹터 등락 요약"
   }${volatilitySchemaLine},
-  "riskSentiment": "string — 한국어(존댓말) 위험 선호 / 위험 회피 / 중립 판정과 근거"
+  "riskSentiment": "string: 한국어 위험 선호 / 위험 회피 / 중립 판정과 근거"
 }
 
 Rules:
+${KOREAN_PROSE_STYLE}
 - Every entry in "leadingSectors"/"laggingSectors" must match, character for character, a 섹터명 appearing before the parentheses in the 섹터 등락률 rows below. Never emit a name that is not in that list.
 - The 섹터 등락률 rows below are already ranked by change, best to worst (rank #1 = leading). "leadingSectors" must come from the TOP of that ranked list, "laggingSectors" from the BOTTOM — do not re-sort or re-rank them yourself.
 ${volatilityRule}

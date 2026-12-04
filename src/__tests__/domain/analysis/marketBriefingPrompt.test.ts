@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildMarketBriefingPrompt as buildMarketBriefingPromptRaw } from '@/domain/analysis/marketBriefingPrompt';
 import type { MarketIndexData, MarketSectorData } from '@/domain/types';
+import { KOREAN_PROSE_STYLE } from '@/domain/analysis/outputLocale';
 
 // `buildMarketBriefingPrompt` now returns `{ stable, dynamic }` (assembly
 // split) — this file's call sites predate the split and assert
@@ -132,14 +133,15 @@ describe('buildMarketBriefingPrompt 함수는', () => {
             expect(typeof prompt).toBe('string');
         });
 
-        it('Korean 존댓말 지시를 포함한다', () => {
+        it('Korean 해요체 문체 블록을 포함한다', () => {
             const prompt = buildMarketBriefingPrompt(
                 indices,
                 sectors,
                 US_CONTEXT
             );
             expect(prompt).toContain('Korean');
-            expect(prompt).toContain('존댓말');
+            expect(prompt).toContain(KOREAN_PROSE_STYLE);
+            expect(prompt).not.toContain('존댓말');
         });
 
         it('빈 배열이어도 에러 없이 동작한다', () => {

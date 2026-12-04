@@ -478,16 +478,16 @@ function buildStopMoveSentence(move: NonNullable<StopMove>): string {
     switch (move.why) {
         case 'missing':
             return move.basis === 'atr'
-                ? 'AI가 손절가를 제시하지 않아 ATR 기반 기본값을 계산했습니다.'
-                : `AI가 손절가를 제시하지 않아 ${target}를 손절가로 정했습니다.`;
+                ? 'AI가 손절가를 제시하지 않아 ATR 기반 기본값을 계산했어요.'
+                : `AI가 손절가를 제시하지 않아 ${target}를 손절가로 정했어요.`;
         case 'too_close':
             return move.basis === 'atr'
-                ? `AI가 제시한 손절가가 진입 구간 하단에서 ${PLAN_MIN_ATR_SPACING} ATR보다 가까워 ${target}으로 계산했습니다.`
-                : `AI가 제시한 손절가가 진입 구간 하단에서 ${PLAN_MIN_ATR_SPACING} ATR보다 가까워 그 아래 기준 가격대로 옮겼습니다.`;
+                ? `AI가 제시한 손절가가 진입 구간 하단에서 ${PLAN_MIN_ATR_SPACING} ATR보다 가까워 ${target}으로 계산했어요.`
+                : `AI가 제시한 손절가가 진입 구간 하단에서 ${PLAN_MIN_ATR_SPACING} ATR보다 가까워 그 아래 기준 가격대로 옮겼어요.`;
         case 'out_of_range':
             return move.basis === 'atr'
-                ? `AI가 제시한 손절가가 내부 기준을 벗어나 ${target}으로 계산했습니다.`
-                : `AI가 제시한 손절가가 내부 기준을 벗어나 ${target}로 옮겼습니다.`;
+                ? `AI가 제시한 손절가가 내부 기준을 벗어나 ${target}으로 계산했어요.`
+                : `AI가 제시한 손절가가 내부 기준을 벗어나 ${target}로 옮겼어요.`;
     }
 }
 
@@ -496,7 +496,7 @@ function buildStopMoveSentence(move: NonNullable<StopMove>): string {
  * 구간 위가 아님 / 첫 목표가가 ATR 상한 초과)를 각각 정확한 문장으로 잇는다.
  *
  * 목표가는 값을 만들어 채우지 않고 기준을 벗어난 것만 제외하므로, 목표가 쪽 문장은
- * "계산했습니다"가 아니라 "제외했습니다"다.
+ * "계산했어요"가 아니라 "제외했어요"다.
  */
 function buildReconcileReason(parts: {
     stopMove: StopMove;
@@ -511,8 +511,8 @@ function buildReconcileReason(parts: {
     const stopPart = parts.slRejected
         ? [
               parts.bandEmpty
-                  ? `구간 하단에서 ${PLAN_MIN_ATR_SPACING} ATR 이상 아래이면서 중앙에서 ${SL_MAX_ATR_MULTIPLIER} ATR 이내인 손절가를 정할 수 없습니다. 손절가는 없는 것으로 봅니다.`
-                  : 'AI가 제시한 손절가가 진입 구간 아래가 아니고 대체할 ATR 기준도 없어 제외했습니다. 손절가는 없는 것으로 봅니다.',
+                  ? `구간 하단에서 ${PLAN_MIN_ATR_SPACING} ATR 이상 아래이면서 중앙에서 ${SL_MAX_ATR_MULTIPLIER} ATR 이내인 손절가를 정할 수 없어요. 손절가는 없는 것으로 봐요.`
+                  : 'AI가 제시한 손절가가 진입 구간 아래가 아니고 대체할 ATR 기준도 없어 제외했어요. 손절가는 없는 것으로 봐요.',
           ]
         : parts.stopMove === null
           ? []
@@ -520,18 +520,16 @@ function buildReconcileReason(parts: {
     return [
         ...stopPart,
         ...(parts.zoneDropped
-            ? ['AI가 제시한 목표가 중 진입 구간 위가 아닌 값은 제외했습니다.']
+            ? ['AI가 제시한 목표가 중 진입 구간 위가 아닌 값은 제외했어요.']
             : []),
         ...(parts.capDropped
-            ? [
-                  'AI가 제시한 첫 번째 목표가가 ATR 기준 상한을 넘어 제외했습니다.',
-              ]
+            ? ['AI가 제시한 첫 번째 목표가가 ATR 기준 상한을 넘어 제외했어요.']
             : []),
         ...(parts.duplicatesRemoved
-            ? ['AI가 제시한 목표가 중 중복된 값은 하나만 남겼습니다.']
+            ? ['AI가 제시한 목표가 중 중복된 값은 하나만 남겼어요.']
             : []),
         ...(parts.reordered
-            ? ['AI가 제시한 목표가를 가까운 순서(오름차순)로 정렬했습니다.']
+            ? ['AI가 제시한 목표가를 가까운 순서(오름차순)로 정렬했어요.']
             : []),
     ].join(' ');
 }
@@ -821,9 +819,10 @@ const STOP_SENTENCE: Record<
     }
 > = {
     ko: {
+        // 가격 뒤에 받침에 따라 바뀌는 조사(이에요/예요)를 두지 않도록 "에 … 둬요"로 쓴다.
         atr: price =>
-            `이 계획의 손절가는 변동성(ATR)을 기준으로 정한 ${price}입니다.`,
-        plain: price => `이 계획의 손절가는 ${price}입니다.`,
+            `이 계획은 변동성(ATR)을 기준으로 ${price}에 손절가를 둬요.`,
+        plain: price => `이 계획은 ${price}에 손절가를 둬요.`,
     },
     en: {
         atr: price =>

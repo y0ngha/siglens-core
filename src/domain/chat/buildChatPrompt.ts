@@ -420,6 +420,11 @@ function formatCurrentAnalysisContext(
  * detected patterns, indicator signals, and price targets so the LLM can
  * answer without re-fetching anything.
  *
+ * It does not carry the shared `KOREAN_PROSE_STYLE` block (해요체, no middle dot or em
+ * dash) that every analysis prompt carries: siglens, the only known consumer, no longer
+ * calls this legacy per-analysis chat (its chat is the agent), and a prompt change here
+ * would need its own real-LLM check. Add the block if a consumer starts using it again.
+ *
  * `assetClass` is a standalone framing parameter — it controls the role line
  * and refusal-example wording only. It is **independent** of
  * `currentAnalysisContext`: passing one does not imply the other, and a

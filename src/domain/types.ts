@@ -2449,7 +2449,7 @@ export interface AnalysisDataAsOf {
  * Produced by {@link enrichAnalysisWithConfidence} from a worker raw
  * response. All array fields are normalized — no `null`
  * elements, every entry conforms to its schema. Localized text fields are in
- * Korean (존댓말).
+ * Korean (해요체).
  */
 export interface AnalysisResponse {
     /** Korean multi-topic summary; topics separated by `\n`. */

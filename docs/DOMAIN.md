@@ -1423,7 +1423,7 @@ planState           종가가 플랜 진입 구간 어디에 있는가(`buildPla
                     통화 기호(`$84.04가`)도 없는 숫자 뒤 조사(이/가, 은/는, 을/를, 과/와, 으로/로)는 새 숫자에 맞춘다. 그다음 보정 여부와 관계없이
                     손절이 구간 아래에 있으면, `exit`의 어떤 숫자도 실효 손절이 아닐 때(호가·표시 정밀도·천 단위 쉼표
                     무관, 숫자 자신의 소수 자릿수로 반올림한 손절과 같으면 인정하되 유효숫자 두 자리 이상: 10 이상은
-                    정수, 1~10은 소수 한 자리, 1 미만은 둘째 유효숫자까지) 출력 언어의 "이 계획의 손절가는 …" 문장을 새 문단으로 덧붙이고 `changes`에 남긴다
+                    정수, 1~10은 소수 한 자리, 1 미만은 둘째 유효숫자까지) 출력 언어의 손절 문장(ko: "이 계획은 {가격}에 손절가를 둬요.", ATR 기준이면 "이 계획은 변동성(ATR)을 기준으로 {가격}에 손절가를 둬요.")을 새 문단으로 덧붙이고 `changes`에 남긴다
                     (`appendStopSentence`). 기존 본문은 고치지 않고 `riskReward`는 건드리지 않으며, 빈 `exit`은 그대로다.
                     숫자 필드와 다른 본문은 그대로다.
 
@@ -1892,7 +1892,7 @@ display:
 
 | 위치 | 역할 |
 |---|---|
-| `AI_SYSTEM_PROMPT` (`infrastructure/ai/utils.ts`) | 페르소나, 결정성, anti-fabrication, 출력 형식, 한국어·존댓말 규칙 — 모든 호출에 공통인 행동 규약 |
+| `AI_SYSTEM_PROMPT` (`infrastructure/ai/utils.ts`) | 페르소나, 결정성, anti-fabrication, 출력 형식, 한국어 문체(해요체, `KOREAN_PROSE_STYLE`) 규칙 — 모든 호출에 공통인 행동 규약 |
 | `## Analysis Intent` 블록 (user prompt 상단) | 현재 호출의 데이터 grounding 규칙과 출력 의도 재확인 |
 | `RESPONSE_LANGUAGE_INSTRUCTION` (user prompt 하단) | 한국어 출력 규칙 상세 지시 |
 
@@ -1908,7 +1908,10 @@ display:
 ### 6. 한국어 출력 규칙
 
 응답 JSON의 모든 자유 텍스트 필드(`summary`, `description`, `reason`, `basis`, `condition`,
-`positionAnalysis`, `entry`, `exit`, `riskReward`)는 한국어 존댓말이다.
+`positionAnalysis`, `entry`, `exit`, `riskReward`)는 한국어 해요체이고, 문장에 가운데 점(·)과
+em dash(—)를 쓰지 않는다(`outputLocale.ts`의 `KOREAN_PROSE_STYLE`, 모든 한국어 출력 프롬프트가 공유).
+예외는 `buildChatPrompt`(`requestChatCompletion`)다. siglens가 쓰지 않는 레거시 분석 챗 경로라
+블록을 싣지 않았고, 실LLM 검증 없이 산출물을 바꾸지 않으려고 그대로 둔다.
 
 이 규칙은 다음 세 곳에 명시한다. 하나라도 누락하지 않는다:
 

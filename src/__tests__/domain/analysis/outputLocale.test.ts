@@ -4,6 +4,7 @@ import {
     isValidAnalysisLocale,
     localeKeySuffixFor,
     DEFAULT_ANALYSIS_LOCALE,
+    KOREAN_PROSE_STYLE,
     outputLanguageContract,
     outputLanguageName,
     outputLanguageReminder,
@@ -31,11 +32,24 @@ describe('출력 로케일', () => {
         expect(aiSystemPrompt('ko')).toBe(AI_SYSTEM_PROMPT);
     });
 
-    it('ko 출력 계약은 존댓말 한 줄 그대로다 — 오버라이드 문구를 덧붙이지 않는다', () => {
+    it('ko 출력 계약은 언어 한 줄 + 공유 문체 블록이다 — 오버라이드 문구를 덧붙이지 않는다', () => {
         const ko = outputLanguageContract('ko');
-        expect(ko.split('\n')).toHaveLength(1);
-        expect(ko).toContain('존댓말');
+        expect(ko).toBe(
+            `- All text content inside the JSON MUST be written in Korean (한국어) in 해요체.\n${KOREAN_PROSE_STYLE}`
+        );
+        expect(ko).toContain('해요체');
+        expect(ko).not.toContain('존댓말');
+        expect(ko).not.toContain('overrides every other language hint');
     });
+
+    it.each(['en', 'ja', 'zh'] as const)(
+        '%s 출력 계약은 em dash를 막고 한국어 문체 블록은 넣지 않는다',
+        locale => {
+            const contract = outputLanguageContract(locale);
+            expect(contract).toContain('Never write an em dash (—)');
+            expect(contract).not.toContain(KOREAN_PROSE_STYLE);
+        }
+    );
 
     it('ko 인라인 표기는 `Korean` 한 단어다', () => {
         // `Respond in ${name}.` 문장이 예전과 같아야 한다.

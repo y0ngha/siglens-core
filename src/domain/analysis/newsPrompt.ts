@@ -607,7 +607,7 @@ ${CORE_SKILL_REFERENCE_POINTER}
 
 ## Output Schema
 {
-  "currentDriverKo": "${schemaLang} 한 단락 — 핵심 뉴스 동인.",
+  "currentDriverKo": "${schemaLang} 한 단락: 핵심 뉴스 동인.",
   "keyEventsKo": [
     "핵심 이벤트 bullet 1 (${schemaLang})",
     "핵심 이벤트 bullet 2 (${schemaLang})"

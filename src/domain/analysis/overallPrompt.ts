@@ -308,7 +308,7 @@ function formatOptions(
     if (options === null) {
         return [
             '[옵션 시장]',
-            '이 종목의 옵션 시장 데이터는 분석에 포함되지 않았습니다 (옵션 미상장 또는 데이터 없음). optionsBulletsKo는 빈 배열로 유지하세요.',
+            '이 종목의 옵션 시장 데이터는 분석에 포함되지 않았어요 (옵션 미상장 또는 데이터 없음). optionsBulletsKo는 빈 배열로 유지하세요.',
         ].join('\n');
     }
 
@@ -335,7 +335,7 @@ function formatOptions(
 
     const staleLines = optionsOiStale
         ? [
-              '- 주의: 미국 옵션 정규 거래 시간 외에 수집된 스냅샷으로, Open Interest가 직전 세션 기준일 수 있습니다.',
+              '- 주의: 미국 옵션 정규 거래 시간 외에 수집된 스냅샷으로, Open Interest가 직전 세션 기준일 수 있어요.',
           ]
         : [];
 
@@ -396,7 +396,7 @@ function formatFinancials(
     scorecard: FinancialsScorecard | null | undefined
 ): string {
     if (scorecard == null)
-        return '[재무 스코어카드] 데이터 없음 — financialsBulletsKo는 빈 배열로 둘 것.';
+        return '[재무 스코어카드] 데이터 없음. financialsBulletsKo는 빈 배열로 둘 것.';
     const { growth, quality, solvency, cash, composite } = scorecard;
     const signals =
         [
@@ -408,8 +408,8 @@ function formatFinancials(
             .map(s => s.labelKo)
             .join(', ') || '없음';
     return [
-        `종합: ${composite.grade} (${composite.score}/100) — ${composite.summaryKo}`,
-        `성장성: ${growth.grade}, 수익성·질: ${quality.grade}, 안정성: ${solvency.grade}, 현금창출력: ${cash.grade}`,
+        `종합: ${composite.grade} (${composite.score}/100), ${composite.summaryKo}`,
+        `성장성: ${growth.grade}, 수익성과 질: ${quality.grade}, 안정성: ${solvency.grade}, 현금창출력: ${cash.grade}`,
         `시그널: ${signals}`,
     ].join('\n');
 }
@@ -773,7 +773,7 @@ export function buildOverallAnalysisPrompt(
         ? `\n\n${formatInvestorFlows(investorFlows, investorFlowsMarket, locale)}`
         : '';
     const investorFlowsSchemaEntry = investorFlowsIntegrated
-        ? `\n  "investorFlowsBulletsKo": [\n    "${investorFlowsMarket === 'kr' ? '수급(대량보유·임원·주요주주)' : '수급(기관·내부자·공매도)'} 요약 bullet 1 (${schemaLanguage})",\n    "수급 요약 bullet 2 (${schemaLanguage})"\n  ],`
+        ? `\n  "investorFlowsBulletsKo": [\n    "${investorFlowsMarket === 'kr' ? '수급(대량보유, 임원, 주요주주)' : '수급(기관, 내부자, 공매도)'} 요약 bullet 1 (${schemaLanguage})",\n    "수급 요약 bullet 2 (${schemaLanguage})"\n  ],`
         : '';
     // Interpretation, FTD / ATM and terminology rules only when there is a
     // scorecard to interpret: a `null` one renders NO DATA and an empty array.
@@ -872,8 +872,8 @@ ${localizedFieldDirective(locale)}
 
 ## Few-Shot — conflict preservation + axis attribution
 For integratedConclusionKo, when the technical axis is bearish but the news axis turns positive, do NOT smooth them into a vague "중립" verdict. Instead, attribute and preserve the tension:
-BAD: "기술적 분석과 뉴스·펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단됩니다." (smooths away the conflict; no axis attribution)
-GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세합니다. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단합니다."`;
+BAD: "기술적 분석과 뉴스, 펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)
+GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요."`;
 
     return { stable, dynamic };
 }

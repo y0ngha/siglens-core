@@ -167,7 +167,7 @@ describe('readArmCase', () => {
             result({
                 body: {
                     summary:
-                        'AI로부터 분석 결과를 받지 못했습니다. 재분석을 시도해 주세요.',
+                        'AI로부터 분석 결과를 받지 못했어요. 재분석을 시도해 주세요.',
                     keyLevels: { support: [], resistance: [] },
                     actionRecommendation: {},
                 },

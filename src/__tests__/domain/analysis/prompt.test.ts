@@ -275,7 +275,7 @@ describe('prompt', () => {
                 skills: [],
             });
             expect(result).toContain('Descriptive, not prescriptive');
-            expect(result).toContain('사는 편이 낫습니다');
+            expect(result).toContain('사는 편이 나아요');
             expect(result).toContain(
                 'The entryRecommendation enum carries the verdict'
             );

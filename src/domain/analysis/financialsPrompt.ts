@@ -370,12 +370,12 @@ ${CORE_SKILL_REFERENCE_POINTER}
 
 ## Output Schema
 {
-  "overallConclusionKo": "${schemaLang} 한 단락 — 종합 결론",
+  "overallConclusionKo": "${schemaLang} 한 단락: 종합 결론",
   "axisAssessments": [
     {
       "axis": "growth" | "quality" | "solvency" | "cash",
       "sentiment": "bullish" | "neutral" | "bearish",
-      "rationaleKo": "${schemaLang} 한 단락 — 축별 평가"
+      "rationaleKo": "${schemaLang} 한 단락: 축별 평가"
     }
   ],
   "riskFactorsKo": ["위험 요인 1 (${schemaLang})", "위험 요인 2 (${schemaLang})"],

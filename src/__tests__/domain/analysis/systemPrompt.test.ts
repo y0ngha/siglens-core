@@ -110,7 +110,7 @@ describe('analysis system prompts', () => {
             expect(value).toContain('Descriptive, not prescriptive');
             expect(value).toContain('NEVER tell the reader what to do');
             // 금지 예시가 실제 산출물에서 관측된 문형이어야 한다.
-            expect(value).toContain('사는 편이 낫습니다');
+            expect(value).toContain('사는 편이 나아요');
             // 구조화 필드(enum)는 그대로 둔다 — 서술만 조건형으로 바꾼다.
             expect(value).toContain('entryRecommendation');
         }

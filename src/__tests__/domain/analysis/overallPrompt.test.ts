@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import { TIMEFRAMES } from '@/domain/constants/market';
 import { buildOverallAnalysisPrompt as buildOverallAnalysisPromptRaw } from '@/domain/analysis/overallPrompt';
 import { evaluateInvestorFlows } from '@/domain/investorFlows/evaluateInvestorFlows';
@@ -588,7 +589,7 @@ describe('buildOverallAnalysisPrompt', () => {
             );
 
             expect(prompt).toContain(
-                '옵션 시장 데이터는 분석에 포함되지 않았습니다'
+                '옵션 시장 데이터는 분석에 포함되지 않았어요'
             );
             expect(prompt).toContain('optionsBulletsKo는 빈 배열로 유지하세요');
             // No analytical content from a non-null options payload should leak in.
@@ -612,7 +613,7 @@ describe('buildOverallAnalysisPrompt', () => {
                 '미국 옵션 정규 거래 시간 외에 수집된 스냅샷'
             );
             expect(prompt).toContain(
-                'Open Interest가 직전 세션 기준일 수 있습니다'
+                'Open Interest가 직전 세션 기준일 수 있어요'
             );
         });
 
@@ -648,7 +649,7 @@ describe('buildOverallAnalysisPrompt', () => {
             // `options=null`, producing the same "no options data" hint as
             // the explicit-null branch.
             expect(prompt).toContain(
-                '옵션 시장 데이터는 분석에 포함되지 않았습니다'
+                '옵션 시장 데이터는 분석에 포함되지 않았어요'
             );
         });
 
@@ -1109,7 +1110,7 @@ describe('buildOverallAnalysisPrompt', () => {
             expect(prompt).toContain('수익성 우수(A), 안정성 주의(C)');
             // Per-axis grades.
             expect(prompt).toContain('성장성: B');
-            expect(prompt).toContain('수익성·질: A');
+            expect(prompt).toContain('수익성과 질: A');
             expect(prompt).toContain('안정성: C');
             expect(prompt).toContain('현금창출력: B');
             // Signal labels merged across axes.
@@ -1649,7 +1650,7 @@ describe('buildOverallAnalysisPrompt — 출력 로케일', () => {
     );
 
     it('ko: 예전 지시문과 예시가 그대로다', () => {
-        expect(build('ko')).toContain('Korean (존댓말)');
+        expect(build('ko')).toContain('Korean (해요체)');
         expect(build('ko')).toContain('(한국어)');
     });
 });
@@ -1818,10 +1819,10 @@ describe('buildOverallAnalysisPrompt — investor flows (수급) section', () =>
         locale => {
             const prompt = build(scorecard, locale);
             expect(prompt).not.toContain(
-                '수급(기관·내부자·공매도) 요약 bullet 1 (한국어)'
+                '수급(기관, 내부자, 공매도) 요약 bullet 1 (한국어)'
             );
             expect(prompt).toContain(
-                '수급(기관·내부자·공매도) 요약 bullet 1 ('
+                '수급(기관, 내부자, 공매도) 요약 bullet 1 ('
             );
         }
     );
@@ -1905,10 +1906,10 @@ describe('buildOverallAnalysisPrompt — investor flows by market', () => {
 
     it('uses the Korean schema example for Korean flows', () => {
         expect(build(krCard, 'KRW')).toContain(
-            '수급(대량보유·임원·주요주주) 요약 bullet 1 (한국어)'
+            '수급(대량보유, 임원, 주요주주) 요약 bullet 1 (한국어)'
         );
         expect(build(null, 'USD')).toContain(
-            '수급(기관·내부자·공매도) 요약 bullet 1 (한국어)'
+            '수급(기관, 내부자, 공매도) 요약 bullet 1 (한국어)'
         );
     });
 
@@ -1920,7 +1921,7 @@ describe('buildOverallAnalysisPrompt — investor flows by market', () => {
         expect(flows).toContain('dilution filings are EVENT-level supply');
         expect(flows).toContain('not evidence of naked short selling');
         expect(flows).toContain(
-            '- 증자·희석 — SEC registration and offering filings'
+            '- 증자와 희석: SEC registration and offering filings'
         );
     });
 
@@ -1936,7 +1937,7 @@ describe('buildOverallAnalysisPrompt — investor flows by market', () => {
             'quote an FTD quantity only with its own settlement date'
         );
         expect(prompt).toContain(
-            'the same bullet or sentence must also carry the fails-to-deliver caveat, written as exactly this one Korean sentence: "결제불이행은 결제 시점·청산·운영 지연 등 여러 원인으로 생기며 무차입(불법) 공매도의 증거가 아닙니다".'
+            'the same bullet or sentence must also carry the fails-to-deliver caveat, written as exactly this one Korean sentence: "결제불이행은 결제 시점, 청산, 운영 지연 등 여러 원인으로 생기며 무차입(불법) 공매도의 증거가 아니에요".'
         );
         expect(prompt).not.toContain('say it in those words');
 
@@ -1978,7 +1979,7 @@ describe('buildOverallAnalysisPrompt — investor flows by market', () => {
         expect(build(usCard, 'USD')).not.toContain('(axis "');
         expect(build(krCard, 'KRW')).not.toContain('(axis "');
         expect(section(build(usCard, 'USD'))).toContain(
-            '- 증자·희석 — SEC registration and offering filings'
+            '- 증자와 희석: SEC registration and offering filings'
         );
     });
 
@@ -2090,5 +2091,20 @@ describe('buildOverallAnalysisPrompt — KRX tick table', () => {
         const prompt = build();
         expect(prompt).toContain('40100 (support-reason');
         expect(prompt).toContain('42100 (resistance-reason');
+    });
+});
+
+describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
+    it('the ko prompt has no dotted or dashed Korean outside verbatim values', () => {
+        expectNoDottedOrDashedKorean(
+            buildOverallAnalysisPrompt(
+                TEST_SYMBOL,
+                TEST_COMPANY_NAME,
+                MOCK_TECHNICAL,
+                MOCK_FUNDAMENTAL,
+                MOCK_NEWS,
+                '1Day'
+            )
+        );
     });
 });
