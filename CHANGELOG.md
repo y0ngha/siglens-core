@@ -1,5 +1,15 @@
 # Changelog
 
+# [3.4.0](https://github.com/y0ngha/siglens-core/compare/v3.3.0...v3.4.0) (2026-12-04)
+
+### Bug Fixes
+
+* 서버가 채우는 optionsOiStale을 AI 응답 필수 키에서 뺀다 ([#432](https://github.com/y0ngha/siglens-core/issues/432)) ([00b4dd9](https://github.com/y0ngha/siglens-core/commit/00b4dd95780a7cad124af320763c59cf21e57117))
+
+### Features
+
+* 공유 웹검색 미터 sharedWebSearch 추가 ([#433](https://github.com/y0ngha/siglens-core/issues/433)) ([87f5133](https://github.com/y0ngha/siglens-core/commit/87f513301c69aaa208b5d9125a60944efd2d1cbf))
+
 # [3.3.0](https://github.com/y0ngha/siglens-core/compare/v3.2.0...v3.3.0) (2026-11-29)
 
 * feat!: 모델 로스터 정리, 구형·프리뷰 6종 퇴역과 회원 등급 교체 (#431) ([a76e515](https://github.com/y0ngha/siglens-core/commit/a76e5150e9de6c8b89615fd7a1c13db2f7d7bd86)), closes [#431](https://github.com/y0ngha/siglens-core/issues/431)
