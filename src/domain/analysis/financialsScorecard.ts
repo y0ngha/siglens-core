@@ -258,22 +258,31 @@ function scoreGrowth(s: FinancialsSnapshot): AxisScore {
 
     const metrics: ScoreMetric[] = [
         {
+            id: 'revenueGrowth',
             labelKo: '매출 성장률',
             value: toPct(fg?.revenueGrowth),
             unit: 'pct',
         },
         {
+            id: 'netIncomeGrowth',
             labelKo: '순이익 성장률',
             value: toPct(fg?.netIncomeGrowth),
             unit: 'pct',
         },
-        { labelKo: 'EPS 성장률', value: toPct(fg?.epsGrowth), unit: 'pct' },
         {
+            id: 'epsGrowth',
+            labelKo: 'EPS 성장률',
+            value: toPct(fg?.epsGrowth),
+            unit: 'pct',
+        },
+        {
+            id: 'fcfGrowth',
             labelKo: 'FCF 성장률',
             value: toPct(fg?.freeCashFlowGrowth),
             unit: 'pct',
         },
         {
+            id: 'operatingIncomeGrowth',
             labelKo: '영업이익 성장률',
             value: toPct(ig?.growthOperatingIncome),
             unit: 'pct',
@@ -370,13 +379,24 @@ function scoreQuality(s: FinancialsSnapshot): AxisScore {
     const acc = ratio(cf?.operatingCashFlow, inc?.netIncome);
 
     const metrics: ScoreMetric[] = [
-        { labelKo: '순이익률', value: inc?.netMargin ?? null, unit: 'pct' },
         {
+            id: 'netMargin',
+            labelKo: '순이익률',
+            value: inc?.netMargin ?? null,
+            unit: 'pct',
+        },
+        {
+            id: 'operatingMargin',
             labelKo: '영업이익률',
             value: inc?.operatingMargin ?? null,
             unit: 'pct',
         },
-        { labelKo: '발생액 비율', value: acc, unit: 'ratio' },
+        {
+            id: 'accrualRatio',
+            labelKo: '발생액 비율',
+            value: acc,
+            unit: 'ratio',
+        },
     ];
 
     if (s.income.length === 0) {
@@ -447,9 +467,24 @@ function scoreSolvency(s: FinancialsSnapshot): AxisScore {
     const debtRatio = ratio(bs?.totalLiabilities, bs?.totalAssets);
 
     const metrics: ScoreMetric[] = [
-        { labelKo: '유동비율', value: bs?.currentRatio ?? null, unit: 'ratio' },
-        { labelKo: '부채비율', value: debtRatio, unit: 'ratio' },
-        { labelKo: '순부채', value: bs?.netDebt ?? null, unit: 'usd' },
+        {
+            id: 'currentRatio',
+            labelKo: '유동비율',
+            value: bs?.currentRatio ?? null,
+            unit: 'ratio',
+        },
+        {
+            id: 'debtRatio',
+            labelKo: '부채비율',
+            value: debtRatio,
+            unit: 'ratio',
+        },
+        {
+            id: 'netDebt',
+            labelKo: '순부채',
+            value: bs?.netDebt ?? null,
+            unit: 'usd',
+        },
     ];
 
     if (s.balance.length === 0) {
@@ -506,15 +541,32 @@ function scoreCash(s: FinancialsSnapshot): AxisScore {
     const capexIntensity = ratio(capexAbs, inc?.revenue);
 
     const metrics: ScoreMetric[] = [
-        { labelKo: 'FCF 마진', value: cf?.fcfMargin ?? null, unit: 'pct' },
-        { labelKo: 'FCF 전환율', value: conversion, unit: 'ratio' },
-        { labelKo: '설비투자 강도', value: capexIntensity, unit: 'ratio' },
         {
+            id: 'fcfMargin',
+            labelKo: 'FCF 마진',
+            value: cf?.fcfMargin ?? null,
+            unit: 'pct',
+        },
+        {
+            id: 'fcfConversion',
+            labelKo: 'FCF 전환율',
+            value: conversion,
+            unit: 'ratio',
+        },
+        {
+            id: 'capexIntensity',
+            labelKo: '설비투자 강도',
+            value: capexIntensity,
+            unit: 'ratio',
+        },
+        {
+            id: 'fcfGrowth',
             labelKo: 'FCF 성장률',
             value: toPct(cfg?.growthFreeCashFlow),
             unit: 'pct',
         },
         {
+            id: 'operatingCashFlowGrowth',
             labelKo: '영업현금흐름 성장률',
             value: toPct(cfg?.growthOperatingCashFlow),
             unit: 'pct',
@@ -612,7 +664,7 @@ const AXIS_LABELS_KO = {
 } as const;
 
 /**
- * Build the Korean composite summary.
+ * Pick the strongest and weakest axis named by the composite summary.
  *
  * Picks the strongest (`우수`) and weakest (`주의`) axis by **score** (not grade)
  * so that two axes sharing a grade but differing in score are still ranked, and
@@ -621,12 +673,15 @@ const AXIS_LABELS_KO = {
  * the strongest, so the summary can never name the same axis twice — even when
  * every axis collapses to the same score (e.g. an empty snapshot: all 0/F).
  */
-function buildSummaryKo(
+function pickSummaryAxes(
     growth: AxisScore,
     quality: AxisScore,
     solvency: AxisScore,
     cash: AxisScore
-): string {
+): {
+    top: { key: FinancialsAxis; axis: AxisScore };
+    bottom: { key: FinancialsAxis; axis: AxisScore };
+} {
     const axes: { key: FinancialsAxis; axis: AxisScore }[] = [
         { key: 'growth', axis: growth },
         { key: 'quality', axis: quality },
@@ -645,6 +700,17 @@ function buildSummaryKo(
         cur.axis.score < worst.axis.score ? cur : worst
     );
 
+    return { top, bottom };
+}
+
+/**
+ * Render the Korean composite summary for the axes `pickSummaryAxes` chose. Kept next to it so the sentence and
+ * the `strongestAxis`/`weakestAxis` ids it must agree with are edited together.
+ */
+function summaryKoOf(
+    top: { key: FinancialsAxis; axis: AxisScore },
+    bottom: { key: FinancialsAxis; axis: AxisScore }
+): string {
     return `${AXIS_LABELS_KO[top.key]} 우수(${top.axis.grade}), ${AXIS_LABELS_KO[bottom.key]} 주의(${bottom.axis.grade})`;
 }
 
@@ -667,6 +733,7 @@ export function computeFinancialsScorecard(
     const solvency = scoreSolvency(s);
     const cash = scoreCash(s);
 
+    const { top, bottom } = pickSummaryAxes(growth, quality, solvency, cash);
     const compositeScore = Math.round(
         avg([growth.score, quality.score, solvency.score, cash.score])
     );
@@ -679,7 +746,9 @@ export function computeFinancialsScorecard(
         composite: {
             score: compositeScore,
             grade: grade(compositeScore),
-            summaryKo: buildSummaryKo(growth, quality, solvency, cash),
+            summaryKo: summaryKoOf(top, bottom),
+            strongestAxis: top.key,
+            weakestAxis: bottom.key,
         },
     };
 }

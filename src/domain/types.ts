@@ -5002,8 +5002,31 @@ export interface FinancialSignal {
     labelKo: string;
 }
 
+/**
+ * Stable identifier of a scorecard metric. Consumers key their own display labels (any locale) on this
+ * instead of the Korean `labelKo`. `fcfGrowth` appears on both the growth and the cash axis.
+ */
+export type ScoreMetricId =
+    | 'revenueGrowth'
+    | 'netIncomeGrowth'
+    | 'epsGrowth'
+    | 'fcfGrowth'
+    | 'operatingIncomeGrowth'
+    | 'netMargin'
+    | 'operatingMargin'
+    | 'accrualRatio'
+    | 'currentRatio'
+    | 'debtRatio'
+    | 'netDebt'
+    | 'fcfMargin'
+    | 'fcfConversion'
+    | 'capexIntensity'
+    | 'operatingCashFlowGrowth';
+
 /** A single labelled metric shown alongside an axis score. */
 export interface ScoreMetric {
+    /** Stable metric identifier (locale-independent). */
+    id: ScoreMetricId;
     /** Korean display label for the metric. */
     labelKo: string;
     /** Metric value in the declared `unit`; `null` when not computable. */
@@ -5032,6 +5055,10 @@ export interface FinancialsCompositeScore {
     grade: FinancialsGrade;
     /** Korean one-line summary naming the strongest and weakest axis. */
     summaryKo: string;
+    /** Axis named as strongest in `summaryKo` (highest score; stable axis order breaks ties). */
+    strongestAxis: FinancialsAxis;
+    /** Axis named as weakest in `summaryKo`; never equal to `strongestAxis`. */
+    weakestAxis: FinancialsAxis;
 }
 
 /** The deterministic 4-axis financials scorecard produced by `computeFinancialsScorecard`. */

@@ -1167,6 +1167,7 @@ export type {
     FinancialSignal,
     FinancialSignalDirection,
     ScoreMetric,
+    ScoreMetricId,
     ScoreMetricUnit,
     AxisScore,
     FinancialsCompositeScore,
