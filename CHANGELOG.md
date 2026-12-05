@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.6.0](https://github.com/y0ngha/siglens-core/compare/v3.5.0...v3.6.0) (2026-12-05)
+
+### Features
+
+* 재무 스코어카드 지표와 종합 요약 축에 고정 식별자를 준다 ([#435](https://github.com/y0ngha/siglens-core/issues/435)) ([748f75c](https://github.com/y0ngha/siglens-core/commit/748f75cc0cdf94a656dcc4dd87af9e5032fdce54))
+
 # [3.5.0](https://github.com/y0ngha/siglens-core/compare/v3.4.0...v3.5.0) (2026-12-04)
 
 ### Features
