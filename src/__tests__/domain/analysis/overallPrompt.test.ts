@@ -1074,6 +1074,8 @@ describe('buildOverallAnalysisPrompt', () => {
                 score: 77,
                 grade: 'B',
                 summaryKo: '수익성 우수(A), 안정성 주의(C)',
+                strongestAxis: 'quality',
+                weakestAxis: 'solvency',
             },
         };
 

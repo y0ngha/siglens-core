@@ -865,3 +865,71 @@ describe('scoreCash — cashFlowGrowth participation (B9)', () => {
         expect(score).toBe(75); // fcfMarginBand(15)=75, no other metrics
     });
 });
+
+describe('computeFinancialsScorecard — stable identifiers', () => {
+    it('gives every metric a stable id, unique within its axis', () => {
+        const card = computeFinancialsScorecard(empty());
+        const axes = [card.growth, card.quality, card.solvency, card.cash];
+        for (const axis of axes) {
+            const ids = axis.metrics.map(m => m.id);
+            expect(
+                ids.every(id => typeof id === 'string' && id.length > 0)
+            ).toBe(true);
+            expect(new Set(ids).size).toBe(ids.length);
+        }
+        expect(card.growth.metrics.map(m => m.id)).toEqual([
+            'revenueGrowth',
+            'netIncomeGrowth',
+            'epsGrowth',
+            'fcfGrowth',
+            'operatingIncomeGrowth',
+        ]);
+        expect(card.cash.metrics.map(m => m.id)).toEqual([
+            'fcfMargin',
+            'fcfConversion',
+            'capexIntensity',
+            'fcfGrowth',
+            'operatingCashFlowGrowth',
+        ]);
+    });
+
+    it('picks the highest-scoring axis as strongest', () => {
+        const { composite } = computeFinancialsScorecard({
+            ...empty(),
+            income: [income({ netMargin: 25, operatingMargin: 25 })],
+        });
+        expect(composite.strongestAxis).toBe('quality');
+        expect(composite.weakestAxis).toBe('growth');
+    });
+
+    it('breaks exact ties in the stable axis order (growth, quality, solvency, cash)', () => {
+        const { composite } = computeFinancialsScorecard(empty());
+        expect(composite.strongestAxis).toBe('growth');
+        expect(composite.weakestAxis).toBe('quality');
+    });
+
+    it('names the same strongest and weakest axes as summaryKo', () => {
+        const LABEL = {
+            growth: '성장성',
+            quality: '수익성',
+            solvency: '안정성',
+            cash: '현금창출력',
+        } as const;
+        const qualityLed: FinancialsSnapshot = {
+            ...empty(),
+            income: [income({ netMargin: 25, operatingMargin: 25 })],
+        };
+        for (const snap of [empty(), qualityLed]) {
+            const { composite } = computeFinancialsScorecard(snap);
+            expect(composite.strongestAxis).not.toBe(composite.weakestAxis);
+            expect(
+                composite.summaryKo.startsWith(
+                    `${LABEL[composite.strongestAxis]} 우수`
+                )
+            ).toBe(true);
+            expect(composite.summaryKo).toContain(
+                `, ${LABEL[composite.weakestAxis]} 주의`
+            );
+        }
+    });
+});
