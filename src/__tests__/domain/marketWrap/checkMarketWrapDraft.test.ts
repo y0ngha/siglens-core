@@ -1,0 +1,375 @@
+import { describe, expect, it } from 'vitest';
+import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
+import type {
+    MarketWrapInput,
+    MarketWrapNarrative,
+    MarketWrapParagraph,
+} from '@/domain/marketWrap/types';
+import {
+    GOOD_NARRATIVE,
+    WRAP_INPUT,
+} from '@/__tests__/domain/marketWrap/marketWrapFixtures';
+
+function withParagraph(
+    index: number,
+    patch: Partial<MarketWrapParagraph>
+): MarketWrapNarrative {
+    return {
+        ...GOOD_NARRATIVE,
+        paragraphs: GOOD_NARRATIVE.paragraphs.map((p, i) =>
+            i === index ? { ...p, ...patch } : p
+        ),
+    };
+}
+
+function withSummary(summary: string): MarketWrapNarrative {
+    return { ...GOOD_NARRATIVE, summary };
+}
+
+describe('checkMarketWrapDraft', () => {
+    it('passes a draft whose numbers, sources and tone are all fine', () => {
+        const result = checkMarketWrapDraft(GOOD_NARRATIVE, WRAP_INPUT);
+        expect(result).toEqual({ ok: true, issues: [] });
+    });
+
+    describe('numbers', () => {
+        it('accepts 0.2% for an input change of +0.16% (rounding to the stated precision)', () => {
+            const result = checkMarketWrapDraft(
+                withSummary('나스닥은 0.2% 올랐어요. 다우는 내렸어요.'),
+                WRAP_INPUT
+            );
+            expect(result.issues.filter(i => i.kind === 'number')).toEqual([]);
+        });
+
+        it('rejects 0.7% for an input change of +0.16%', () => {
+            const result = checkMarketWrapDraft(
+                withSummary('나스닥은 0.7% 올랐어요. 다우는 내렸어요.'),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 'summary',
+                    kind: 'number',
+                    excerpt: '0.7%',
+                }),
+            ]);
+        });
+
+        it('ignores the date 12월 9일 (short integers)', () => {
+            const result = checkMarketWrapDraft(
+                withSummary(
+                    '12월 9일 미국 증시는 엇갈렸어요. 다우는 내렸어요.'
+                ),
+                WRAP_INPUT
+            );
+            expect(result.ok).toBe(true);
+        });
+
+        it('ignores the index name in 러셀 2000 but still checks a value after it', () => {
+            const named = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '러셀 2000이 올랐어요. 기술 업종도 올랐어요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(named.ok).toBe(true);
+
+            const valued = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '러셀 2000은 2,400.00에 마감했어요. 기술 업종도 올랐어요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(valued.issues).toEqual([
+                expect.objectContaining({
+                    where: 1,
+                    kind: 'number',
+                    excerpt: '2,400.00',
+                }),
+            ]);
+        });
+
+        it('flags a computed spread between two printed yields', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '10년 금리가 2년 금리보다 0.07%p 높았어요. 로이터는 수요 전망이 좋다고 전했어요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 0,
+                    kind: 'number',
+                    excerpt: '0.07%',
+                }),
+            ]);
+        });
+
+        it('flags a number from the wrong place in the draft, naming the paragraph', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(2, {
+                    body: '12월 10일에는 소비자물가지수가 3.7% 오를 것으로 발표돼요. 오라클은 장 마감 후에 실적을 발표해요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(
+                result.issues.map(i => [i.where, i.kind, i.excerpt])
+            ).toEqual([[2, 'number', '3.7%']]);
+        });
+    });
+
+    describe('signed input values written as words', () => {
+        const DOWN_INPUT: MarketWrapInput = {
+            ...WRAP_INPUT,
+            indices: [
+                ...WRAP_INPUT.indices,
+                {
+                    label: '다우',
+                    value: '44,310.52',
+                    changePct: '-0.45%',
+                    note: null,
+                },
+            ],
+            treasury: [
+                ...WRAP_INPUT.treasury,
+                {
+                    label: '미국 10년 국채 금리 변동',
+                    value: '4.12%',
+                    changePct: '+0.03%p',
+                    note: null,
+                },
+            ],
+            nextSession: {
+                ...WRAP_INPUT.nextSession,
+                economic: [{ label: '소비자물가지수', detail: '22:30' }],
+            },
+        };
+
+        function numberIssuesOf(summary: string) {
+            return checkMarketWrapDraft(
+                withSummary(summary),
+                DOWN_INPUT
+            ).issues.filter(i => i.kind === 'number');
+        }
+
+        it('accepts 0.45% 내렸어요 for an input change of -0.45%', () => {
+            expect(numberIssuesOf('다우는 0.45% 내렸어요.')).toEqual([]);
+        });
+
+        it('leaves the direction word to the reviewer: 0.45% 올랐어요 passes the number check', () => {
+            expect(numberIssuesOf('다우는 0.45% 올랐어요.')).toEqual([]);
+        });
+
+        it('still flags a number the input never prints', () => {
+            expect(numberIssuesOf('다우는 0.46% 내렸어요.')).toEqual([
+                expect.objectContaining({ kind: 'number', excerpt: '0.46%' }),
+            ]);
+        });
+
+        it('accepts a clock time printed in the input and written in the draft', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(2, {
+                    body: '12월 10일 22:30에 소비자물가지수 발표가 예정돼 있어요. 오라클은 장 마감 후에 실적을 발표해요.',
+                }),
+                DOWN_INPUT
+            );
+            expect(result.issues).toEqual([]);
+        });
+
+        it('accepts 0.03%포인트 for a printed +0.03%p', () => {
+            expect(numberIssuesOf('10년 금리는 0.03%포인트 올랐어요.')).toEqual(
+                []
+            );
+        });
+    });
+
+    describe('quotation characters', () => {
+        it.each(['“', '”', '"', '「', '」', '『', '』', '‘'])(
+            'flags %s',
+            quote => {
+                const result = checkMarketWrapDraft(
+                    withParagraph(0, {
+                        body: `반도체가 올랐어요. 로이터는 ${quote}수요가 좋다${quote}고 전했어요.`,
+                    }),
+                    WRAP_INPUT
+                );
+                expect(
+                    result.issues.some(i => i.where === 0 && i.kind === 'other')
+                ).toBe(true);
+            }
+        );
+
+        it('does not flag an apostrophe inside an outlet name', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '반도체가 올랐어요. Barron’s는 수요가 좋다고 전했어요.',
+                    sourceIds: ['a1'],
+                }),
+                WRAP_INPUT
+            );
+            expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('sources', () => {
+        it('flags a source id the input does not have', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, { sourceIds: ['a1', 'zzz'] }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 0,
+                    kind: 'unsourced_cause',
+                    excerpt: 'zzz',
+                }),
+            ]);
+        });
+
+        it('flags an attribution in a paragraph that cites no article', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, { sourceIds: [] }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({ where: 0, kind: 'unsourced_cause' }),
+            ]);
+        });
+
+        it('does not demand sources from the summary', () => {
+            const result = checkMarketWrapDraft(
+                withSummary(
+                    '로이터에 따르면 시장이 엇갈렸어요. 다우는 내렸어요.'
+                ),
+                WRAP_INPUT
+            );
+            expect(result.issues.filter(i => i.where === 'summary')).toEqual(
+                []
+            );
+        });
+    });
+
+    describe('banned phrases', () => {
+        it.each([
+            '지금 매수하세요.',
+            '매도를 추천해요.',
+            '비중을 늘리는 게 좋아요.',
+            '이 종목은 사야 해요.',
+            '내일도 오를 거예요.',
+            '반드시 반등해요.',
+            '올해 안에 회복될 가능성이 높아요.',
+        ])('flags advice or a prediction: %s', sentence => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body: `기술 업종이 올랐어요. ${sentence}` }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 1,
+                    kind: 'advice_or_prediction',
+                }),
+            ]);
+        });
+
+        it('does not flag descriptive uses of the same words (매수세, 순매수)', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '기술 업종에 매수세가 몰렸어요. 외국인은 순매수였어요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(result.ok).toBe(true);
+        });
+
+        it.each([
+            ['!', '기술 업종이 크게 올랐어요!'],
+            ['—', '기술 업종이 올랐어요 — 에너지는 내렸어요.'],
+            ['·', '기술·에너지 업종이 움직였어요.'],
+        ])('flags %s as tone', (_mark, body) => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({ where: 1, kind: 'tone' }),
+            ]);
+        });
+    });
+
+    describe('names with a middle dot', () => {
+        it('stays strict: a name copied with a middle dot is flagged', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '반도체가 올랐어요. 로이터·블룸버그는 수요가 좋다고 전했어요.',
+                    sourceIds: ['a1'],
+                }),
+                WRAP_INPUT
+            );
+            expect(result.issues.map(i => i.kind)).toEqual(['tone']);
+        });
+
+        it('accepts the same name written with a space', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '반도체가 올랐어요. 로이터 블룸버그는 수요가 좋다고 전했어요.',
+                    sourceIds: ['a1'],
+                }),
+                WRAP_INPUT
+            );
+            expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('합니다체', () => {
+        it.each([
+            '기술 업종이 올랐습니다.',
+            '에너지 업종은 약세입니다.',
+            '다우는 내렸습니다. 나스닥은 올랐어요.',
+            '시장이 상승합니다.',
+            '유가가 내립니다.',
+        ])('flags %s', body => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({ where: 1, kind: 'tone' }),
+            ]);
+        });
+
+        it('does not flag 해요체 sentences that contain 니다-like syllables', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '아니다 싶은 흐름이었어요. 기술 업종은 올랐어요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('structure', () => {
+        it('flags fewer than three paragraphs', () => {
+            const result = checkMarketWrapDraft(
+                {
+                    ...GOOD_NARRATIVE,
+                    paragraphs: GOOD_NARRATIVE.paragraphs.slice(0, 2),
+                },
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({ where: 'summary', kind: 'other' }),
+            ]);
+        });
+    });
+
+    it('reports every problem of a draft with several', () => {
+        const result = checkMarketWrapDraft(
+            withParagraph(1, { body: '기술 업종이 올랐습니다! 9.9%였어요.' }),
+            WRAP_INPUT
+        );
+        const kinds = result.issues.map(i => i.kind).toSorted();
+        expect(kinds).toEqual(['number', 'tone', 'tone']);
+        expect(result.ok).toBe(false);
+    });
+});

@@ -1,0 +1,265 @@
+import { describe, expect, it } from 'vitest';
+import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
+import {
+    buildMarketWrapPrompt,
+    MARKET_WRAP_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketWrapPrompt';
+import {
+    buildMarketWrapReviewPrompt,
+    MARKET_WRAP_REVIEW_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketWrapReviewPrompt';
+import {
+    MARKET_WRAP_RESPONSE_SCHEMA,
+    MARKET_WRAP_REVIEW_RESPONSE_SCHEMA,
+} from '@/domain/marketWrap/marketWrapSchemas';
+import type { MarketWrapInput } from '@/domain/marketWrap/types';
+import {
+    GOOD_NARRATIVE,
+    WRAP_INPUT,
+} from '@/__tests__/domain/marketWrap/marketWrapFixtures';
+
+const EMPTY_INPUT: MarketWrapInput = {
+    dateLabel: '12월 9일',
+    earlyClose: true,
+    indices: [],
+    sectors: [],
+    assets: [],
+    treasury: [],
+    releasedEvents: [],
+    nextSession: {
+        dateLabel: '12월 10일',
+        economic: [],
+        earnings: [],
+        exDividends: [],
+    },
+    briefingSummary: null,
+    newsDigest: null,
+    articles: [],
+};
+
+describe('prompt versions', () => {
+    it.each([
+        ['writer', MARKET_WRAP_PROMPT_VERSION],
+        ['review', MARKET_WRAP_REVIEW_PROMPT_VERSION],
+    ])('%s version is a dated revision', (_name, version) => {
+        expect(version).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
+    });
+});
+
+describe('buildMarketWrapPrompt', () => {
+    const { system, dynamic } = buildMarketWrapPrompt(WRAP_INPUT);
+
+    it('puts every table, schedule and article of the input into dynamic', () => {
+        for (const text of [
+            '12월 9일',
+            '- S&P 500: 6,021.63 (+0.02%)',
+            '- 나스닥: 19,812.40 (+0.16%)',
+            '- 러셀 2000: 2,350.12 (+1.20%)',
+            '- 기술: 231.40 (+0.85%)',
+            '- 금: 2,712.30 (+0.40%) [12월 9일 기준]',
+            '- 미국 10년 국채 금리: 4.12% [12월 8일 기준]',
+            '- 도매 재고: result 0.2%, forecast 0.3%, previous 0.4% | 예상보다 조금 낮았어요',
+            '## Next trading day: 12월 10일',
+            '- 소비자물가지수: 밤 10시 30분',
+            '- 오라클: 장 마감 후',
+            '- 코카콜라: 주당 0.51달러',
+            'Market briefing: 기술주가 시장을 끌어올렸어요.',
+            'News digest, main driver: 반도체 업종이 강세였어요.',
+            '[id: a1] outlet: 로이터',
+            'title: Oil slips as supply concerns ease',
+        ]) {
+            expect(dynamic).toContain(text);
+        }
+    });
+
+    it('keeps no data in system, so the prefix is identical for every session', () => {
+        for (const text of ['6,021.63', '로이터', '오라클', 'a1', '12월 9일']) {
+            expect(system).not.toContain(text);
+        }
+        expect(buildMarketWrapPrompt(EMPTY_INPUT).system).toBe(system);
+    });
+
+    it('states each rule the article depends on', () => {
+        for (const rule of [
+            '해요체',
+            '합니다체',
+            'Never calculate',
+            'Copy numbers exactly as the input prints them',
+            'No quotation marks of any kind',
+            'sourceIds',
+            'only when an article in the input says so',
+            'not sources',
+            'Advice of any kind',
+            'Predictions or promises',
+            'no exclamation marks, no em dash, no middle dot',
+            '3 to 6 paragraphs',
+            '2 to 4 short sentences',
+            '2 to 3 short sentences',
+            'drivers',
+            'sectors_stocks',
+            'macro',
+            'next_session',
+        ]) {
+            expect(system).toContain(rule);
+        }
+    });
+
+    it('states the sign convention and the middle-dot name rule', () => {
+        expect(system).toContain('"-0.45%" becomes "0.45% 내렸어요"');
+        expect(system).toContain(
+            'a name containing a middle dot or an em dash is written with a space or a comma'
+        );
+    });
+
+    it('ends dynamic with the data, last', () => {
+        expect(
+            dynamic
+                .trimEnd()
+                .endsWith(
+                    'summary: 블룸버그는 공급 우려가 줄며 유가가 내렸다고 보도했어요.'
+                )
+        ).toBe(true);
+        expect(dynamic.indexOf('# Session data')).toBeGreaterThan(-1);
+        expect(dynamic.indexOf('Write the wrap-up')).toBeLessThan(
+            dynamic.indexOf('# Session data')
+        );
+    });
+
+    it('states an empty section and the early close instead of leaving them out', () => {
+        const prompt = buildMarketWrapPrompt(EMPTY_INPUT).dynamic;
+        expect(prompt).toContain('the regular session ended early');
+        expect(prompt).toContain('## Indices\n- (none)');
+        expect(prompt).toContain(
+            '## Articles (the only sources for a cause)\n- (none)'
+        );
+    });
+
+    it('renders previous issues before the data, with their location', () => {
+        const { dynamic: rewrite } = buildMarketWrapPrompt(WRAP_INPUT, [
+            {
+                where: 2,
+                kind: 'number',
+                excerpt: '0.07%',
+                reason: 'not printed',
+            },
+            {
+                where: 'summary',
+                kind: 'tone',
+                excerpt: '올랐습니다',
+                reason: 'use 해요체',
+            },
+        ]);
+        expect(rewrite).toContain(
+            '- paragraphs[2] (number): 0.07% | not printed'
+        );
+        expect(rewrite).toContain('- summary (tone): 올랐습니다 | use 해요체');
+        expect(rewrite.indexOf('paragraphs[2]')).toBeLessThan(
+            rewrite.indexOf('# Session data')
+        );
+    });
+
+    it('adds no issue block for an empty issue list', () => {
+        expect(buildMarketWrapPrompt(WRAP_INPUT, []).dynamic).toBe(dynamic);
+    });
+
+    it('teaches no middle dot or em dash next to Hangul', () => {
+        expectNoDottedOrDashedKorean(system);
+    });
+});
+
+describe('buildMarketWrapReviewPrompt', () => {
+    const { system, dynamic } = buildMarketWrapReviewPrompt(
+        WRAP_INPUT,
+        GOOD_NARRATIVE
+    );
+
+    it('shows the reviewer the same data block, then the draft last', () => {
+        expect(dynamic).toContain('- 나스닥: 19,812.40 (+0.16%)');
+        expect(dynamic).toContain(`summary: ${GOOD_NARRATIVE.summary}`);
+        expect(dynamic).toContain(
+            `paragraphs[0] (topic: drivers, sourceIds: a1): ${GOOD_NARRATIVE.paragraphs[0].body}`
+        );
+        expect(dynamic).toContain(
+            'paragraphs[1] (topic: sectors_stocks, sourceIds: none)'
+        );
+        expect(dynamic.indexOf('# Session data')).toBeLessThan(
+            dynamic.indexOf('# Draft')
+        );
+        expect(
+            dynamic.trimEnd().endsWith(GOOD_NARRATIVE.paragraphs[2].body)
+        ).toBe(true);
+    });
+
+    it('asks for issues of every kind and forbids rewriting', () => {
+        for (const kind of [
+            'unsupported_fact',
+            'unsourced_cause',
+            'number',
+            'advice_or_prediction',
+            'tone',
+            'other',
+        ]) {
+            expect(system).toContain(`- ${kind}:`);
+        }
+        expect(system).toContain('Never rewrite');
+        expect(system).toContain('# Sign convention');
+        expect(system).toContain('do not report an unsigned number');
+        expect(system).toContain(
+            'verdict is "pass" only when you found no issue'
+        );
+    });
+
+    it('keeps no data in system', () => {
+        for (const text of ['6,021.63', '로이터', '오라클']) {
+            expect(system).not.toContain(text);
+        }
+    });
+
+    it('teaches no middle dot or em dash next to Hangul', () => {
+        expectNoDottedOrDashedKorean(system);
+    });
+});
+
+describe('response schemas', () => {
+    it('the writer schema requires summary and typed paragraphs, and nothing else', () => {
+        expect(MARKET_WRAP_RESPONSE_SCHEMA.required).toEqual([
+            'summary',
+            'paragraphs',
+        ]);
+        const item = MARKET_WRAP_RESPONSE_SCHEMA.properties.paragraphs.items;
+        expect(item.required).toEqual(['topic', 'body', 'sourceIds']);
+        expect(item.additionalProperties).toBe(false);
+        expect(item.properties.topic.enum).toEqual([
+            'drivers',
+            'sectors_stocks',
+            'macro',
+            'next_session',
+        ]);
+    });
+
+    it('the review schema requires verdict and issues with the plan kinds', () => {
+        expect(MARKET_WRAP_REVIEW_RESPONSE_SCHEMA.required).toEqual([
+            'verdict',
+            'issues',
+        ]);
+        const item = MARKET_WRAP_REVIEW_RESPONSE_SCHEMA.properties.issues.items;
+        expect(item.required).toEqual(['where', 'kind', 'excerpt', 'reason']);
+        expect(item.properties.kind.enum).toEqual([
+            'unsupported_fact',
+            'unsourced_cause',
+            'number',
+            'advice_or_prediction',
+            'tone',
+            'other',
+        ]);
+        expect(item.properties.where.enum).toEqual([
+            'summary',
+            '0',
+            '1',
+            '2',
+            '3',
+            '4',
+            '5',
+        ]);
+    });
+});

@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeMarketWrap } from '@/domain/marketWrap/normalizeMarketWrap';
+import { normalizeMarketWrapReview } from '@/domain/marketWrap/normalizeMarketWrapReview';
+import {
+    GOOD_NARRATIVE,
+    narrativeReply,
+} from '@/__tests__/domain/marketWrap/marketWrapFixtures';
+
+function paragraph(topic: string, body: string, sourceIds: unknown = []) {
+    return { topic, body, sourceIds };
+}
+
+describe('normalizeMarketWrap', () => {
+    it('reads a well-formed reply unchanged', () => {
+        expect(normalizeMarketWrap(narrativeReply())).toEqual(GOOD_NARRATIVE);
+    });
+
+    it('reads a code-fenced reply and an already parsed object', () => {
+        expect(
+            normalizeMarketWrap('```json\n' + narrativeReply() + '\n```')
+        ).toEqual(GOOD_NARRATIVE);
+        expect(normalizeMarketWrap(GOOD_NARRATIVE)).toEqual(GOOD_NARRATIVE);
+    });
+
+    it('trims the summary and every body, and de-duplicates and trims source ids', () => {
+        const result = normalizeMarketWrap({
+            summary: '  요약이에요.  ',
+            paragraphs: [
+                paragraph('drivers', '  본문이에요. ', [' a1 ', 'a1', '', 7]),
+            ],
+        });
+        expect(result).toEqual({
+            summary: '요약이에요.',
+            paragraphs: [
+                { topic: 'drivers', body: '본문이에요.', sourceIds: ['a1'] },
+            ],
+        });
+    });
+
+    it('keeps at most six paragraphs', () => {
+        const paragraphs = Array.from({ length: 9 }, (_, i) =>
+            paragraph('macro', `본문 ${i}이에요.`)
+        );
+        const result = normalizeMarketWrap({
+            summary: '요약이에요.',
+            paragraphs,
+        });
+        expect(result?.paragraphs.map(p => p.body)).toEqual(
+            paragraphs.slice(0, 6).map(p => p.body)
+        );
+    });
+
+    it('drops a paragraph with an unknown topic or an empty body', () => {
+        const result = normalizeMarketWrap({
+            summary: '요약이에요.',
+            paragraphs: [
+                paragraph('gossip', '본문이에요.'),
+                paragraph('macro', '   '),
+                'not an object',
+                paragraph('macro', '남는 본문이에요.'),
+            ],
+        });
+        expect(result?.paragraphs).toEqual([
+            { topic: 'macro', body: '남는 본문이에요.', sourceIds: [] },
+        ]);
+    });
+
+    it('keeps a source id the input does not have, for the check to report', () => {
+        const result = normalizeMarketWrap({
+            summary: '요약이에요.',
+            paragraphs: [paragraph('drivers', '본문이에요.', ['invented'])],
+        });
+        expect(result?.paragraphs[0].sourceIds).toEqual(['invented']);
+    });
+
+    it.each([
+        [
+            'an empty summary',
+            { summary: '  ', paragraphs: [paragraph('macro', '본문이에요.')] },
+        ],
+        [
+            'a missing summary',
+            { paragraphs: [paragraph('macro', '본문이에요.')] },
+        ],
+        [
+            'no usable paragraph',
+            { summary: '요약이에요.', paragraphs: [paragraph('x', 'y')] },
+        ],
+        ['no paragraphs', { summary: '요약이에요.' }],
+        ['a non-object', ['a']],
+        ['null', null],
+        ['unparseable text', 'sorry, I cannot do that'],
+    ])('is null for %s', (_name, raw) => {
+        expect(normalizeMarketWrap(raw)).toBeNull();
+    });
+});
+
+describe('normalizeMarketWrapReview', () => {
+    const issue = {
+        where: '1',
+        kind: 'number',
+        excerpt: '0.07%',
+        reason: 'The input prints no such number.',
+    };
+
+    it('passes only a readable pass with an empty issue list', () => {
+        expect(
+            normalizeMarketWrapReview('{"verdict":"pass","issues":[]}')
+        ).toEqual({
+            verdict: 'pass',
+            issues: [],
+        });
+    });
+
+    it('keeps the readable issues of a fail, with where as a number', () => {
+        expect(
+            normalizeMarketWrapReview({
+                verdict: 'fail',
+                issues: [issue, { ...issue, where: 'summary' }],
+            })
+        ).toEqual({
+            verdict: 'fail',
+            issues: [
+                {
+                    where: 1,
+                    kind: 'number',
+                    excerpt: '0.07%',
+                    reason: 'The input prints no such number.',
+                },
+                {
+                    where: 'summary',
+                    kind: 'number',
+                    excerpt: '0.07%',
+                    reason: 'The input prints no such number.',
+                },
+            ],
+        });
+    });
+
+    it('fails a pass that still lists issues', () => {
+        expect(
+            normalizeMarketWrapReview({ verdict: 'pass', issues: [issue] })
+                .verdict
+        ).toBe('fail');
+    });
+
+    it('fails a pass whose only listed issue is unreadable', () => {
+        expect(
+            normalizeMarketWrapReview({ verdict: 'pass', issues: ['broken'] })
+        ).toEqual({
+            verdict: 'fail',
+            issues: [],
+        });
+    });
+
+    it.each([
+        ['a pass without an issue list', { verdict: 'pass' }],
+        ['an unknown verdict', { verdict: 'maybe', issues: [] }],
+        ['a missing verdict', { issues: [] }],
+        ['an array', []],
+        ['null', null],
+        ['unparseable text', 'looks good to me'],
+        ['an empty string', ''],
+    ])('fails closed for %s', (_name, raw) => {
+        expect(normalizeMarketWrapReview(raw).verdict).toBe('fail');
+    });
+
+    it('maps an unknown kind to other and an unreadable where to summary', () => {
+        const result = normalizeMarketWrapReview({
+            verdict: 'fail',
+            issues: [
+                { where: 'later', kind: 'vibes', excerpt: 'x', reason: 'y' },
+            ],
+        });
+        expect(result.issues).toEqual([
+            { where: 'summary', kind: 'other', excerpt: 'x', reason: 'y' },
+        ]);
+    });
+
+    it('accepts a numeric where and drops an issue with no text at all', () => {
+        const result = normalizeMarketWrapReview({
+            verdict: 'fail',
+            issues: [
+                { where: 2, kind: 'tone', excerpt: 'x', reason: 'y' },
+                { where: -1, kind: 'tone', excerpt: '', reason: '' },
+            ],
+        });
+        expect(result.issues).toEqual([
+            { where: 2, kind: 'tone', excerpt: 'x', reason: 'y' },
+        ]);
+    });
+
+    it('caps the number and length of issues', () => {
+        const many = Array.from({ length: 30 }, () => ({
+            where: '0',
+            kind: 'other',
+            excerpt: 'e'.repeat(1000),
+            reason: 'r',
+        }));
+        const result = normalizeMarketWrapReview({
+            verdict: 'fail',
+            issues: many,
+        });
+        expect(result.issues).toHaveLength(12);
+        expect(result.issues[0].excerpt).toHaveLength(300);
+    });
+});

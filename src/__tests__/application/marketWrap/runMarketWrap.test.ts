@@ -1,0 +1,291 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
+
+vi.mock('@/application/analysis/callAnalysisAi');
+
+import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
+import { runMarketWrap } from '@/application/marketWrap/runMarketWrap';
+import { MARKET_WRAP_PROMPT_VERSION } from '@/domain/marketWrap/marketWrapPrompt';
+import { MARKET_WRAP_REVIEW_PROMPT_VERSION } from '@/domain/marketWrap/marketWrapReviewPrompt';
+import {
+    MARKET_WRAP_RESPONSE_SCHEMA,
+    MARKET_WRAP_REVIEW_RESPONSE_SCHEMA,
+} from '@/domain/marketWrap/marketWrapSchemas';
+import type { MarketWrapNarrative } from '@/domain/marketWrap/types';
+import {
+    GOOD_NARRATIVE,
+    narrativeReply,
+    WRAP_INPUT,
+} from '@/__tests__/domain/marketWrap/marketWrapFixtures';
+
+const mockCall = callAnalysisAi as Mock;
+
+const PASS = JSON.stringify({ verdict: 'pass', issues: [] });
+const FAIL = JSON.stringify({
+    verdict: 'fail',
+    issues: [
+        {
+            where: '1',
+            kind: 'unsupported_fact',
+            excerpt: '에너지 업종은 내렸어요',
+            reason: 'REVIEWER-REASON-MARKER',
+        },
+    ],
+});
+
+/** A draft that fails the deterministic check: 합니다체. */
+const FORMAL_NARRATIVE: MarketWrapNarrative = {
+    ...GOOD_NARRATIVE,
+    summary: '미국 증시는 엇갈렸습니다. 다우는 내렸어요.',
+};
+
+type Scripted = string | Error;
+
+/** Answers each call from a per-role queue, keyed by the call's correlationId. */
+function script(writes: Scripted[], reviews: Scripted[]): void {
+    const queues: Record<string, Scripted[]> = {
+        'market:wrap': [...writes],
+        'market:wrap-review': [...reviews],
+    };
+    mockCall.mockImplementation(async (options: { correlationId: string }) => {
+        const next = queues[options.correlationId]?.shift();
+        if (next === undefined)
+            throw new Error(`unscripted call ${options.correlationId}`);
+        if (next instanceof Error) throw next;
+        return next;
+    });
+}
+
+function callsOf(correlationId: string) {
+    return mockCall.mock.calls
+        .map(([options]) => options)
+        .filter(options => options.correlationId === correlationId);
+}
+
+beforeEach(() => {
+    mockCall.mockReset();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+describe('runMarketWrap', () => {
+    it('publishes a draft that passes the check and the review in one round', async () => {
+        script([narrativeReply()], [PASS]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.narrative).toEqual(GOOD_NARRATIVE);
+        expect(result.verification.attempts).toEqual([
+            {
+                narrative: GOOD_NARRATIVE,
+                check: { ok: true, issues: [] },
+                review: { verdict: 'pass', issues: [] },
+            },
+        ]);
+        expect(result.model).toBe('deepseek-v4.1-pro');
+        expect(result.promptVersions).toEqual({
+            write: MARKET_WRAP_PROMPT_VERSION,
+            review: MARKET_WRAP_REVIEW_PROMPT_VERSION,
+        });
+        expect(mockCall).toHaveBeenCalledTimes(2);
+    });
+
+    it('publishes natural down-day prose whose numbers are written without a sign', async () => {
+        const narrative: MarketWrapNarrative = {
+            summary:
+                '12월 9일 미국 증시는 엇갈렸어요. 다우는 0.31% 내렸고, 에너지 업종은 1.10% 내렸어요.',
+            paragraphs: GOOD_NARRATIVE.paragraphs,
+        };
+        script([narrativeReply(narrative)], [PASS]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.verification.attempts[0].check).toEqual({
+            ok: true,
+            issues: [],
+        });
+        expect(mockCall).toHaveBeenCalledTimes(2);
+    });
+
+    it('rewrites once with the reviewer issues fed back, then publishes', async () => {
+        script([narrativeReply(), narrativeReply()], [FAIL, PASS]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.verification.attempts).toHaveLength(2);
+        expect(result.verification.attempts[0].review?.verdict).toBe('fail');
+        expect(result.verification.attempts[1].review?.verdict).toBe('pass');
+        const [first, second] = callsOf('market:wrap');
+        expect(first.prompt).not.toContain('REVIEWER-REASON-MARKER');
+        expect(second.prompt).toContain(
+            'paragraphs[1] (unsupported_fact): 에너지 업종은 내렸어요 | REVIEWER-REASON-MARKER'
+        );
+    });
+
+    it('rewrites with the deterministic issues when the first draft fails the check', async () => {
+        script(
+            [narrativeReply(FORMAL_NARRATIVE), narrativeReply()],
+            [PASS, PASS]
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.verification.attempts[0].check?.ok).toBe(false);
+        expect(callsOf('market:wrap')[1].prompt).toContain('summary (tone): ');
+    });
+
+    it('falls to data_only when the rewrite fails too', async () => {
+        script([narrativeReply(), narrativeReply()], [FAIL, FAIL]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(result.narrative).toBeNull();
+        expect(result.verification.attempts).toHaveLength(2);
+        expect(mockCall).toHaveBeenCalledTimes(4);
+    });
+
+    it('makes no third attempt after a failed rewrite', async () => {
+        script(
+            [
+                narrativeReply(FORMAL_NARRATIVE),
+                narrativeReply(FORMAL_NARRATIVE),
+            ],
+            [PASS, PASS]
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(callsOf('market:wrap')).toHaveLength(2);
+    });
+
+    it('is data_only without a rewrite when the review reply cannot be read', async () => {
+        script([narrativeReply()], ['this is not JSON']);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(result.narrative).toBeNull();
+        expect(result.verification.attempts[0].review).toEqual({
+            verdict: 'fail',
+            issues: [],
+        });
+        expect(mockCall).toHaveBeenCalledTimes(2);
+    });
+
+    it('treats a review callAnalysisAi gave up parsing (SyntaxError) as an unreadable review', async () => {
+        script([narrativeReply()], [new SyntaxError('Unexpected token')]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(result.verification.attempts[0].review).toEqual({
+            verdict: 'fail',
+            issues: [],
+        });
+        expect(console.warn).toHaveBeenCalledWith(
+            '[RunMarketWrap]',
+            'Reply was not parseable JSON',
+            expect.objectContaining({ correlationId: 'market:wrap-review' })
+        );
+    });
+
+    it('rewrites when the first reply holds no usable article, then publishes', async () => {
+        script([new SyntaxError('Unexpected token'), narrativeReply()], [PASS]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.verification.attempts[0]).toEqual({
+            narrative: null,
+            check: null,
+            review: null,
+        });
+        expect(callsOf('market:wrap-review')).toHaveLength(1);
+        expect(callsOf('market:wrap')[1].prompt).toContain(
+            'The reply had no usable article'
+        );
+    });
+
+    it('is data_only when neither reply holds a usable article, without calling the reviewer', async () => {
+        script(['{"summary":"","paragraphs":[]}', 'nonsense'], []);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(result.verification.attempts).toEqual([
+            { narrative: null, check: null, review: null },
+            { narrative: null, check: null, review: null },
+        ]);
+        expect(callsOf('market:wrap-review')).toHaveLength(0);
+    });
+
+    describe('provider errors', () => {
+        const outage = Object.assign(new Error('DeepSeek 503'), {
+            status: 503,
+        });
+
+        it('propagates a writer outage', async () => {
+            script([outage], []);
+            await expect(runMarketWrap(WRAP_INPUT)).rejects.toBe(outage);
+            expect(mockCall).toHaveBeenCalledTimes(1);
+        });
+
+        it('propagates a reviewer outage instead of reading it as a failed review', async () => {
+            script([narrativeReply()], [outage]);
+            await expect(runMarketWrap(WRAP_INPUT)).rejects.toBe(outage);
+        });
+
+        it('propagates a rewrite outage', async () => {
+            script([narrativeReply(), outage], [FAIL]);
+            await expect(runMarketWrap(WRAP_INPUT)).rejects.toBe(outage);
+        });
+    });
+
+    describe('call shape', () => {
+        beforeEach(async () => {
+            script([narrativeReply()], [PASS]);
+            await runMarketWrap(WRAP_INPUT, { signal: AbortSignal.abort() });
+        });
+
+        it.each(['market:wrap', 'market:wrap-review'])(
+            '%s uses the pro model with reasoning on, the server key and no provider fallback',
+            correlationId => {
+                const [options] = callsOf(correlationId);
+                expect(options.model).toBe('deepseek-v4.1-pro');
+                expect(options.reasoning).toBe(true);
+                expect(options.fallbackOnProviderFailure).toBe(false);
+                expect(options.tier).toBeUndefined();
+                expect(options.userApiKey).toBeUndefined();
+                expect(options.keyPolicy).toBeUndefined();
+            }
+        );
+
+        it('sends the writer and reviewer prompts with their own schema and a stable seed', () => {
+            const [write] = callsOf('market:wrap');
+            const [review] = callsOf('market:wrap-review');
+            expect(write.responseSchema).toBe(MARKET_WRAP_RESPONSE_SCHEMA);
+            expect(review.responseSchema).toBe(
+                MARKET_WRAP_REVIEW_RESPONSE_SCHEMA
+            );
+            expect(write.system).toContain(
+                'You write the daily after-the-close wrap-up'
+            );
+            expect(review.system).toContain('fact-checking editor');
+            expect(write.prompt).toContain('# Session data');
+            expect(review.prompt).toContain('# Draft');
+            expect(Number.isInteger(write.seed)).toBe(true);
+            expect(write.seed).not.toBe(review.seed);
+        });
+
+        it('forwards the abort signal', () => {
+            for (const [options] of mockCall.mock.calls) {
+                expect(options.signal?.aborted).toBe(true);
+            }
+        });
+    });
+});

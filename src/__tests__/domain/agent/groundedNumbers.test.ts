@@ -253,6 +253,21 @@ describe('findUngroundedNumbers', () => {
         ).toEqual([]);
     });
 
+    it('러셀 지수 이름의 번호(1000·2000·3000)는 이름이라 스킵하고, 그 뒤의 실제 지수값은 검사한다', () => {
+        expect(
+            findUngroundedNumbers('러셀 1000과 러셀 3000이 올랐어요.', [])
+        ).toEqual([]);
+        expect(findUngroundedNumbers('러셀2000이 올랐어요.', [])).toEqual([]);
+        expect(
+            findUngroundedNumbers('러셀 2000은 2,350.12에 마감했어요.', [])
+        ).toEqual(['2,350.12']);
+        expect(
+            findUngroundedNumbers('러셀 2000은 2,350.12에 마감했어요.', [
+                '{"price":2350.12}',
+            ])
+        ).toEqual([]);
+    });
+
     it('지수 이름 뒤에 오는 실제 지수값(구성종목 수가 아닌 숫자)은 이름과 무관하게 그대로 검사한다', () => {
         // 회귀 방지: 예전 구현은 이름 뒤에 오는 "아무 숫자"를 다 스킵해
         // 가장 중요한 주장 유형(지수 종가 자체)을 놓쳤다.
