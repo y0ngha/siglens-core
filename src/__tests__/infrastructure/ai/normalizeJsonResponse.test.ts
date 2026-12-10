@@ -15,12 +15,12 @@ import {
     OVERALL_RESPONSE_SCHEMA,
     OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
     TECHNICAL_RESPONSE_SCHEMA,
+    defaultableResponseKeys,
 } from '@/domain/analysis/responseSchemas';
 import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
 import { normalizeNewsAnalysisResponse } from '@/domain/analysis/normalizeNews';
 import { normalizeFundamentalAnalysisResponse } from '@/domain/analysis/normalizeFundamental';
 import { normalizeInvestorFlowsAnalysisResponse } from '@/domain/analysis/normalizeInvestorFlows';
-import { defaultableResponseKeys } from '@/domain/analysis/responseSchemas';
 
 describe('normalizeJsonResponse', () => {
     it('removes json code fence only when both start and end markers are present', () => {

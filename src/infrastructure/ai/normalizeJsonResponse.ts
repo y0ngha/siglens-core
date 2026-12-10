@@ -175,10 +175,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * a provider that does not enforce the schema (DeepSeek) does this for a key the
  * prompt never asks for, or that the prompt says to omit — so it is accepted as
  * absent and the normalizer reads it as `null`. A reply cut off mid-stream does
- * not close its top-level object; it reaches the `jsonrepair` path, where the flag is off
- * and every required key, nullable or not, must be present. `defaultableKeys`
- * are treated like nullable ones: the caller guarantees its normalizer reads the
- * absent key as a safe default. Other non-nullable keys fail on every path, and the lost-keys check below covers nullable keys too.
+ * not close its top-level object; it reaches the `jsonrepair` path, where the
+ * flag is off and every required key, nullable or not, must be present.
+ * `defaultableKeys` are treated like nullable ones: the caller guarantees its
+ * normalizer reads the absent key as a safe default. Other non-nullable keys fail
+ * on every path, and the lost-keys check below covers nullable keys too.
  */
 function assertComplete(
     parsed: unknown,

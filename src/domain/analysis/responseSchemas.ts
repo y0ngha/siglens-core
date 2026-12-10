@@ -660,6 +660,9 @@ export const TECHNICAL_RESPONSE_SCHEMA = {
  * Deliberately absent: every key whose default would be a made-up answer
  * (summaries, headlines, conclusions, the news-card fields, technical levels and
  * targets, `currentDriverKo`). Those still fail the check and regenerate.
+ *
+ * Keyed by schema object identity: a copied or spread schema finds no entry and
+ * falls back to strict (every required key enforced).
  */
 const DEFAULTABLE_KEYS: ReadonlyMap<object, readonly string[]> = new Map<
     object,
