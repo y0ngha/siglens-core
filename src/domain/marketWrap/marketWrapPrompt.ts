@@ -9,7 +9,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-10.2';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.1';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -23,6 +23,7 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
   - drivers: what moved the market that day, from the index table and the articles.
   - sectors_stocks: which sectors and stocks stood out, from the sector table and the articles.
   - macro: economic releases of the session, Treasury yields and other assets.
+  - expectations: what markets expect, only from the "Market expectations" section of the input (see Market expectations below). Write this paragraph only when that section is present.
   - next_session: what is scheduled for the next trading day (economic releases, earnings, ex-dividend dates).
 - When the input says the session ended early, say so once in plain words.
 - A section of the input that says (none) gives you nothing to write about. Do not mention that it is empty, and do not apologize for missing data.
@@ -46,6 +47,14 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
 - Without an article that says so, describe only what moved, as the tables show it, and never why. Do not infer a cause from the numbers, from the sector table or from your own knowledge.
 - The market briefing and news digest in the input are earlier machine summaries, not sources. They can show what mattered that day, but a cause still needs an article.
 - "sourceIds" holds only ids printed in the input. Never invent one.
+
+# Market expectations
+- The "Market expectations" section lists what each source says the market expects. It is not an article: it has no outlet and no id, so the paragraph about it has an empty "sourceIds" (unless it also relies on an article), and it never uses reported-speech words such as 전했어요, 밝혔어요, 보도됐어요 or 에 따르면. When the section is absent, write no expectations paragraph.
+- Every line prints its source kind. Only a line whose source kind is futures may be described as priced in (가격에 반영돼 있어요, 선반영돼 있어요), for example that the futures price carries the chance printed on the line. Use the line's reflection text only on that line and only when one is printed.
+- A line whose source kind is prediction_market is what participants of that market expect. Write it as "예측시장 참가자들은 ~로 봐요". Never call it priced in, and never use 반영 or 선반영 for it. Never name a place to bet or trade.
+- A line of another source kind (bond_market, cftc, derivatives) is described as what that data shows, without 반영 or 선반영.
+- Copy the probabilities exactly as the line prints them and say as of when (the as-of printed on the line). Never add, subtract, average or merge probabilities, and never combine two sources into one figure. If two lines cover the same subject, say what each source shows.
+- The figures are what a source shows, not your forecast. Never write that something will happen or is likely, and never write 가능성이 높아요; state the printed figure.
 
 # Never write
 - Advice of any kind: to buy, sell, hold or watch something, or what readers should do.

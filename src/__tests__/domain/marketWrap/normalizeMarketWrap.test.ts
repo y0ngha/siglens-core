@@ -50,6 +50,16 @@ describe('normalizeMarketWrap', () => {
         );
     });
 
+    it('keeps an expectations paragraph', () => {
+        const result = normalizeMarketWrap({
+            summary: '요약이에요.',
+            paragraphs: [
+                paragraph('expectations', '선물 가격에는 75%가 담겨 있어요.'),
+            ],
+        });
+        expect(result?.paragraphs[0].topic).toBe('expectations');
+    });
+
     it('drops a paragraph with an unknown topic or an empty body', () => {
         const result = normalizeMarketWrap({
             summary: '요약이에요.',

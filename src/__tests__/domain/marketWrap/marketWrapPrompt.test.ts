@@ -16,6 +16,7 @@ import type { MarketWrapInput } from '@/domain/marketWrap/types';
 import {
     GOOD_NARRATIVE,
     WRAP_INPUT,
+    WRAP_INPUT_WITH_EXPECTATIONS,
 } from '@/__tests__/domain/marketWrap/marketWrapFixtures';
 
 const EMPTY_INPUT: MarketWrapInput = {
@@ -220,6 +221,90 @@ describe('buildMarketWrapReviewPrompt', () => {
     });
 });
 
+describe('market expectations', () => {
+    const writer = buildMarketWrapPrompt(WRAP_INPUT_WITH_EXPECTATIONS);
+    const reviewer = buildMarketWrapReviewPrompt(
+        WRAP_INPUT_WITH_EXPECTATIONS,
+        GOOD_NARRATIVE
+    );
+
+    it('prints each expectation with its source kind and as-of in the data block', () => {
+        const line =
+            '- 1월 FOMC 기준금리 (source kind: futures, as of 12월 10일): 동결 25%, 25bp 인상 75% | reflection: 대부분 가격에 반영돼 있어요';
+        expect(writer.dynamic).toContain(line);
+        expect(writer.dynamic).toContain(
+            '- 1월 FOMC 기준금리 (source kind: prediction_market, as of 12월 10일): 동결 35%, 25bp 인상 65%\n'
+        );
+        expect(reviewer.dynamic).toContain(line);
+    });
+
+    it('prints no reflection on a non-futures line even when one is set', () => {
+        const dynamic = buildMarketWrapPrompt({
+            ...WRAP_INPUT,
+            expectations: [
+                {
+                    label: '1월 FOMC 기준금리',
+                    sourceKind: 'prediction_market',
+                    outcomes: '동결 35%, 25bp 인상 65%',
+                    asOf: '12월 10일',
+                    reflection: '대부분 가격에 반영돼 있어요',
+                },
+            ],
+        }).dynamic;
+        expect(dynamic).toContain(
+            '(source kind: prediction_market, as of 12월 10일): 동결 35%, 25bp 인상 65%\n'
+        );
+        expect(dynamic).not.toContain('reflection:');
+        expect(dynamic).not.toContain('대부분 가격에 반영돼 있어요');
+    });
+
+    it('renders an input without expectations exactly as before', () => {
+        const plain = buildMarketWrapPrompt(WRAP_INPUT).dynamic;
+        expect(plain).not.toContain('Market expectations');
+        expect(
+            buildMarketWrapPrompt({ ...WRAP_INPUT, expectations: [] }).dynamic
+        ).toBe(plain);
+        expect(plain).toContain(
+            '## Economic releases of the session\n- 도매 재고'
+        );
+    });
+
+    it('writer rules: only futures is priced in, prediction markets are participants views', () => {
+        for (const rule of [
+            'Only a line whose source kind is futures may be described as priced in',
+            '예측시장 참가자들은 ~로 봐요',
+            'Never call it priced in, and never use 반영 or 선반영 for it',
+            'Copy the probabilities exactly as the line prints them',
+            'Never add, subtract, average or merge probabilities',
+            'expectations: what markets expect',
+            'write no expectations paragraph',
+            'never uses reported-speech words',
+        ]) {
+            expect(writer.system).toContain(rule);
+        }
+    });
+
+    it('reviewer rules: priced-in wording on a non-futures line is an unsupported_fact', () => {
+        expect(reviewer.system).toContain(
+            'a line whose source kind is not futures described as priced in'
+        );
+        expect(reviewer.system).toContain(
+            'a prediction_market line not written as what participants of that market expect'
+        );
+        expect(reviewer.system).toContain('is not an unsourced_cause');
+        const unsupported = reviewer.system
+            .split('\n')
+            .find(line => line.startsWith('- unsupported_fact:'));
+        expect(unsupported).toContain('not futures described as priced in');
+    });
+
+    it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
+        expect(writer.dynamic).not.toContain('Only a line whose source kind');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.1');
+    });
+});
+
 describe('response schemas', () => {
     it('the writer schema requires summary and typed paragraphs, and nothing else', () => {
         expect(MARKET_WRAP_RESPONSE_SCHEMA.required).toEqual([
@@ -233,6 +318,7 @@ describe('response schemas', () => {
             'drivers',
             'sectors_stocks',
             'macro',
+            'expectations',
             'next_session',
         ]);
     });

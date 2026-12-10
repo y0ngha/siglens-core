@@ -1,4 +1,5 @@
 import type {
+    MarketWrapExpectation,
     MarketWrapInput,
     MarketWrapRow,
     MarketWrapScheduleItem,
@@ -36,6 +37,25 @@ function renderReleasedEvents(input: MarketWrapInput): string[] {
             event.interpretation === null ? '' : ` | ${event.interpretation}`;
         return `- ${event.name}: ${parts.join(', ')}${note}`;
     });
+}
+
+function renderExpectation(expectation: MarketWrapExpectation): string {
+    const reflection =
+        expectation.reflection === null || expectation.sourceKind !== 'futures'
+            ? ''
+            : ` | reflection: ${expectation.reflection}`;
+    return `- ${expectation.label} (source kind: ${expectation.sourceKind}, as of ${expectation.asOf}): ${expectation.outcomes}${reflection}`;
+}
+
+/** The section is left out, not printed as `(none)`, so an input without expectations renders as it always did. */
+function renderExpectations(input: MarketWrapInput): string[] {
+    const expectations = input.expectations ?? [];
+    if (expectations.length === 0) return [];
+    return [
+        '## Market expectations (what each source says; not articles)',
+        ...expectations.map(renderExpectation),
+        '',
+    ];
 }
 
 function renderEarlierSummaries(input: MarketWrapInput): string[] {
@@ -104,6 +124,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         'Ex-dividend:',
         ...renderSchedule(input.nextSession.exDividends),
         '',
+        ...renderExpectations(input),
         '## Earlier summaries (not sources for a cause)',
         ...renderEarlierSummaries(input),
         '',

@@ -744,6 +744,8 @@ export type {
     MarketWrapCheck,
     MarketWrapInput,
     MarketWrapIssue,
+    MarketWrapExpectation,
+    MarketWrapExpectationSourceKind,
     MarketWrapIssueKind,
     MarketWrapNarrative,
     MarketWrapNewsDigest,
@@ -755,6 +757,26 @@ export type {
     MarketWrapScheduleItem,
     MarketWrapTopic,
 } from './domain/marketWrap/types';
+// Market expectations: the fed funds path implied by futures, reflection labels and a track-record tally
+export { impliedFedPath } from './domain/expectations/impliedFedPath';
+export {
+    bucket5pp,
+    classifyReflection,
+    compareToConsensus,
+} from './domain/expectations/reflection';
+export { summarizeExpectationTrack } from './domain/expectations/trackRecord';
+export type {
+    CompareToConsensusInput,
+    ConsensusComparison,
+    ExpectationReflection,
+    ExpectationTrackRecord,
+    ExpectationTrackSummary,
+    FedFundsContract,
+    FedPathMeeting,
+    FedPathOutcome,
+    FedTargetRange,
+    ImpliedFedPathInput,
+} from './domain/expectations/types';
 export {
     AGENT_FOLLOW_UP_MARKER,
     splitAgentFollowUps,

@@ -8,6 +8,7 @@ import type {
 import {
     GOOD_NARRATIVE,
     WRAP_INPUT,
+    WRAP_INPUT_WITH_EXPECTATIONS,
 } from '@/__tests__/domain/marketWrap/marketWrapFixtures';
 
 function withParagraph(
@@ -345,6 +346,57 @@ describe('checkMarketWrapDraft', () => {
                 WRAP_INPUT
             );
             expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('expectations', () => {
+        const expectationParagraph: MarketWrapParagraph = {
+            topic: 'expectations',
+            body: '선물 가격에는 25bp 인상 확률 75%가 반영돼 있어요. 예측시장 참가자들은 65%로 봐요.',
+            sourceIds: [],
+        };
+        const narrative: MarketWrapNarrative = {
+            ...GOOD_NARRATIVE,
+            paragraphs: [...GOOD_NARRATIVE.paragraphs, expectationParagraph],
+        };
+
+        it('accepts the probabilities printed in the expectations as grounded', () => {
+            const result = checkMarketWrapDraft(
+                narrative,
+                WRAP_INPUT_WITH_EXPECTATIONS
+            );
+            expect(result).toEqual({ ok: true, issues: [] });
+        });
+
+        it('flags the same probabilities when the input has no expectations', () => {
+            const result = checkMarketWrapDraft(narrative, WRAP_INPUT);
+            expect(
+                result.issues.map(issue => [issue.kind, issue.excerpt])
+            ).toEqual(
+                expect.arrayContaining([
+                    ['number', '75%'],
+                    ['number', '65%'],
+                ])
+            );
+        });
+
+        it('flags a probability the expectations do not print', () => {
+            const result = checkMarketWrapDraft(
+                {
+                    ...narrative,
+                    paragraphs: [
+                        ...GOOD_NARRATIVE.paragraphs,
+                        {
+                            ...expectationParagraph,
+                            body: '인상 확률은 80%예요.',
+                        },
+                    ],
+                },
+                WRAP_INPUT_WITH_EXPECTATIONS
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({ kind: 'number', excerpt: '80%' }),
+            ]);
         });
     });
 

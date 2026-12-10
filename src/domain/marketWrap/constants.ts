@@ -20,6 +20,7 @@ export const MARKET_WRAP_TOPICS: readonly MarketWrapTopic[] = [
     'drivers',
     'sectors_stocks',
     'macro',
+    'expectations',
     'next_session',
 ];
 
