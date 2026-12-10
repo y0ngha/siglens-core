@@ -91,3 +91,67 @@ export interface ExpectationTrackSummary {
     /** Outside records with a big reaction. */
     readonly outsideWithBigReaction: number;
 }
+
+/**
+ * Where an expectation comes from. Only `'futures'` prices a view in, so only it
+ * may be called priced in; the others are what participants expect or what the
+ * data shows.
+ */
+export type ExpectationSourceKind =
+    'futures' | 'prediction_market' | 'bond_market' | 'cftc' | 'derivatives';
+
+/** One outcome of an event and its probability. */
+export interface AnalysisMarketContextOutcome {
+    readonly name: string;
+    /** Probability in `[0, 1]`. */
+    readonly prob: number;
+}
+
+/** One scheduled event with what the market expects of it, for an analysis prompt. */
+export interface AnalysisMarketContextEvent {
+    /** Name of the event, e.g. `FOMC 금리 결정`. One line; line breaks are folded. */
+    readonly label: string;
+    /** When it happens, ISO 8601 (`2026-12-17T19:00:00Z`). An unparseable value drops the event. */
+    readonly at: string;
+    /**
+     * Outcomes with their probabilities in `[0, 1]`. Each probability is
+     * rounded to 5 points when printed (`동결 25%, 25bp 인상 75%`); a name is only
+     * folded to one line, so a figure inside it (`3.5% 인상`) is printed as given.
+     * Empty or absent: the event is printed without probabilities.
+     */
+    readonly outcomes?: readonly AnalysisMarketContextOutcome[];
+    readonly sourceKind: ExpectationSourceKind;
+}
+
+/** A market issue that is still active, for the overall analysis. */
+export interface AnalysisMarketContextIssue {
+    readonly title: string;
+    readonly topic: string;
+}
+
+/** Crypto-only readings. */
+export interface AnalysisMarketContextCrypto {
+    /** Deribit-style implied volatility index of the asset; `null` or absent when unknown. */
+    readonly dvol?: number | null;
+    /** Perpetual funding rate in percent (`0.01` = 0.01%); `null` or absent when unknown. */
+    readonly fundingRatePct?: number | null;
+}
+
+/**
+ * What the market expects around one analysis, as optional input of the chart,
+ * overall, crypto and news analyses. Each analysis prints only its own slice
+ * (see `renderAnalysisMarketContext`); omitted, its prompt is unchanged.
+ */
+export interface AnalysisMarketContext {
+    /** Scheduled events with their outcomes. */
+    readonly events?: readonly AnalysisMarketContextEvent[];
+    /** The symbol's options-implied move in percent (`3.5` = ±3.5%); `null` or absent when unknown. Equity overall analysis only. */
+    readonly optionsImpliedMovePct?: number | null;
+    /** Active issues related to the symbol's sector. Overall analysis only. */
+    readonly activeIssues?: readonly AnalysisMarketContextIssue[];
+    /** Crypto readings. Crypto analyses only. */
+    readonly crypto?: AnalysisMarketContextCrypto;
+}
+
+/** Which analysis a market-context block is written for. */
+export type AnalysisMarketContextKind = 'chart' | 'overall' | 'news';

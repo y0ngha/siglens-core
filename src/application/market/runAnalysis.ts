@@ -75,6 +75,7 @@ import {
     narrowPriorAnalysesForCacheKey,
     PROMPT_TEMPLATE_VERSION,
 } from '@/infrastructure/cache/config';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 import { loadSkillsCached } from '@/infrastructure/skills/loader';
@@ -177,6 +178,11 @@ interface RunAnalysisImplMode {
      * version IS part of the peek key, so a prompt change never leaks through.
      * Because the overall cache key hashes the technical result, reusing it
      * also keeps overall's own key stable across repeated runs.
+     *
+     * The market-context digest IS part of the peek key (when the block prints
+     * something), so reuse only returns a generation written for the same
+     * block; a different context misses and regenerates, and a context-free
+     * reader never gets a context-bearing result.
      */
     reuseLatestGeneration: boolean;
 }
@@ -409,6 +415,16 @@ async function runAnalysisImpl(
         marketEventHorizonMs(timeframe, options.session, priorAnalysisNow)
     );
 
+    // Rendered once from the run's single clock read: the key carries a digest of this very
+    // block, so the key and the prompt agree on which events sit inside the window.
+    const { block: marketContextBlock, fingerprint: marketContextFingerprint } =
+        prepareAnalysisMarketContext(options.marketContext, {
+            kind: 'chart',
+            now: priorAnalysisNow,
+            timeframe,
+            assetClass: options.assetClass,
+        });
+
     const cache = resolveCacheProvider(options.cache);
     const cacheKey = buildAnalysisCacheKey(
         symbol,
@@ -420,7 +436,8 @@ async function runAnalysisImpl(
         options.locale,
         historyFingerprint,
         eventsFingerprint,
-        options.benchmark?.symbol
+        options.benchmark?.symbol,
+        marketContextFingerprint
     );
 
     if (!force && cache !== null) {
@@ -449,7 +466,8 @@ async function runAnalysisImpl(
                     options.reasoning,
                     options.positionBucket,
                     options.locale,
-                    options.benchmark?.symbol
+                    options.benchmark?.symbol,
+                    marketContextFingerprint
                 )
             );
             if (reused !== null) {
@@ -605,6 +623,7 @@ async function runAnalysisImpl(
         // series it was built from.
         dailyBars: timeframe === '1Week' ? barsData.fearGreedBars : undefined,
         higherContext,
+        marketContextBlock,
     });
     // Logged here, before the model call, so a failure is reported even when
     // the generation itself fails: without it a throwing qualifier reads as
@@ -859,7 +878,8 @@ async function runAnalysisImpl(
                     options.reasoning,
                     options.positionBucket,
                     options.locale,
-                    options.benchmark?.symbol
+                    options.benchmark?.symbol,
+                    marketContextFingerprint
                 ),
                 { ...result, skillsDegraded },
                 ttl

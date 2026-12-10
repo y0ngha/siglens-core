@@ -809,10 +809,23 @@ export {
     compareToConsensus,
 } from './domain/expectations/reflection';
 export { summarizeExpectationTrack } from './domain/expectations/trackRecord';
+export {
+    ANALYSIS_EVENT_HORIZON_MS,
+    renderAnalysisMarketContext,
+    renderOutcomeBuckets,
+} from './domain/expectations/analysisMarketContext';
+export type { RenderAnalysisMarketContextOptions } from './domain/expectations/analysisMarketContext';
 export type {
+    AnalysisMarketContext,
+    AnalysisMarketContextCrypto,
+    AnalysisMarketContextEvent,
+    AnalysisMarketContextIssue,
+    AnalysisMarketContextKind,
+    AnalysisMarketContextOutcome,
     CompareToConsensusInput,
     ConsensusComparison,
     ExpectationReflection,
+    ExpectationSourceKind,
     ExpectationTrackRecord,
     ExpectationTrackSummary,
     FedFundsContract,

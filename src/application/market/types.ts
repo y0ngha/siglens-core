@@ -7,6 +7,7 @@ import type {
     AnalysisUsageOptions,
 } from '@/application/usage/types';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import { getAllowedTimeframes } from '@/domain/tier';
 import type {
     AnalysisResponse,
@@ -277,6 +278,23 @@ export interface SubmitAnalysisOptions
      * avoids a retry storm on a provider outage).
      */
     benchmark?: MarketBenchmark;
+
+    /**
+     * What the market expects around this analysis (scheduled events with probabilities, and for
+     * a crypto chart the DVOL and funding rate). The chart analysis prints only one
+     * "schedule risk inside the analysis window" line, and only when an event falls inside the
+     * window of `timeframe` (`ANALYSIS_EVENT_HORIZON_MS`); a crypto chart adds its two readings.
+     * Probabilities and implied-move figures are never printed here, so the chart verdict does
+     * not move. The block sits at the end of `dynamic`, after every per-call section.
+     *
+     * Cache: the key gains a last segment `:mctx=<digest>` where the digest covers the rendered
+     * block, which already rounds figures to coarse steps (so a small move keeps the key). A
+     * context that prints nothing adds no segment: omitted, `{}` or with no event inside the
+     * window, the prompt and the key are byte-identical to a run without this option. The peek
+     * pointer ignores it, like `priorAnalyses` and `marketEvents`. Pass the same context to the
+     * standalone call and to the overall pipeline's `technical` options, or to neither.
+     */
+    marketContext?: AnalysisMarketContext;
 
     /**
      * Callback that receives the exact prompt sent to the model, for a

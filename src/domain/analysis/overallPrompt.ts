@@ -605,6 +605,9 @@ function koTerminologyRule(
  *   prompt to the one this builder emitted before these parameters existed.
  * @param krxTick - KRX tick table the listing's prices round to (`'etp'` for an
  *   ETF/ETN, `'share'` otherwise). Ignored unless `currency` is `KRW`.
+ * @param marketContextBlock - Pre-rendered market-context block (`renderAnalysisMarketContext`,
+ *   kind `overall`), printed after the prior analyses and before `## Output Schema`. Omitted or
+ *   `''`: byte-identical to a prompt built without it.
  * @returns `{ stable, dynamic }` ready to be dispatched to the LLM worker.
  */
 export function buildOverallAnalysisPrompt(
@@ -631,7 +634,10 @@ export function buildOverallAnalysisPrompt(
     // `undefined` = investor flows (수급) not integrated (prompt unchanged); `null` = integrated but no data.
     investorFlows?: InvestorFlowsScorecard | null,
     // KRX tick table the listing's prices round to (ETF/ETN → 'etp'); ignored unless `currency` is KRW.
-    krxTick: KrxTickTable = 'share'
+    krxTick: KrxTickTable = 'share',
+    // The block `renderAnalysisMarketContext` wrote for the overall analysis; `undefined` or ''
+    // leaves the prompt byte-identical to one built without it.
+    marketContextBlock?: string
 ): AssembledPrompt {
     const resolvedOptions: OptionsAnalysisResponse | null = options ?? null;
     const resolvedOptionsOiStale: boolean = optionsOiStale ?? false;
@@ -681,6 +687,13 @@ export function buildOverallAnalysisPrompt(
             : '';
     const priorAnalysisBlock =
         priorAnalysisSection !== '' ? `\n\n${priorAnalysisSection}` : '';
+
+    // Last per-call context, right before `## Output Schema` (the rules stay the tail, see the
+    // schema comment below): events inside the window, the implied move, active issues.
+    const marketContextSection =
+        marketContextBlock !== undefined && marketContextBlock !== ''
+            ? `\n\n${marketContextBlock}`
+            : '';
 
     // 크립토는 fundamental·options·financials 축이 구조적으로 없다. 뉴스 축까지
     // 비면(창 안에 기사 0건인 알트코인) 남는 건 technical 하나뿐인데, 그때도
@@ -818,7 +831,7 @@ ${formatOptions(resolvedOptions, resolvedOptionsOiStale)}
 ## Financials Scorecard
 ${formatFinancials(financials)}${investorFlowsBlock}
 
-${axisScoreSection}${priorAnalysisBlock}
+${axisScoreSection}${priorAnalysisBlock}${marketContextSection}
 
 ## Output Schema
 {

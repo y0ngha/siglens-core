@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { outcomesOf } from '@/__tests__/helpers/marketContextOutcomes';
 import type { Mock } from 'vitest';
 
 vi.mock('@/application/analysis/callAnalysisAi');
@@ -37,6 +38,7 @@ import {
     topHolders,
 } from '../../fixtures/investorFlows';
 import type { RunOverallAnalysisOptions } from '@/application/overall/types';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type {
     InvestorFlowsScorecard,
     AnalysisResponse,
@@ -1932,6 +1934,84 @@ describe('runOverallAnalysis', () => {
      * 수급(investor flows) 스코어카드 주입. 생략하면 프롬프트·스키마·캐시 키가
      * 예전과 같고, 주입하면 inputHash에 접혀 카드가 바뀔 때 캐시가 갈린다.
      */
+    describe('marketContext', () => {
+        const NOW = new Date('2026-12-14T15:00:00Z');
+        const fomc = (outcomes: string, at = '2026-12-17T19:00:00Z') => ({
+            events: [
+                {
+                    label: 'FOMC 금리 결정',
+                    at,
+                    outcomes: outcomesOf(outcomes),
+                    sourceKind: 'futures' as const,
+                },
+            ],
+            optionsImpliedMovePct: 3.7,
+        });
+        const run = (marketContext?: AnalysisMarketContext) =>
+            runOverallAnalysis({
+                ...equityOptions(),
+                now: NOW,
+                marketContext,
+            });
+        const keyOfRun = async (marketContext?: AnalysisMarketContext) => {
+            mockCacheGet.mockClear();
+            await run(marketContext);
+            return mockCacheGet.mock.calls.at(-1)![0] as string;
+        };
+        const promptOfRun = () =>
+            (mockCallAnalysisAi.mock.calls.at(-1)![0] as { prompt: string })
+                .prompt;
+
+        it('keeps the key and the prompt without a context, with an empty one or with nothing inside the window', async () => {
+            const none = await keyOfRun();
+            const plainPrompt = promptOfRun();
+            expect(await keyOfRun({})).toBe(none);
+            expect(
+                await keyOfRun({
+                    events: [
+                        fomc('동결 25%', '2027-06-01T00:00:00Z').events[0],
+                    ],
+                })
+            ).toBe(none);
+            expect(promptOfRun()).toBe(plainPrompt);
+            expect(plainPrompt).not.toContain('## Market Context');
+        });
+
+        it('prints the block before the output schema and changes the key', async () => {
+            const none = await keyOfRun();
+            const key = await keyOfRun(fomc('동결 25%, 25bp 인하 75%'));
+            expect(key).not.toBe(none);
+            const prompt = promptOfRun();
+            expect(prompt).toContain('## Market Context');
+            expect(prompt).toContain('Options-implied move: about ±3.5%');
+            expect(prompt.indexOf('## Market Context')).toBeLessThan(
+                prompt.indexOf('## Output Schema')
+            );
+        });
+
+        it('keeps the key while a probability stays in its 5-point bucket and changes it across buckets', async () => {
+            const base = await keyOfRun(fomc('동결 25%, 25bp 인하 75%'));
+            expect(await keyOfRun(fomc('동결 23%, 25bp 인하 77%'))).toBe(base);
+            expect(await keyOfRun(fomc('동결 30%, 25bp 인하 70%'))).not.toBe(
+                base
+            );
+        });
+
+        it('treats a crypto run as crypto: readings in, implied move out', async () => {
+            await runOverallAnalysis({
+                ...baseOptions(),
+                now: NOW,
+                marketContext: {
+                    optionsImpliedMovePct: 3.7,
+                    crypto: { dvol: 52.4, fundingRatePct: 0.01 },
+                },
+            });
+            const prompt = promptOfRun();
+            expect(prompt).toContain('DVOL');
+            expect(prompt).not.toContain('Options-implied move');
+        });
+    });
+
     describe('investorFlowsScorecard', () => {
         const flowsQuarter = quarter({
             holders: 106_000,

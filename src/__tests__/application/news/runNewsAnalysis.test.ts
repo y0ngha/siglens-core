@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { outcomesOf } from '@/__tests__/helpers/marketContextOutcomes';
 import type { Mock } from 'vitest';
 
 vi.mock('@/application/analysis/callAnalysisAi');
@@ -23,6 +24,7 @@ import { loadSkillsCached } from '@/infrastructure/skills/loader';
 import { hashAnalysisInput } from '@/infrastructure/hash/analysisInput';
 import { FREE_TIER_GATED_SKILLS_PER_GROUP } from '@/domain/analysis/skillTierCap';
 import { TEST_TIER_CONFIG } from '@/__tests__/helpers/testTierConfig';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type {
     EarningsCalendarItem,
     EconomicCalendarEvent,
@@ -588,6 +590,64 @@ describe('runNewsAnalysis', () => {
                 '## Macro Calendar (scheduled economic releases — source data)'
             );
             expect(call.prompt).toContain('CPI MoM');
+        });
+
+        describe('marketContext', () => {
+            const NO_CONTEXT_KEY =
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20';
+            const fomc = (outcomes: string) => ({
+                events: [
+                    {
+                        label: 'FOMC 금리 결정',
+                        at: '2026-12-17T19:00:00Z',
+                        outcomes: outcomesOf(outcomes),
+                        sourceKind: 'futures' as const,
+                    },
+                ],
+            });
+            const keyFor = async (marketContext?: AnalysisMarketContext) => {
+                mockCacheGet.mockClear();
+                await runNewsAnalysis({ ...baseArgs(), marketContext });
+                return mockCacheGet.mock.calls.at(-1)![0] as string;
+            };
+            const promptOfLastCall = () =>
+                (
+                    mockCallAnalysisAi.mock.calls.at(-1)![0] as {
+                        prompt: string;
+                    }
+                ).prompt;
+
+            it('keeps the pre-existing key and prompt without a context, with an empty one or with an event that has no outcomes', async () => {
+                expect(await keyFor()).toBe(NO_CONTEXT_KEY);
+                const plainPrompt = promptOfLastCall();
+                expect(await keyFor({})).toBe(NO_CONTEXT_KEY);
+                expect(await keyFor(fomc(''))).toBe(NO_CONTEXT_KEY);
+                expect(promptOfLastCall()).toBe(plainPrompt);
+                expect(plainPrompt).not.toContain('Market Expectations');
+            });
+
+            it('prints the expectation block before the schema and changes the key', async () => {
+                const key = await keyFor(fomc('동결 25%, 25bp 인하 75%'));
+                expect(key).not.toBe(NO_CONTEXT_KEY);
+                const prompt = promptOfLastCall();
+                expect(prompt).toContain(
+                    '## Market Expectations For The Same Event'
+                );
+                expect(prompt).toContain('동결 25%, 25bp 인하 75%');
+                expect(prompt.indexOf('Market Expectations')).toBeLessThan(
+                    prompt.indexOf('## Output Schema')
+                );
+            });
+
+            it('keeps the key while a probability stays in its 5-point bucket and changes it across buckets', async () => {
+                const base = await keyFor(fomc('동결 25%, 25bp 인하 75%'));
+                expect(await keyFor(fomc('동결 23%, 25bp 인하 77%'))).toBe(
+                    base
+                );
+                expect(await keyFor(fomc('동결 30%, 25bp 인하 70%'))).not.toBe(
+                    base
+                );
+            });
         });
 
         it('macroCalendar 생략 시 캐시 키가 정확히 고정된 값이다', async () => {

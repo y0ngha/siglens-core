@@ -1,5 +1,6 @@
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { KrxTickTable } from '@/domain/analysis/krxTick';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
 import type { UserApiKeyRequiredError } from '@/application/byok/types';
 import type {
@@ -284,6 +285,7 @@ export interface OverallDependencyInputs {
         | 'earningsDates'
         | 'positionBucket'
         | 'session'
+        | 'marketContext'
     > & {
         /** Forwarded to `runAnalysis(... , force, ...)`. Defaults to `false`. */
         force?: boolean;
@@ -331,6 +333,7 @@ export interface OverallDependencyInputs {
               | 'waitUntil'
               | 'userApiKey'
               | 'reasoning'
+              | 'marketContext'
           >
         | ReadonlyArray<EnrichedNewsItem>;
     /**
@@ -409,6 +412,20 @@ export interface OverallDependencyInputs {
      * - a scorecard: rendered with weighting guidance and as-of dates.
      */
     investorFlowsScorecard?: InvestorFlowsScorecard | null;
+
+    /**
+     * What the market expects around this analysis, for the OVERALL prompt: scheduled events
+     * inside the analysis window with their probabilities, the symbol's options-implied move
+     * (equity), the active issues of its sector, and for crypto the DVOL and funding rate. It
+     * is printed as a short `## Market Context` block after the prior analyses and before the
+     * output schema, never changes an axis score or the composite, and is a separate input from
+     * the `technical.marketContext` and `news.marketContext` of the two axes it wraps.
+     *
+     * Cache: a digest of the rendered block (figures already rounded to coarse steps, probabilities
+     * to 5 points) folds into the input hash as `mc`. A context that prints nothing adds nothing, so
+     * the hash, the key and the prompt are byte-identical to a run without this option.
+     */
+    marketContext?: AnalysisMarketContext;
 
     /**
      * Top-level force flag. When true, the resolver forwards `force: true` to
