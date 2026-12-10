@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.7.1](https://github.com/y0ngha/siglens-core/compare/v3.7.0...v3.7.1) (2026-12-10)
+
+### Bug Fixes
+
+* 분석 시장 기대 블록이 같은 날 캐시를 다시 쓰고 다른 구역 일정을 끌어오지 않게 한다 ([#445](https://github.com/y0ngha/siglens-core/issues/445)) ([b4461f5](https://github.com/y0ngha/siglens-core/commit/b4461f5a59a9627b5cbeca1e9c58c9830c237233))
+
 # [3.7.0](https://github.com/y0ngha/siglens-core/compare/v3.6.0...v3.7.0) (2026-12-10)
 
 ### Bug Fixes
