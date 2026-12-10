@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { matchIssueCluster } from '@/domain/marketIssue/matchIssueCluster';
+import type { NewsCardTopic } from '@/domain/types';
 import type { OpenMarketIssue } from '@/domain/marketIssue/types';
 
 const OPEN: readonly OpenMarketIssue[] = [
@@ -136,5 +137,284 @@ describe('matchIssueCluster', () => {
         expect(
             matchIssueCluster({ eventKey: null, titleKo: '셧' }, open)
         ).toBeNull();
+    });
+});
+
+describe('matchIssueCluster: event-key words', () => {
+    const FIRST_SEEN = '2026-11-13T22:31:00Z';
+    const ppi: OpenMarketIssue = {
+        id: 'ppi',
+        eventKey: 'ppi-us-2026-10',
+        titleKo: '미국 도매물가 예상 웃돌아',
+        topic: 'macro_surprise',
+        firstSeenAt: FIRST_SEEN,
+    };
+    const candidate = (
+        eventKey: string | null,
+        overrides: Partial<{
+            topic: NewsCardTopic;
+            publishedAt: string;
+        }> = {}
+    ) => ({
+        eventKey,
+        titleKo: '전혀 다른 제목 문구',
+        topic: 'macro_surprise' as const,
+        publishedAt: '2026-11-14T01:00:00Z',
+        ...overrides,
+    });
+
+    it('merges ppi-us-2026-10 with us-ppi-october-2026', () => {
+        expect(matchIssueCluster(candidate('us-ppi-october-2026'), [ppi])).toBe(
+            'ppi'
+        );
+    });
+
+    it('merges keys that differ only by date, month name, us and a plural s', () => {
+        for (const key of [
+            'us-ppi-2026-11',
+            'ppis-us-nov-2026',
+            'PPI',
+            'us-ppi-q4-2026',
+        ]) {
+            expect(matchIssueCluster(candidate(key), [ppi])).toBe('ppi');
+        }
+    });
+
+    it('does not merge keys about different events', () => {
+        expect(
+            matchIssueCluster(candidate('us-cpi-2026-11'), [ppi])
+        ).toBeNull();
+        expect(
+            matchIssueCluster(candidate('us-pce-inflation-2026-10'), [ppi])
+        ).toBeNull();
+    });
+
+    it('does not merge the same event of two regions', () => {
+        const cpi: OpenMarketIssue = { ...ppi, eventKey: 'us-cpi-2026-11' };
+        const rate: OpenMarketIssue = {
+            ...ppi,
+            eventKey: 'us-rate-decision-2026-12',
+        };
+
+        expect(
+            matchIssueCluster(candidate('kr-cpi-2026-11'), [cpi])
+        ).toBeNull();
+        expect(
+            matchIssueCluster(candidate('eu-rate-decision-2026-12'), [rate])
+        ).toBeNull();
+        expect(
+            matchIssueCluster(candidate('global-cpi-2026-11'), [cpi])
+        ).toBeNull();
+    });
+
+    it('still merges a worded-differently key of the same region', () => {
+        const us: OpenMarketIssue = { ...ppi, eventKey: 'us-ppi-2026-10' };
+
+        expect(matchIssueCluster(candidate('us-ppi-october-2026'), [us])).toBe(
+            'ppi'
+        );
+    });
+
+    it('lets a key without a leading region match any region', () => {
+        expect(matchIssueCluster(candidate('us-ppi-2026-10'), [ppi])).toBe(
+            'ppi'
+        );
+        expect(matchIssueCluster(candidate('ppi-2026-10'), [ppi])).toBe('ppi');
+    });
+
+    it('keeps a decision apart from its minutes and a tariff apart by country', () => {
+        const fomc: OpenMarketIssue = {
+            ...ppi,
+            eventKey: 'us-fomc-decision-2026-12',
+        };
+        const tariff: OpenMarketIssue = {
+            ...ppi,
+            eventKey: 'us-tariff-china-2026-11',
+        };
+
+        expect(
+            matchIssueCluster(candidate('us-fomc-minutes-2026-12'), [fomc])
+        ).toBeNull();
+        expect(
+            matchIssueCluster(candidate('us-tariff-eu-2026-11'), [tariff])
+        ).toBeNull();
+    });
+
+    it('merges us-cpi with us-core-cpi: one event named at two levels of detail', () => {
+        const cpi: OpenMarketIssue = { ...ppi, eventKey: 'us-cpi-2026-11' };
+
+        expect(matchIssueCluster(candidate('us-core-cpi-2026-11'), [cpi])).toBe(
+            'ppi'
+        );
+    });
+
+    it('needs 34 percent word overlap: 1 of 3 words joins, 1 of 4 does not', () => {
+        const open: OpenMarketIssue = {
+            ...ppi,
+            eventKey: 'fomc-rate-decision',
+        };
+
+        // {fomc, rate, decision} vs {fomc, hike, cut}: 1 / 5 = 0.2 -> no
+        expect(
+            matchIssueCluster(candidate('fomc-hike-cut'), [open])
+        ).toBeNull();
+        // {fomc, rate, decision} vs {fomc, rate}: 2 / 3 -> yes
+        expect(matchIssueCluster(candidate('fomc-rate'), [open])).toBe('ppi');
+        // {fomc, rate, decision} vs {fomc, x, y}: 1 / 5 -> no; {fomc, decision}: 2/3 -> yes
+        expect(matchIssueCluster(candidate('fomc-decision'), [open])).toBe(
+            'ppi'
+        );
+        // {a, b} vs {a, c}: 1 / 3 = 0.333 < 0.34 -> no
+        expect(
+            matchIssueCluster(candidate('a-c'), [{ ...open, eventKey: 'a-b' }])
+        ).toBeNull();
+        // {a, b, c} vs {a, d}: 1 / 4 -> no; {a, b} vs {a, b, c}: 2 / 3 -> yes
+        expect(
+            matchIssueCluster(candidate('a-b-c'), [
+                { ...open, eventKey: 'a-b' },
+            ])
+        ).toBe('ppi');
+    });
+
+    it('does not merge issues of different topics', () => {
+        expect(
+            matchIssueCluster(
+                candidate('us-ppi-october-2026', { topic: 'fiscal' }),
+                [ppi]
+            )
+        ).toBeNull();
+    });
+
+    it('does not merge an issue whose first article is more than 24 hours older, and merges at exactly 24', () => {
+        const at = (ms: number) =>
+            new Date(Date.parse(FIRST_SEEN) + ms).toISOString();
+        const day = 24 * 60 * 60 * 1000;
+
+        expect(
+            matchIssueCluster(
+                candidate('us-ppi-october-2026', { publishedAt: at(day) }),
+                [ppi]
+            )
+        ).toBe('ppi');
+        expect(
+            matchIssueCluster(
+                candidate('us-ppi-october-2026', { publishedAt: at(day + 1) }),
+                [ppi]
+            )
+        ).toBeNull();
+    });
+
+    it('skips the word step without a topic or time on either side', () => {
+        const { topic: _topic, ...noTopic } = candidate('us-ppi-october-2026');
+        const { firstSeenAt: _first, ...noSeen } = ppi;
+
+        expect(matchIssueCluster(noTopic, [ppi])).toBeNull();
+        expect(
+            matchIssueCluster(candidate('us-ppi-october-2026'), [noSeen])
+        ).toBeNull();
+        expect(
+            matchIssueCluster(
+                candidate('us-ppi-october-2026', { publishedAt: 'nope' }),
+                [ppi]
+            )
+        ).toBeNull();
+    });
+
+    it('matches against every key seen on the issue, exactly and by words', () => {
+        const open: OpenMarketIssue = {
+            ...ppi,
+            eventKey: 'wholesale-prices-2026-10',
+            eventKeys: ['us-ppi-2026-10'],
+        };
+
+        expect(matchIssueCluster(candidate('us-ppi-2026-10'), [open])).toBe(
+            'ppi'
+        );
+        expect(
+            matchIssueCluster(candidate('ppi-us-october-2026'), [open])
+        ).toBe('ppi');
+        // an exact hit works without topic or time
+        expect(
+            matchIssueCluster({ eventKey: 'us-ppi-2026-10', titleKo: '무관' }, [
+                {
+                    id: 'x',
+                    eventKey: null,
+                    titleKo: '다름',
+                    eventKeys: ['us-ppi-2026-10'],
+                },
+            ])
+        ).toBe('x');
+    });
+
+    it('picks the issue with the highest word overlap, the earlier one on a tie', () => {
+        const wide: OpenMarketIssue = {
+            ...ppi,
+            id: 'wide',
+            eventKey: 'ppi-wholesale-prices-hot',
+        };
+        const exact: OpenMarketIssue = { ...ppi, id: 'exact' };
+
+        expect(
+            matchIssueCluster(candidate('us-ppi-2026-10'), [wide, exact])
+        ).toBe('exact');
+        expect(
+            matchIssueCluster(candidate('us-ppi-2026-10'), [
+                { ...ppi, id: 'first' },
+                { ...ppi, id: 'second' },
+            ])
+        ).toBe('first');
+    });
+
+    it('prefers an exact event key over a word match of an earlier issue', () => {
+        const exact: OpenMarketIssue = {
+            ...ppi,
+            id: 'exact',
+            eventKey: 'us-ppi-2026-10',
+        };
+
+        expect(
+            matchIssueCluster(candidate('us-ppi-2026-10'), [
+                { ...ppi, id: 'words' },
+                exact,
+            ])
+        ).toBe('exact');
+    });
+
+    it('keeps the title path when no key matches, for an issue of any age or topic', () => {
+        const open: OpenMarketIssue = {
+            ...ppi,
+            topic: 'fiscal',
+            firstSeenAt: '2026-01-01T00:00:00Z',
+            titleKo: '미국 도매물가 예상 웃돌아',
+        };
+
+        expect(
+            matchIssueCluster(
+                {
+                    ...candidate('us-cpi-2026-11'),
+                    titleKo: '미국 도매물가 예상 웃돌아',
+                },
+                [open]
+            )
+        ).toBe('ppi');
+    });
+
+    it('lets a thresholds override change the word overlap and the age limit', () => {
+        expect(
+            matchIssueCluster(
+                candidate('fomc-hike-cut'),
+                [{ ...ppi, eventKey: 'fomc-rate-decision' }],
+                { eventKeyTokenJaccard: 0.2 }
+            )
+        ).toBe('ppi');
+        expect(
+            matchIssueCluster(
+                candidate('us-ppi-october-2026', {
+                    publishedAt: '2026-11-20T00:00:00Z',
+                }),
+                [ppi],
+                { eventKeyMaxAgeHours: 24 * 10 }
+            )
+        ).toBe('ppi');
     });
 });

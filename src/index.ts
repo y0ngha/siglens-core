@@ -797,6 +797,8 @@ export type {
     MarketIssueStage,
     MarketIssueSurprise,
     MarketIssueSurpriseIndicator,
+    MarketIssueThresholdOverrides,
+    MarketIssueThresholds,
     MarketIssueTopic,
     MarketIssueVerdict,
     OpenMarketIssue,

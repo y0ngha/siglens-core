@@ -55,6 +55,7 @@ const VALID_NEWS_CARD_TOPICS: readonly NewsCardTopic[] = [
     'financial_system',
     'market_structure',
     'megacap',
+    'crypto',
     'other',
 ];
 
@@ -141,22 +142,105 @@ function normalizeNewsImpact(value: unknown): NewsImpact {
     return asEnum(value, VALID_NEWS_IMPACTS, 'negligible');
 }
 
+/** English month names (and `sept`) a model writes in place of a month number. */
+const EVENT_KEY_MONTHS: Readonly<Record<string, string>> = {
+    jan: '01',
+    january: '01',
+    feb: '02',
+    february: '02',
+    mar: '03',
+    march: '03',
+    apr: '04',
+    april: '04',
+    may: '05',
+    jun: '06',
+    june: '06',
+    jul: '07',
+    july: '07',
+    aug: '08',
+    august: '08',
+    sep: '09',
+    sept: '09',
+    september: '09',
+    oct: '10',
+    october: '10',
+    nov: '11',
+    november: '11',
+    dec: '12',
+    december: '12',
+};
+
+/** The `YYYY-MM` tail an event key must end in. */
+const EVENT_KEY_DATE_TAIL_RE = /^(.+)-(20\d{2})-(0[1-9]|1[0-2])$/;
+
 /**
- * Reads the model's `eventKey` as a kebab-case slug: lowercased, every run of
- * characters outside `a-z0-9` becomes one hyphen, edge hyphens are dropped.
- * Returns `null` for anything that is not a string, leaves nothing (a Korean
- * key has no ASCII letters), or is longer than {@link EVENT_KEY_MAX_LENGTH}
- * (cutting a key would make it match a different event).
+ * Event types that run for months, so one year-only key
+ * (`us-government-shutdown-2026`) names the whole event instead of splitting it
+ * into one issue per month.
+ */
+const YEAR_ONLY_EVENT_TYPES: ReadonlySet<string> = new Set([
+    'shutdown',
+    'war',
+    'sanctions',
+]);
+
+/** A `-YYYY` tail with no month. */
+const EVENT_KEY_YEAR_TAIL_RE = /^(.+)-(20\d{2})$/;
+
+/**
+ * Brings the date tail of a slug into `YYYY-MM`: `-2026-11-13` drops the day,
+ * `-november-2026` and `-2026-november` become `-2026-11`, `-2026-9` pads the
+ * month. Anything else is left for the shape check to reject.
+ */
+function coerceEventKeyDate(slug: string): string {
+    const withDay = /^(.+)-(20\d{2})-(\d{1,2})-(\d{1,2})$/.exec(slug);
+    const stripped = withDay
+        ? `${withDay[1]}-${withDay[2]}-${withDay[3]}`
+        : slug;
+    const padded = /^(.+)-(20\d{2})-(\d)$/.exec(stripped);
+    if (padded) return `${padded[1]}-${padded[2]}-0${padded[3]}`;
+    const monthFirst = /^(.+)-([a-z]+)-(20\d{2})$/.exec(stripped);
+    if (monthFirst && EVENT_KEY_MONTHS[monthFirst[2]] !== undefined) {
+        return `${monthFirst[1]}-${monthFirst[3]}-${EVENT_KEY_MONTHS[monthFirst[2]]}`;
+    }
+    const yearFirst = /^(.+)-(20\d{2})-([a-z]+)$/.exec(stripped);
+    if (yearFirst && EVENT_KEY_MONTHS[yearFirst[3]] !== undefined) {
+        return `${yearFirst[1]}-${yearFirst[2]}-${EVENT_KEY_MONTHS[yearFirst[3]]}`;
+    }
+    return stripped;
+}
+
+/**
+ * Reads the model's `eventKey` as `<region>-<event-type>[-<qualifier>]-<YYYY-MM>`
+ * (`us-cpi-2026-11`): lowercased, every run of characters outside `a-z0-9`
+ * becomes one hyphen, edge hyphens are dropped, and a date tail written with a
+ * day or a month name is brought into `YYYY-MM`. Returns `null` for anything
+ * that is not a string, leaves nothing (a Korean key has no ASCII letters), has
+ * no `YYYY-MM` tail (a `-YYYY` tail is accepted only for a long-running event
+ * type: `shutdown`, `war`, `sanctions`) or fewer than two words before it (region and event type),
+ * or is longer than {@link EVENT_KEY_MAX_LENGTH} (cutting a key would make it
+ * match a different event).
  */
 function normalizeEventKey(value: unknown): string | null {
     if (typeof value !== 'string') return null;
-    const slug = value
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-    return slug.length === 0 || slug.length > EVENT_KEY_MAX_LENGTH
-        ? null
-        : slug;
+    const slug = coerceEventKeyDate(
+        value
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+    );
+    if (slug.length === 0 || slug.length > EVENT_KEY_MAX_LENGTH) return null;
+    const match = EVENT_KEY_DATE_TAIL_RE.exec(slug);
+    if (match !== null) {
+        return match[1].split('-').length < 2 ? null : slug;
+    }
+    const yearOnly = EVENT_KEY_YEAR_TAIL_RE.exec(slug);
+    if (yearOnly === null) return null;
+    const words = yearOnly[1].split('-');
+    return words.length >= 2 &&
+        words.some(word => YEAR_ONLY_EVENT_TYPES.has(word))
+        ? slug
+        : null;
 }
 
 /**
@@ -169,7 +253,8 @@ function normalizeEventKey(value: unknown): string | null {
  * invalid enum values fall back to conservative defaults. The market-issue
  * fields never fail the card: a missing or invalid `scope` is `single`, `topic`
  * is `other`, and `eventKey` is `null` unless the scope is `market` and the key
- * is a usable kebab-case slug of at most 48 characters.
+ * is a kebab-case slug of at most 48 characters in the form
+ * `<region>-<event-type>[-<qualifier>]-<YYYY-MM>`.
  *
  * @param raw - Raw string/object from the LLM worker or cache.
  * @returns A fully-typed {@link NewsCardAnalysis}.

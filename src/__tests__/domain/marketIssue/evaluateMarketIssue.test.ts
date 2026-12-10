@@ -44,7 +44,14 @@ describe('evaluateMarketIssue: topic gate', () => {
     });
 
     it.each(MARKET_ISSUE_TOPICS)('accepts the market-wide topic %s', topic => {
-        expect(evaluateMarketIssue(input({ topic })).verdict).toBe('pass');
+        // crypto reads BTC only, so it gets a BTC move; the others an index move
+        const reactions =
+            topic === 'crypto'
+                ? [{ metric: 'btc' as const, value: -6 }]
+                : input().reactions;
+        expect(evaluateMarketIssue(input({ topic, reactions })).verdict).toBe(
+            'pass'
+        );
     });
 
     it('rejects a scheduled event whose topic is other', () => {
@@ -83,11 +90,11 @@ describe('evaluateMarketIssue: confirmation gate', () => {
         expect(result.reasons).toEqual(['outlets_below_minimum:2']);
     });
 
-    it('accepts an outlet published exactly 6 hours after the first article', () => {
+    it('counts an outlet published exactly 6 hours before now', () => {
         const result = evaluateMarketIssue(
             input({
                 articles: [
-                    { outlet: 'A', publishedAt: '2026-12-10T05:00:00Z' },
+                    { outlet: 'A', publishedAt: '2026-12-10T06:00:00Z' },
                     { outlet: 'B', publishedAt: '2026-12-10T08:00:00Z' },
                     { outlet: 'C', publishedAt: '2026-12-10T11:00:00Z' },
                 ],
@@ -97,11 +104,11 @@ describe('evaluateMarketIssue: confirmation gate', () => {
         expect(result.verdict).toBe('pass');
     });
 
-    it('does not count an outlet that published after the 6-hour window', () => {
+    it('does not count an outlet published before the 6-hour window ending at now', () => {
         const result = evaluateMarketIssue(
             input({
                 articles: [
-                    { outlet: 'A', publishedAt: '2026-12-10T04:59:00Z' },
+                    { outlet: 'A', publishedAt: '2026-12-10T05:59:00Z' },
                     { outlet: 'B', publishedAt: '2026-12-10T08:00:00Z' },
                     { outlet: 'C', publishedAt: '2026-12-10T11:00:00Z' },
                 ],
@@ -110,6 +117,46 @@ describe('evaluateMarketIssue: confirmation gate', () => {
 
         expect(result.verdict).toBe('reject');
         expect(result.reasons).toEqual(['outlets_below_minimum:2']);
+    });
+
+    it('confirms a slow start: one outlet a day early, then three outlets inside the last 6 hours (the 41-article Fed cluster)', () => {
+        const preview = Array.from({ length: 38 }, (_, i) => ({
+            outlet: 'FX Street',
+            publishedAt: new Date(
+                Date.parse('2026-12-09T09:00:00Z') + i * 20 * 60_000
+            ).toISOString(),
+        }));
+        const articles: MarketIssueArticle[] = [
+            ...preview,
+            { outlet: 'Reuters', publishedAt: '2026-12-10T09:00:00Z' },
+            { outlet: 'CNBC', publishedAt: '2026-12-10T09:30:00Z' },
+            { outlet: 'Bloomberg', publishedAt: '2026-12-10T10:00:00Z' },
+        ];
+        expect(articles).toHaveLength(41);
+
+        const result = evaluateMarketIssue(input({ articles }));
+
+        expect(result.verdict).toBe('pass');
+        expect(result.reasons).toContain('outlets_confirmed:3');
+    });
+
+    it('stops counting an outlet once it falls out of the window as now moves on', () => {
+        const articles: MarketIssueArticle[] = [
+            { outlet: 'A', publishedAt: '2026-12-10T08:00:00Z' },
+            { outlet: 'B', publishedAt: '2026-12-10T08:30:00Z' },
+            { outlet: 'C', publishedAt: '2026-12-10T09:00:00Z' },
+        ];
+
+        expect(
+            evaluateMarketIssue(
+                input({ articles, now: '2026-12-10T14:00:00Z' })
+            ).reasons[0]
+        ).toBe('outlets_confirmed:3');
+        expect(
+            evaluateMarketIssue(
+                input({ articles, now: '2026-12-10T14:01:00Z' })
+            ).reasons[0]
+        ).toBe('outlets_below_minimum:2');
     });
 
     it('ignores articles dated after now, unreadable times and blank outlets', () => {
@@ -125,6 +172,19 @@ describe('evaluateMarketIssue: confirmation gate', () => {
         );
 
         expect(result.reasons).toEqual(['outlets_below_minimum:2']);
+    });
+
+    it('rejects a live issue in a coverage lull and holds its stage', () => {
+        const result = evaluateMarketIssue(
+            input({
+                articles: THREE_OUTLETS.slice(0, 1),
+                previous: { stage: 'escalate', peak: 2 },
+            })
+        );
+
+        expect(result.verdict).toBe('reject');
+        expect(result.stage).toBe('escalate');
+        expect(result.stageChanged).toBe(false);
     });
 
     it('rejects an empty cluster', () => {
@@ -548,5 +608,157 @@ describe('evaluateMarketIssue: stage', () => {
             stage: 'escalate',
             stageChanged: false,
         });
+    });
+});
+
+describe('evaluateMarketIssue: crypto topic', () => {
+    const crypto = (
+        reactions: EvaluateMarketIssueInput['reactions'],
+        extra = {}
+    ) => input({ topic: 'crypto', reactions, ...extra });
+    const T = MARKET_ISSUE_THRESHOLDS;
+
+    it('uses a BTC threshold of 5 percent', () => {
+        expect(T.cryptoBtcReaction).toBe(5);
+    });
+
+    it('passes on a BTC move of exactly the threshold in either direction', () => {
+        for (const value of [5, -5]) {
+            const result = evaluateMarketIssue(
+                crypto([{ metric: 'btc', value }])
+            );
+            expect(result.verdict).toBe('pass');
+            expect(result.strength).toBeCloseTo(1);
+            expect(result.reasons).toContain('reaction_over_threshold');
+        }
+    });
+
+    it('rejects a BTC move between the generic btc threshold (4) and the crypto one (5)', () => {
+        const result = evaluateMarketIssue(
+            crypto([{ metric: 'btc', value: -4.5 }])
+        );
+
+        expect(result.verdict).toBe('reject');
+        expect(result.reasons).toContain('reaction_below_threshold');
+    });
+
+    it('reads no other metric: an equity move of the same hour cannot confirm it', () => {
+        const result = evaluateMarketIssue(
+            crypto([
+                { metric: 'index_futures', value: -3 },
+                { metric: 'vix', value: 40 },
+                { metric: 'btc', value: 1 },
+            ])
+        );
+
+        expect(result.verdict).toBe('reject');
+        expect(result.strength).toBeCloseTo(0.2);
+    });
+
+    it('is never a candidate while markets are closed: BTC trades around the clock', () => {
+        const flat = evaluateMarketIssue(
+            crypto([{ metric: 'btc', value: 1 }], { marketsClosed: true })
+        );
+        const moved = evaluateMarketIssue(
+            crypto([{ metric: 'btc', value: -10 }], { marketsClosed: true })
+        );
+
+        expect(flat.verdict).toBe('reject');
+        expect(moved.verdict).toBe('pass');
+    });
+
+    it('still needs three outlets', () => {
+        const result = evaluateMarketIssue(
+            crypto([{ metric: 'btc', value: -10 }], {
+                articles: THREE_OUTLETS.slice(0, 2),
+            })
+        );
+
+        expect(result.reasons).toEqual(['outlets_below_minimum:2']);
+    });
+
+    it('judges ease while markets are closed, since BTC is measured', () => {
+        const result = evaluateMarketIssue(
+            crypto([{ metric: 'btc', value: 2 }], {
+                marketsClosed: true,
+                previous: { stage: 'start', peak: 2 },
+            })
+        );
+
+        expect(result.stage).toBe('ease');
+    });
+});
+
+describe('evaluateMarketIssue: thresholds override', () => {
+    const base = input({
+        reactions: [{ metric: 'index_futures', value: 0.5 }],
+    });
+
+    it('uses the constants without an override', () => {
+        expect(evaluateMarketIssue(base).verdict).toBe('reject');
+    });
+
+    it('lowers one reaction threshold and keeps the rest', () => {
+        const result = evaluateMarketIssue(base, {
+            reaction: { index_futures: 0.4 },
+        });
+
+        expect(result.verdict).toBe('pass');
+        expect(result.strength).toBeCloseTo(1.25);
+        expect(
+            evaluateMarketIssue(
+                input({ reactions: [{ metric: 'gold', value: 1.4 }] }),
+                { reaction: { index_futures: 0.4 } }
+            ).verdict
+        ).toBe('reject');
+    });
+
+    it('overrides the outlet minimum and the window length', () => {
+        expect(
+            evaluateMarketIssue(
+                input({ articles: THREE_OUTLETS.slice(0, 2) }),
+                { minOutlets: 2 }
+            ).verdict
+        ).toBe('pass');
+        expect(
+            evaluateMarketIssue(input(), { outletWindowHours: 3 }).reasons[0]
+        ).toBe('outlets_below_minimum:1');
+    });
+
+    it('overrides the surprise and stage ratios, and an undefined value keeps the default', () => {
+        const surprise = input({
+            topic: 'macro_surprise',
+            reactions: [],
+            surprise: { indicator: 'nfp', diff: 50 },
+        });
+
+        expect(evaluateMarketIssue(surprise).verdict).toBe('reject');
+        expect(
+            evaluateMarketIssue(surprise, { surprise: { nfp: 40 } }).verdict
+        ).toBe('pass');
+        expect(
+            evaluateMarketIssue(surprise, { surprise: { nfp: undefined } })
+                .verdict
+        ).toBe('reject');
+        const continuing = input({ previous: { stage: 'start', peak: 1 } });
+        expect(evaluateMarketIssue(continuing).stage).toBe('start');
+        expect(
+            evaluateMarketIssue(continuing, { escalateRatio: 1.2 }).stage
+        ).toBe('escalate');
+    });
+
+    it('leaves the exported constants untouched', () => {
+        const before = JSON.stringify(MARKET_ISSUE_THRESHOLDS);
+        evaluateMarketIssue(base, { minOutlets: 1, reaction: { vix: 1 } });
+
+        expect(JSON.stringify(MARKET_ISSUE_THRESHOLDS)).toBe(before);
+    });
+});
+
+describe('evaluateMarketIssue: unreadable now', () => {
+    it('anchors the window on the newest article', () => {
+        const result = evaluateMarketIssue(input({ now: 'garbage' }));
+
+        expect(result.reasons[0]).toBe('outlets_confirmed:3');
     });
 });

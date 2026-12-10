@@ -200,7 +200,7 @@ describe('normalizeNewsCardAnalysis 함수는', () => {
             ...validNewsCard,
             scope: 'market',
             topic: 'fiscal',
-            eventKey: 'us-government-shutdown-2026',
+            eventKey: 'us-shutdown-2026-12',
         };
         const parse = (override: Record<string, unknown>) =>
             normalizeNewsCardAnalysis(
@@ -211,7 +211,7 @@ describe('normalizeNewsCardAnalysis 함수는', () => {
             const result = parse({});
             expect(result.scope).toBe('market');
             expect(result.topic).toBe('fiscal');
-            expect(result.eventKey).toBe('us-government-shutdown-2026');
+            expect(result.eventKey).toBe('us-shutdown-2026-12');
         });
 
         it('유효하지 않은 scope는 single, topic은 other로 정규화한다', () => {
@@ -229,22 +229,80 @@ describe('normalizeNewsCardAnalysis 함수는', () => {
 
         it('eventKey를 소문자 kebab-case로 다듬는다', () => {
             expect(
-                parse({ eventKey: ' US Government_Shutdown 2026 ' }).eventKey
-            ).toBe('us-government-shutdown-2026');
+                parse({ eventKey: ' US Government_Shutdown 2026-12 ' }).eventKey
+            ).toBe('us-government-shutdown-2026-12');
         });
+
+        it('topic crypto를 읽는다', () => {
+            expect(parse({ topic: 'crypto' }).topic).toBe('crypto');
+        });
+
+        it.each([
+            ['일 단위 날짜는 일을 뗀다', 'us-cpi-2026-11-13', 'us-cpi-2026-11'],
+            ['한 자리 월은 0을 채운다', 'us-cpi-2026-9', 'us-cpi-2026-09'],
+            [
+                '영어 월 이름(연도 앞)은 숫자로 바꾼다',
+                'us-ppi-october-2026',
+                'us-ppi-2026-10',
+            ],
+            [
+                '영어 월 이름(연도 뒤)은 숫자로 바꾼다',
+                'us-ppi-2026-oct',
+                'us-ppi-2026-10',
+            ],
+            ['약어 sept도 읽는다', 'us-gdp-sept-2026', 'us-gdp-2026-09'],
+            ['대문자와 공백을 다듬는다', 'US CPI 2026-11', 'us-cpi-2026-11'],
+            [
+                '한정어가 있는 키를 유지한다',
+                'us-tariff-china-2026-11',
+                'us-tariff-china-2026-11',
+            ],
+            [
+                'crypto 지역 키를 유지한다',
+                'crypto-selloff-2026-12',
+                'crypto-selloff-2026-12',
+            ],
+        ])('eventKey: %s', (_name, input, expected) => {
+            expect(parse({ eventKey: input }).eventKey).toBe(expected);
+        });
+
+        it('장기 사건(shutdown, war, sanctions)은 연도만 있는 키를 받는다', () => {
+            for (const key of [
+                'us-government-shutdown-2026',
+                'global-war-2026',
+                'us-sanctions-russia-2026',
+            ]) {
+                expect(parse({ eventKey: key }).eventKey).toBe(key);
+            }
+        });
+
+        it.each([
+            ['장기 사건이 아닌 연도만 있는 키', 'us-cpi-2026'],
+            ['사건 종류가 하나뿐인 연도 키', 'shutdown-2026'],
+            ['날짜가 없는 키', 'us-government-shutdown'],
+            ['지역이나 사건 종류 중 하나가 빠진 키', 'us-2026-11'],
+            ['13월', 'us-cpi-2026-13'],
+            ['날짜뿐인 키', '2026-11'],
+            ['월 이름이 아닌 말', 'us-cpi-soon-2026'],
+        ])(
+            'eventKey가 %s이면 null이다(분석은 실패하지 않는다)',
+            (_name, eventKey) => {
+                expect(parse({ eventKey }).eventKey).toBeNull();
+            }
+        );
 
         it.each([
             ['빈 문자열', ''],
             ['한글뿐인 키', '미국 셧다운'],
             ['문자열이 아닌 값', 7],
             ['null', null],
-            ['48자 초과', `${'a'.repeat(30)}-${'b'.repeat(18)}`],
+            ['48자 초과', `${'a'.repeat(30)}-${'b'.repeat(10)}-2026-11`],
         ])('eventKey가 %s이면 null이다', (_name, eventKey) => {
             expect(parse({ eventKey }).eventKey).toBeNull();
         });
 
         it('eventKey가 정확히 48자면 유지한다', () => {
-            const key = `${'a'.repeat(30)}-${'b'.repeat(17)}`;
+            const key = `${'a'.repeat(30)}-${'b'.repeat(9)}-2026-11`;
             expect(key).toHaveLength(48);
             expect(parse({ eventKey: key }).eventKey).toBe(key);
         });

@@ -321,7 +321,7 @@ const CACHE_FIXTURE_ITEM: NewsItem = {
 /** Lines added for the market-issue fields (`scope`, `topic`, `eventKey`), identical in every legacy layout. */
 const MARKET_ISSUE_LINES: readonly string[] = [
     '- scope: "market", "sector", "single"',
-    '- topic: "monetary_policy", "macro_surprise", "fiscal", "trade_sanctions", "war_conflict", "financial_system", "market_structure", "megacap", "other"',
+    '- topic: "monetary_policy", "macro_surprise", "fiscal", "trade_sanctions", "war_conflict", "financial_system", "market_structure", "megacap", "crypto", "other"',
     '- scope must be exactly one of: "market", "sector", "single". It says how far the story reaches, whatever the named symbol is.',
     '  - market: the story is about the whole market or economy (central bank, a major economic release, government finances, trade policy, war, financial-system stress, trading rules).',
     '  - sector: the story is about one industry or group of companies.',
@@ -335,8 +335,16 @@ const MARKET_ISSUE_LINES: readonly string[] = [
     '  - financial_system: a bank failure, credit crunch, funding stress or a trading halt.',
     '  - market_structure: a change to trading hours, settlement, short-selling or other market rules by an exchange or regulator.',
     '  - megacap: an event at a mega-cap company large enough to move an index.',
+    "  - crypto: a move of the whole crypto market (a Bitcoin-led sell-off or rally, an exchange failure, a major crypto regulation or ETF decision). One coin's or one company's own news is not crypto.",
     '  - other: anything else.',
-    '- eventKey: only when scope is "market", a short kebab-case English name of the EVENT the story is about, not of the article: lowercase letters, digits and hyphens, at most 48 characters. Every article about the same event must get the same key. Build it from the topic words, then the place or institution, then the year and month of the event itself as the article states them; the key names the event, not the article. A wrong or invented key is worse than null. Use null for any other scope or when no single event can be named.',
+    '- eventKey: the name of the EVENT the story is about, not of the article. Always set it when scope is "market"; use null for any other scope. Every article about the same event must get the same key, so use exactly this form: <region>-<event-type>[-<qualifier>]-<YYYY-MM>',
+    '  - Lowercase letters, digits and hyphens only, English, at most 48 characters.',
+    '  - region: a short code for where the event happens: "us", "kr", "eu", "jp", "cn", "uk", or "global" for an event with no single region. Use "crypto" as the region of a crypto-market event.',
+    '  - event-type: a short common name of the event, such as "fomc-decision", "fomc-minutes", "cpi", "ppi", "pce", "jobs-report", "gdp", "tariff", "shutdown", "bank-failure", "selloff", "rally", "rate-decision".',
+    '  - qualifier (optional): the one word that tells two events of the same type apart, such as the country a tariff targets ("china"). Leave it out otherwise.',
+    '  - YYYY-MM: the year and month of the event itself (the month a release or decision belongs to, as the article states it; the Published month when it does not say), never the day. A long-running event that lasts for months ("shutdown", "war", "sanctions") uses the year only, so every month of it keeps one key.',
+    '  - Examples: "us-cpi-2026-11", "us-ppi-2026-10", "us-fomc-decision-2026-12", "us-tariff-china-2026-11", "crypto-selloff-2026-12", "us-government-shutdown-2026".',
+    '  - Do not put the article\'s own wording, a headline company name or a day in the key. Two articles about one event must not differ in the key by word order, "us" or a month name.',
     '  "scope": "single",',
     '  "topic": "other",',
     '  "eventKey": null',
@@ -706,13 +714,24 @@ describe('market-issue fields (scope, topic, eventKey)', () => {
                 'financial_system',
                 'market_structure',
                 'megacap',
+                'crypto',
                 'other',
             ]) {
                 expect(stable).toContain(`  - ${topic}: `);
             }
             expect(stable).toContain('at most 48 characters');
-            expect(stable).toContain('worse than null');
-            expect(stable).not.toContain('us-government-shutdown-2026');
+            expect(stable).toContain(
+                '<region>-<event-type>[-<qualifier>]-<YYYY-MM>'
+            );
+            expect(stable).toContain('Always set it when scope is "market"');
+            for (const example of [
+                'us-cpi-2026-11',
+                'us-tariff-china-2026-11',
+                'crypto-selloff-2026-12',
+                'us-government-shutdown-2026',
+            ]) {
+                expect(stable).toContain(`"${example}"`);
+            }
         }
     );
 

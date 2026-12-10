@@ -17,7 +17,7 @@ export type MarketIssueSurpriseIndicator = 'cpi_mom' | 'nfp' | 'unemployment';
 /** Life-cycle stage of an issue. */
 export type MarketIssueStage = 'start' | 'escalate' | 'ease' | 'end';
 
-/** The eight market-wide topics an issue can have (a news-card topic other than `other`). */
+/** The nine market-wide topics an issue can have (a news-card topic other than `other`). */
 export type MarketIssueTopic = Exclude<NewsCardTopic, 'other'>;
 
 /** One article of the cluster. */
@@ -102,10 +102,48 @@ export interface OpenMarketIssue {
     readonly id: string;
     readonly eventKey: string | null;
     readonly titleKo: string;
+    /**
+     * Every other `eventKey` seen on the issue's articles (the model words one
+     * event several ways). Matched exactly, like `eventKey`.
+     */
+    readonly eventKeys?: readonly string[];
+    /** Majority topic of the issue's articles. Event-key word matching needs it. */
+    readonly topic?: NewsCardTopic;
+    /** ISO 8601 time of the issue's first article. Event-key word matching needs it. */
+    readonly firstSeenAt?: string;
 }
 
 /** The cluster to place, for `matchIssueCluster`. */
 export interface IssueClusterCandidate {
     readonly eventKey: string | null;
     readonly titleKo: string;
+    /** Card topic of the article. Event-key word matching needs it. */
+    readonly topic?: NewsCardTopic;
+    /** ISO 8601 publish time of the article. Event-key word matching needs it. */
+    readonly publishedAt?: string;
+}
+
+/** The tunable gate values of the major-issue rules (`MARKET_ISSUE_THRESHOLDS`). */
+export interface MarketIssueThresholds {
+    readonly minOutlets: number;
+    readonly outletWindowHours: number;
+    readonly reaction: Readonly<Record<MarketIssueReactionMetric, number>>;
+    /** The BTC move (percent) that counts for a `crypto` topic issue, which reads no other metric. */
+    readonly cryptoBtcReaction: number;
+    readonly surprise: Readonly<Record<MarketIssueSurpriseIndicator, number>>;
+    readonly escalateRatio: number;
+    readonly easeRatio: number;
+    readonly clusterTitleJaccard: number;
+    /** Word overlap (Jaccard) of two event keys, dates and `us` removed, at which they are one event. */
+    readonly eventKeyTokenJaccard: number;
+    /** An event-key word match only joins an issue whose first article is at most this old. */
+    readonly eventKeyMaxAgeHours: number;
+}
+
+/** A partial override of {@link MarketIssueThresholds}; `reaction` and `surprise` may be partial too. */
+export interface MarketIssueThresholdOverrides extends Partial<
+    Omit<MarketIssueThresholds, 'reaction' | 'surprise'>
+> {
+    readonly reaction?: Partial<MarketIssueThresholds['reaction']>;
+    readonly surprise?: Partial<MarketIssueThresholds['surprise']>;
 }
