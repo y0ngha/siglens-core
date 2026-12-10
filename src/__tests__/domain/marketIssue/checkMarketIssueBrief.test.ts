@@ -116,22 +116,38 @@ describe('checkMarketIssueBrief', () => {
         ]);
     });
 
-    it.each([
-        ['two sentences', '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요.', 2],
-        [
-            'four sentences',
-            '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요. 상원이 표결을 잡았어요.',
-            4,
-        ],
-    ])('requires exactly three sentences (%s)', (_name, summary, count) => {
-        const result = check({ summary });
+    it('accepts one to three sentences in the summary', () => {
+        for (const summary of [
+            '연방정부 기능이 멈추면서 선물은 0.9% 내렸어요.',
+            '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요.',
+            '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요.',
+        ]) {
+            expect(check({ summary }).ok).toBe(true);
+        }
+    });
+
+    it('rejects a summary of more than three sentences', () => {
+        const result = check({
+            summary:
+                '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요. 상원이 표결을 잡았어요.',
+        });
 
         expect(result.issues).toEqual([
             expect.objectContaining({
                 where: 'summary',
-                reason: expect.stringContaining(`has ${count} sentences`),
+                kind: 'writing',
+                reason: expect.stringContaining('has 4 sentences'),
             }),
         ]);
+    });
+
+    it('counts lines inside the summary as separate sentences but keeps a newline legal', () => {
+        expect(
+            check({
+                summary:
+                    '연방정부 기능이 멈췄어요\n선물은 0.9% 내리고 VIX는 12% 올랐어요.',
+            }).ok
+        ).toBe(true);
     });
 
     it('does not split a sentence at a decimal point', () => {

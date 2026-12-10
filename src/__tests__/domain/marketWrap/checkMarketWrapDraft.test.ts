@@ -33,6 +33,54 @@ describe('checkMarketWrapDraft', () => {
         expect(result).toEqual({ ok: true, issues: [] });
     });
 
+    describe('writing rules', () => {
+        it('reports a paragraph of more than three sentences', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '나스닥은 올랐어요. 다우는 내렸어요. 러셀은 올랐어요. 금리는 내렸어요.',
+                }),
+                WRAP_INPUT
+            );
+
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 0,
+                    kind: 'writing',
+                    reason: expect.stringContaining('has 4 sentences'),
+                }),
+            ]);
+        });
+
+        it('reports a banned inflated word and a too-long sentence', () => {
+            const banned = checkMarketWrapDraft(
+                withSummary('나스닥은 폭등했어요.'),
+                WRAP_INPUT
+            );
+            const long = checkMarketWrapDraft(
+                withParagraph(1, { body: `${'가'.repeat(165)}해요.` }),
+                WRAP_INPUT
+            );
+
+            expect(banned.issues).toEqual([
+                expect.objectContaining({ where: 'summary', kind: 'tone' }),
+            ]);
+            expect(long.issues).toEqual([
+                expect.objectContaining({ where: 1, kind: 'writing' }),
+            ]);
+        });
+
+        it('accepts line breaks inside a paragraph', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '나스닥은 0.2% 올랐어요.\n업종은 엇갈렸어요.',
+                }),
+                WRAP_INPUT
+            );
+
+            expect(result.issues.filter(i => i.kind === 'tone')).toEqual([]);
+        });
+    });
+
     describe('numbers', () => {
         it('accepts 0.2% for an input change of +0.16% (rounding to the stated precision)', () => {
             const result = checkMarketWrapDraft(
@@ -346,6 +394,60 @@ describe('checkMarketWrapDraft', () => {
                 WRAP_INPUT
             );
             expect(result.ok).toBe(true);
+        });
+    });
+
+    describe('topic uniqueness', () => {
+        it('reports a second paragraph with the same topic, asking to merge', () => {
+            const result = checkMarketWrapDraft(
+                {
+                    ...GOOD_NARRATIVE,
+                    paragraphs: [
+                        ...GOOD_NARRATIVE.paragraphs,
+                        {
+                            topic: 'drivers',
+                            body: '러셀 2000은 1.2% 올랐어요.',
+                            sourceIds: [],
+                        },
+                    ],
+                },
+                WRAP_INPUT
+            );
+
+            expect(result.ok).toBe(false);
+            expect(result.issues).toEqual([
+                {
+                    where: 3,
+                    kind: 'writing',
+                    excerpt: 'drivers',
+                    reason: expect.stringContaining(
+                        'Merge this paragraph into the earlier paragraph'
+                    ),
+                },
+            ]);
+        });
+
+        it('accepts every topic once', () => {
+            expect(checkMarketWrapDraft(GOOD_NARRATIVE, WRAP_INPUT).ok).toBe(
+                true
+            );
+        });
+
+        it('reports a connective chain in a paragraph as a writing issue', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '기술 업종은 올랐고 에너지 업종은 내렸으며 러셀 2000은 올랐고 금은 올랐어요.',
+                }),
+                WRAP_INPUT
+            );
+
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 1,
+                    kind: 'writing',
+                    reason: expect.stringContaining('chains 3 clauses'),
+                }),
+            ]);
         });
     });
 

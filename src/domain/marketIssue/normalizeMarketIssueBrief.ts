@@ -3,6 +3,7 @@ import {
     asObject,
     asString,
 } from '@/domain/analysis/normalizePrimitives';
+import { normalizeArticleText } from '@/domain/articleWriting/writingRules';
 import { parseLlmPayload } from '@/domain/analysis/promptFormat';
 import type { MarketIssueBrief } from '@/domain/marketIssue/briefTypes';
 
@@ -10,7 +11,8 @@ import type { MarketIssueBrief } from '@/domain/marketIssue/briefTypes';
  * @internal
  * Normalizes a raw model reply into a {@link MarketIssueBrief}.
  *
- * Trims the title and summary and de-duplicates `sourceIds`. Source ids are NOT
+ * Trims the title (one line) and cleans the summary (`normalizeArticleText`: a
+ * single newline is kept) and de-duplicates `sourceIds`. Source ids are NOT
  * filtered against the input here: an id the input does not have means the model
  * invented an attribution, which `checkMarketIssueBrief` reports.
  *
@@ -24,8 +26,8 @@ export function normalizeMarketIssueBrief(
     try {
         const o = asObject(parseLlmPayload(raw));
         if (o === null) return null;
-        const title = asString(o.title).trim();
-        const summary = asString(o.summary).trim();
+        const title = asString(o.title).replace(/\s+/g, ' ').trim();
+        const summary = normalizeArticleText(asString(o.summary));
         if (title === '' || summary === '') return null;
         const ids = asArray(o.sourceIds)
             .map(id => asString(id).trim())

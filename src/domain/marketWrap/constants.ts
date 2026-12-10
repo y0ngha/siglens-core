@@ -31,5 +31,6 @@ export const MARKET_WRAP_ISSUE_KINDS: readonly MarketWrapIssueKind[] = [
     'number',
     'advice_or_prediction',
     'tone',
+    'writing',
     'other',
 ];

@@ -39,6 +39,31 @@ const FORMAL_NARRATIVE: MarketWrapNarrative = {
     summary: '미국 증시는 엇갈렸습니다. 다우는 내렸어요.',
 };
 
+/** A draft whose only defect is soft: a fourth sentence in one paragraph. */
+const CHOPPY_NARRATIVE: MarketWrapNarrative = {
+    ...GOOD_NARRATIVE,
+    paragraphs: GOOD_NARRATIVE.paragraphs.map((paragraph, index) =>
+        index === 1
+            ? {
+                  ...paragraph,
+                  body: `${paragraph.body} 기술 업종은 올랐어요. 에너지 업종은 내렸어요. 업종은 엇갈렸어요.`,
+              }
+            : paragraph
+    ),
+};
+
+const WRITING_FAIL = JSON.stringify({
+    verdict: 'fail',
+    issues: [
+        {
+            where: '1',
+            kind: 'writing',
+            excerpt: '업종은 엇갈렸어요',
+            reason: 'WRITING-REASON-MARKER',
+        },
+    ],
+});
+
 type Scripted = string | Error;
 
 /** Answers each call from a per-role queue, keyed by the call's correlationId. */
@@ -122,6 +147,72 @@ describe('runMarketWrap', () => {
         expect(second.prompt).toContain(
             'paragraphs[1] (unsupported_fact): 에너지 업종은 내렸어요 | REVIEWER-REASON-MARKER'
         );
+    });
+
+    it('rewrites once on a writing-only draft and feeds the previous draft back with the keep-everything-else rule', async () => {
+        script(
+            [narrativeReply(CHOPPY_NARRATIVE), narrativeReply()],
+            [PASS, PASS]
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.narrative).toEqual(GOOD_NARRATIVE);
+        const [, second] = callsOf('market:wrap');
+        expect(second.prompt).toContain('Previous draft:');
+        expect(second.prompt).toContain(CHOPPY_NARRATIVE.summary);
+        expect(second.prompt).toContain('(writing): ');
+        expect(second.prompt).toContain(
+            'Fix only these and keep everything else'
+        );
+        expect(second.system).toContain('change only the flagged spots');
+        expect(second.system).toContain('Keep every other fact');
+    });
+
+    it('publishes on the final attempt when only writing issues remain, keeping them in verification', async () => {
+        script(
+            [
+                narrativeReply(CHOPPY_NARRATIVE),
+                narrativeReply(CHOPPY_NARRATIVE),
+            ],
+            [WRITING_FAIL, WRITING_FAIL]
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.narrative).toEqual(CHOPPY_NARRATIVE);
+        expect(result.verification.attempts).toHaveLength(2);
+        const last = result.verification.attempts[1];
+        expect(last.check?.issues.map(i => i.kind)).toEqual(['writing']);
+        expect(last.review?.issues.map(i => i.kind)).toEqual(['writing']);
+    });
+
+    it('still falls to data_only on the final attempt when a blocking issue sits next to a writing one', async () => {
+        script(
+            [
+                narrativeReply(CHOPPY_NARRATIVE),
+                narrativeReply(CHOPPY_NARRATIVE),
+            ],
+            [WRITING_FAIL, FAIL]
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(result.narrative).toBeNull();
+    });
+
+    it('does not publish a writing-only first attempt without trying a rewrite', async () => {
+        script(
+            [narrativeReply(CHOPPY_NARRATIVE), narrativeReply()],
+            [PASS, PASS]
+        );
+
+        await runMarketWrap(WRAP_INPUT);
+
+        expect(callsOf('market:wrap')).toHaveLength(2);
     });
 
     it('rewrites with the deterministic issues when the first draft fails the check', async () => {

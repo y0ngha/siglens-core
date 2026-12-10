@@ -106,6 +106,14 @@ export interface MarketWrapInput {
     readonly articles: readonly MarketWrapArticle[];
     /** What markets expect, by source. Absent or empty: no expectations paragraph. */
     readonly expectations?: readonly MarketWrapExpectation[];
+    /**
+     * Names of data sources the consumer could not load (`'earnings'`,
+     * `'ex_dividend'`, `'treasury'`, `'briefing'`, `'news'`, `'gold'`,
+     * `'expectations'`...). An empty section of the input for such a source means
+     * unknown, not none, so the writer must not say nothing is scheduled. Absent
+     * or empty: every source loaded.
+     */
+    readonly missing?: readonly string[];
 }
 
 /** One paragraph of the article. */
@@ -124,13 +132,19 @@ export interface MarketWrapNarrative {
     readonly paragraphs: readonly MarketWrapParagraph[];
 }
 
-/** What kind of defect an issue reports. */
+/**
+ * What kind of defect an issue reports. `writing` is soft (sentence count,
+ * length, connectives, line breaks, choppiness, over-explaining): it triggers a
+ * rewrite, but when only `writing` issues remain on the last attempt the article
+ * is published. Every other kind blocks.
+ */
 export type MarketWrapIssueKind =
     | 'unsupported_fact'
     | 'unsourced_cause'
     | 'number'
     | 'advice_or_prediction'
     | 'tone'
+    | 'writing'
     | 'other';
 
 /** One defect found in a draft, by the deterministic check or by the reviewer. */

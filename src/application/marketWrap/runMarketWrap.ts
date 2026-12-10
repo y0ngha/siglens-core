@@ -47,10 +47,15 @@ const UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
 async function runAttempt(
     input: MarketWrapInput,
     previousIssues: readonly MarketWrapIssue[] | undefined,
+    previousDraft: MarketWrapNarrative | null,
     signal: AbortSignal | undefined
 ): Promise<MarketWrapAttempt> {
     const narrative: MarketWrapNarrative | null = await callAndNormalize(
-        buildMarketWrapPrompt(input, previousIssues),
+        buildMarketWrapPrompt(
+            input,
+            previousIssues,
+            previousDraft ?? undefined
+        ),
         MARKET_WRAP_RESPONSE_SCHEMA,
         WRITE_CORRELATION_ID,
         signal,
@@ -79,6 +84,10 @@ async function runAttempt(
  * different prompt, so it fails closed: a reply it cannot read counts as `fail`.
  * There is no cache; the caller runs this once per session.
  *
+ * A `writing` issue (soft: sentence count, length, connectives, line breaks)
+ * triggers a rewrite like any other, but when only `writing` issues remain on the
+ * last attempt the draft is published with them kept in `verification`.
+ *
  * Returns `published` with the approved narrative, or `data_only` (`narrative:
  * null`) when no draft passed both the check and the review within two attempts.
  * A draft that cannot be parsed counts as a failed attempt.
@@ -96,6 +105,7 @@ export async function runMarketWrap(
 ): Promise<RunMarketWrapResult> {
     const attempts: MarketWrapAttempt[] = [];
     let previousIssues: readonly MarketWrapIssue[] | undefined;
+    let previousDraft: MarketWrapNarrative | null = null;
     const meta: Pick<RunMarketWrapResult, 'model' | 'promptVersions'> = {
         model: DEEPSEEK_V4_1_PRO_MODEL,
         promptVersions: {
@@ -105,7 +115,12 @@ export async function runMarketWrap(
     };
 
     for (let round = 0; round < MAX_ATTEMPTS; round++) {
-        const attempt = await runAttempt(input, previousIssues, options.signal);
+        const attempt = await runAttempt(
+            input,
+            previousIssues,
+            previousDraft,
+            options.signal
+        );
         attempts.push(attempt);
         if (
             attempt.narrative === null ||
@@ -113,9 +128,12 @@ export async function runMarketWrap(
             attempt.review === null
         ) {
             previousIssues = [UNUSABLE_DRAFT_ISSUE];
+            previousDraft = null;
             continue;
         }
-        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review);
+        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review, {
+            finalAttempt: round === MAX_ATTEMPTS - 1,
+        });
         if (outcome === 'publish') {
             return {
                 status: 'published',
@@ -126,6 +144,7 @@ export async function runMarketWrap(
         }
         if (outcome === 'data_only') break;
         previousIssues = [...attempt.check.issues, ...attempt.review.issues];
+        previousDraft = attempt.narrative;
     }
 
     return {

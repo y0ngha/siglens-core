@@ -37,6 +37,25 @@ describe('normalizeMarketWrap', () => {
         });
     });
 
+    it('keeps a single newline in the summary and bodies and collapses three or more', () => {
+        const result = normalizeMarketWrap({
+            summary: '지수가 올랐어요. \n 업종은 엇갈렸어요.',
+            paragraphs: [
+                paragraph('drivers', '가 올랐어요.\n\n\n\n나 내렸어요.'),
+            ],
+        });
+        expect(result).toEqual({
+            summary: '지수가 올랐어요.\n업종은 엇갈렸어요.',
+            paragraphs: [
+                {
+                    topic: 'drivers',
+                    body: '가 올랐어요.\n\n나 내렸어요.',
+                    sourceIds: [],
+                },
+            ],
+        });
+    });
+
     it('keeps at most six paragraphs', () => {
         const paragraphs = Array.from({ length: 9 }, (_, i) =>
             paragraph('macro', `본문 ${i}이에요.`)
@@ -197,6 +216,18 @@ describe('normalizeMarketWrapReview', () => {
         });
         expect(result.issues).toEqual([
             { where: 2, kind: 'tone', excerpt: 'x', reason: 'y' },
+        ]);
+    });
+
+    it('keeps the writing kind instead of turning it into other', () => {
+        const result = normalizeMarketWrapReview({
+            verdict: 'fail',
+            issues: [
+                { where: '1', kind: 'writing', excerpt: 'x', reason: 'y' },
+            ],
+        });
+        expect(result.issues).toEqual([
+            { where: 1, kind: 'writing', excerpt: 'x', reason: 'y' },
         ]);
     });
 

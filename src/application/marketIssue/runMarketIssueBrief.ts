@@ -47,10 +47,15 @@ const UNUSABLE_DRAFT_ISSUE: MarketIssueBriefIssue = {
 async function runAttempt(
     input: MarketIssueBriefInput,
     previousIssues: readonly MarketIssueBriefIssue[] | undefined,
+    previousDraft: MarketIssueBrief | null,
     signal: AbortSignal | undefined
 ): Promise<MarketIssueBriefAttempt> {
     const brief: MarketIssueBrief | null = await callAndNormalize(
-        buildMarketIssueBriefPrompt(input, previousIssues),
+        buildMarketIssueBriefPrompt(
+            input,
+            previousIssues,
+            previousDraft ?? undefined
+        ),
         MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA,
         WRITE_CORRELATION_ID,
         signal,
@@ -84,6 +89,10 @@ async function runAttempt(
  * own shape (title length, three sentences, at least one source). There is no
  * cache; the caller runs this once when an issue is published.
  *
+ * A `writing` issue (soft) triggers a rewrite like any other, but when only
+ * `writing` issues remain on the last attempt the brief is published with them
+ * kept in `verification`.
+ *
  * A draft that cannot be parsed counts as a failed attempt.
  *
  * @param input - The issue data, display-ready. Every number the brief may
@@ -99,6 +108,7 @@ export async function runMarketIssueBrief(
 ): Promise<RunMarketIssueBriefResult> {
     const attempts: MarketIssueBriefAttempt[] = [];
     let previousIssues: readonly MarketIssueBriefIssue[] | undefined;
+    let previousDraft: MarketIssueBrief | null = null;
     const meta: Pick<RunMarketIssueBriefResult, 'model' | 'promptVersions'> = {
         model: DEEPSEEK_V4_1_PRO_MODEL,
         promptVersions: {
@@ -108,7 +118,12 @@ export async function runMarketIssueBrief(
     };
 
     for (let round = 0; round < MAX_ATTEMPTS; round++) {
-        const attempt = await runAttempt(input, previousIssues, options.signal);
+        const attempt = await runAttempt(
+            input,
+            previousIssues,
+            previousDraft,
+            options.signal
+        );
         attempts.push(attempt);
         if (
             attempt.brief === null ||
@@ -116,9 +131,12 @@ export async function runMarketIssueBrief(
             attempt.review === null
         ) {
             previousIssues = [UNUSABLE_DRAFT_ISSUE];
+            previousDraft = null;
             continue;
         }
-        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review);
+        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review, {
+            finalAttempt: round === MAX_ATTEMPTS - 1,
+        });
         if (outcome === 'publish') {
             return {
                 status: 'published',
@@ -129,6 +147,7 @@ export async function runMarketIssueBrief(
         }
         if (outcome === 'data_only') break;
         previousIssues = [...attempt.check.issues, ...attempt.review.issues];
+        previousDraft = attempt.brief;
     }
 
     return {

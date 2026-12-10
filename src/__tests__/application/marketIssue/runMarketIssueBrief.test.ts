@@ -40,6 +40,24 @@ const FORMAL_BRIEF: MarketIssueBrief = {
         '미국 연방정부가 일부 기능을 멈췄습니다. 로이터는 상원이 임시 예산안 표결 일정을 잡았다고 전했어요. S&P 500 선물은 0.9% 내렸어요.',
 };
 
+/** A draft whose only defect is soft: a fourth sentence. */
+const CHOPPY_BRIEF: MarketIssueBrief = {
+    ...GOOD_BRIEF,
+    summary: `${GOOD_BRIEF.summary} 상원은 표결을 잡았어요.`,
+};
+
+const WRITING_FAIL = JSON.stringify({
+    verdict: 'fail',
+    issues: [
+        {
+            where: 'summary',
+            kind: 'writing',
+            excerpt: '상원은 표결을 잡았어요',
+            reason: 'WRITING-REASON-MARKER',
+        },
+    ],
+});
+
 type Scripted = string | Error;
 
 /** Answers each call from a per-role queue, keyed by the call's correlationId. */
@@ -69,6 +87,46 @@ beforeEach(() => {
 });
 
 describe('runMarketIssueBrief', () => {
+    it('rewrites a writing-only draft with the previous draft fed back, then publishes', async () => {
+        script([briefReply(CHOPPY_BRIEF), briefReply()], [PASS, PASS]);
+
+        const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.brief).toEqual(GOOD_BRIEF);
+        const [, second] = callsOf('market:issue-brief');
+        expect(second.prompt).toContain('Previous draft:');
+        expect(second.prompt).toContain(CHOPPY_BRIEF.summary);
+        expect(second.system).toContain('change only the flagged spots');
+    });
+
+    it('publishes on the final attempt when only writing issues remain', async () => {
+        script(
+            [briefReply(CHOPPY_BRIEF), briefReply(CHOPPY_BRIEF)],
+            [WRITING_FAIL, WRITING_FAIL]
+        );
+
+        const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.brief).toEqual(CHOPPY_BRIEF);
+        expect(
+            result.verification.attempts[1].check?.issues.map(i => i.kind)
+        ).toEqual(['writing']);
+    });
+
+    it('is rejected on the final attempt when a blocking issue sits next to a writing one', async () => {
+        script(
+            [briefReply(CHOPPY_BRIEF), briefReply(CHOPPY_BRIEF)],
+            [WRITING_FAIL, FAIL]
+        );
+
+        const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+        expect(result.status).toBe('rejected');
+        expect(result.brief).toBeNull();
+    });
+
     it('publishes a draft that passes the check and the review in one round', async () => {
         script([briefReply()], [PASS]);
 
