@@ -1,5 +1,6 @@
 import type { CallAnalysisAiOptions } from '@/application/analysis/types';
 import { MODEL_SPECS, supportsHardOff } from '@/domain/analysis/modelSpecs';
+import { defaultableResponseKeys } from '@/domain/analysis/responseSchemas';
 import type { ActiveModelId, ModelSpec } from '@/domain/types';
 import { resolveReasoningConfig } from '@/domain/types';
 import type {
@@ -153,12 +154,13 @@ export async function callAnalysisAi(
         warnPartialHardOff(model);
     }
 
+    const defaultable = defaultableResponseKeys(responseSchema);
     const raw = await generate();
     if (raw.trim() === '') {
         throw new Error('AI returned an empty response');
     }
     try {
-        return normalizeJsonResponse(raw, responseSchema);
+        return normalizeJsonResponse(raw, responseSchema, defaultable);
     } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
         // One fresh generation when the provider returned text that no salvage step
@@ -184,7 +186,7 @@ export async function callAnalysisAi(
         if (retried.trim() === '') {
             throw new Error('AI returned an empty response');
         }
-        return normalizeJsonResponse(retried, responseSchema);
+        return normalizeJsonResponse(retried, responseSchema, defaultable);
     }
 
     /**

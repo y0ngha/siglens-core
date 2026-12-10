@@ -17,6 +17,10 @@ import {
     TECHNICAL_RESPONSE_SCHEMA,
 } from '@/domain/analysis/responseSchemas';
 import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
+import { normalizeNewsAnalysisResponse } from '@/domain/analysis/normalizeNews';
+import { normalizeFundamentalAnalysisResponse } from '@/domain/analysis/normalizeFundamental';
+import { normalizeInvestorFlowsAnalysisResponse } from '@/domain/analysis/normalizeInvestorFlows';
+import { defaultableResponseKeys } from '@/domain/analysis/responseSchemas';
 
 describe('normalizeJsonResponse', () => {
     it('removes json code fence only when both start and end markers are present', () => {
@@ -327,7 +331,7 @@ describe('normalizeJsonResponse — real response schemas', () => {
     });
 
     it('still rejects an overall reply that leaves out a non-nullable key', () => {
-        const { riskFactorsKo: _omitted, ...rest } = overallReply;
+        const { headlineKo: _omitted, ...rest } = overallReply;
 
         expect(() =>
             normalizeJsonResponse(JSON.stringify(rest), OVERALL_RESPONSE_SCHEMA)
@@ -403,5 +407,163 @@ describe('responseSchemaKeys', () => {
             properties: [],
             nullable: [],
         });
+    });
+});
+
+describe('normalizeJsonResponse — defaultable keys of the real schemas', () => {
+    const run = (reply: object, schema: object) =>
+        normalizeJsonResponse(
+            JSON.stringify(reply),
+            schema,
+            defaultableResponseKeys(schema)
+        );
+
+    const newsReply = {
+        currentDriverKo: '금리 동결 기대',
+        keyEventsKo: ['실적 발표'],
+        upcomingEventsKo: ['FOMC'],
+        overallSentiment: 'bullish',
+    };
+
+    it('accepts a news reply without overallSentiment and normalizes it to neutral', () => {
+        const { overallSentiment: _omitted, ...rest } = newsReply;
+
+        const text = run(rest, NEWS_RESPONSE_SCHEMA);
+
+        expect(normalizeNewsAnalysisResponse(JSON.parse(text))).toEqual({
+            ...rest,
+            overallSentiment: 'neutral',
+        });
+    });
+
+    it('accepts a news reply without the event lists, defaulting them to []', () => {
+        const text = run(
+            { currentDriverKo: '금리', overallSentiment: 'bearish' },
+            NEWS_RESPONSE_SCHEMA
+        );
+
+        const result = normalizeNewsAnalysisResponse(JSON.parse(text));
+
+        expect(result.keyEventsKo).toEqual([]);
+        expect(result.upcomingEventsKo).toEqual([]);
+        expect(result.overallSentiment).toBe('bearish');
+    });
+
+    it('still rejects a news reply without currentDriverKo', () => {
+        const { currentDriverKo: _omitted, ...rest } = newsReply;
+
+        expect(() => run(rest, NEWS_RESPONSE_SCHEMA)).toThrow(
+            /missing required keys: currentDriverKo$/
+        );
+    });
+
+    it('still rejects a news-card reply that leaves out any essential key', () => {
+        const card = {
+            titleKo: 't',
+            bodyKo: null,
+            summaryKo: 's',
+            sentiment: 'neutral',
+            category: 'other',
+            priceImpact: 'low',
+        };
+        for (const key of [
+            'summaryKo',
+            'sentiment',
+            'category',
+            'priceImpact',
+        ]) {
+            const { [key]: _omitted, ...rest } = card as Record<
+                string,
+                unknown
+            >;
+            expect(() => run(rest, NEWS_CARD_RESPONSE_SCHEMA)).toThrow(
+                IncompleteJsonResponseError
+            );
+        }
+    });
+
+    it('accepts fundamental and overall replies without riskFactorsKo', () => {
+        const fundamental = run(
+            {
+                overallConclusionKo: '결론',
+                categoryAssessments: [],
+                overallSentiment: 'neutral',
+            },
+            FUNDAMENTAL_RESPONSE_SCHEMA
+        );
+        expect(
+            normalizeFundamentalAnalysisResponse(JSON.parse(fundamental))
+                .riskFactorsKo
+        ).toEqual([]);
+
+        const overall = run(
+            {
+                headlineKo: 'h',
+                technicalBulletsKo: [],
+                fundamentalBulletsKo: [],
+                newsBulletsKo: [],
+                optionsBulletsKo: [],
+                financialsBulletsKo: [],
+                integratedConclusionKo: 'c',
+                scenarios: [],
+            },
+            OVERALL_RESPONSE_SCHEMA
+        );
+        expect(
+            normalizeOverallAnalysisResponse(JSON.parse(overall)).riskFactorsKo
+        ).toEqual([]);
+    });
+
+    it('accepts an investor-flows reply without dataNotesKo but not without summaryKo', () => {
+        const reply = {
+            summaryKo: '요약',
+            axisInterpretations: [],
+            keySignalsKo: [],
+            risksKo: [],
+        };
+        const text = run(reply, INVESTOR_FLOWS_RESPONSE_SCHEMA);
+        expect(
+            normalizeInvestorFlowsAnalysisResponse(JSON.parse(text)).dataNotesKo
+        ).toEqual([]);
+
+        const { summaryKo: _omitted, ...noSummary } = reply;
+        expect(() => run(noSummary, INVESTOR_FLOWS_RESPONSE_SCHEMA)).toThrow(
+            IncompleteJsonResponseError
+        );
+    });
+
+    it('does not let a truncated (jsonrepair) reply skip a defaultable key', () => {
+        const truncated =
+            '{"currentDriverKo":"금리","keyEventsKo":["a"],"upcomingEventsKo":["b"';
+
+        expect(() =>
+            normalizeJsonResponse(
+                truncated,
+                NEWS_RESPONSE_SCHEMA,
+                defaultableResponseKeys(NEWS_RESPONSE_SCHEMA)
+            )
+        ).toThrow(IncompleteJsonResponseError);
+    });
+
+    it('keeps every required key strict for a schema with no defaultable keys', () => {
+        expect(defaultableResponseKeys(NEWS_CARD_RESPONSE_SCHEMA)).toEqual([]);
+        expect(defaultableResponseKeys(undefined)).toEqual([]);
+        expect(defaultableResponseKeys({})).toEqual([]);
+    });
+
+    it('only lists keys the schema actually requires', () => {
+        for (const schema of [
+            NEWS_RESPONSE_SCHEMA,
+            FUNDAMENTAL_RESPONSE_SCHEMA,
+            FINANCIALS_RESPONSE_SCHEMA,
+            INVESTOR_FLOWS_RESPONSE_SCHEMA,
+            OVERALL_RESPONSE_SCHEMA,
+            OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
+            TECHNICAL_RESPONSE_SCHEMA,
+        ]) {
+            for (const key of defaultableResponseKeys(schema)) {
+                expect(schema.required).toContain(key);
+            }
+        }
     });
 });

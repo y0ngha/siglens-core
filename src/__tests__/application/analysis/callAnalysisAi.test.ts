@@ -28,7 +28,10 @@ import {
     DEEPSEEK_FALLBACK_MODEL,
 } from '@/application/analysis/callAnalysisAi';
 import { UserApiKeyMissingError } from '@/application/byok/errors';
-import { OVERALL_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
+import {
+    NEWS_RESPONSE_SCHEMA,
+    OVERALL_RESPONSE_SCHEMA,
+} from '@/domain/analysis/responseSchemas';
 import type { ActiveModelId } from '@/domain/types';
 import * as serverKeysModule from '@/infrastructure/ai/serverKeys';
 import { callClaudeWithRetry } from '@/infrastructure/ai/retry/anthropicRetry';
@@ -513,6 +516,26 @@ describe('callAnalysisAi — 파싱 불가 응답 1회 재생성', () => {
                     responseSchema: OVERALL_RESPONSE_SCHEMA,
                 })
             ).resolves.toBe(overallReply);
+
+            expect(callDeepSeekWithRetry).toHaveBeenCalledTimes(1);
+        });
+
+        it('accepts a news reply without overallSentiment on the first call', async () => {
+            const reply = JSON.stringify({
+                currentDriverKo: 'd',
+                keyEventsKo: [],
+                upcomingEventsKo: [],
+            });
+            vi.mocked(callDeepSeekWithRetry).mockResolvedValueOnce(reply);
+
+            await expect(
+                callAnalysisAi({
+                    prompt: 'p',
+                    model: DEEPSEEK_FREE,
+                    tier: 'free',
+                    responseSchema: NEWS_RESPONSE_SCHEMA,
+                })
+            ).resolves.toBe(reply);
 
             expect(callDeepSeekWithRetry).toHaveBeenCalledTimes(1);
         });
