@@ -131,6 +131,7 @@ export { runFinancialsAnalysis } from './application/financials/runFinancialsAna
 
 // Overall analysis use-cases
 export { peekOverallAnalysisCache } from './application/overall/peekOverallAnalysisCache';
+export type { PeekOverallOptions } from './application/overall/peekOverallAnalysisCache';
 
 // Agent chat (ai.siglens.io) — application use-case
 export { runAgentTurn } from './application/agent/runAgentTurn';
@@ -823,6 +824,7 @@ export type {
     AnalysisMarketContextEvent,
     AnalysisMarketContextIssue,
     AnalysisMarketContextKind,
+    AnalysisMarketContextOptionsMove,
     AnalysisMarketContextOutcome,
     CompareToConsensusInput,
     ConsensusComparison,

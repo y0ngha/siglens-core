@@ -291,7 +291,8 @@ export interface SubmitAnalysisOptions
      * block, which already rounds figures to coarse steps (so a small move keeps the key). A
      * context that prints nothing adds no segment: omitted, `{}` or with no event inside the
      * window, the prompt and the key are byte-identical to a run without this option. The peek
-     * pointer ignores it, like `priorAnalyses` and `marketEvents`. Pass the same context to the
+     * pointer carries the same segment: `peekAnalysisCache` takes `marketContext` (and the same `now`
+     * and `assetClass`) in its options to read it. Pass the same context to the
      * standalone call and to the overall pipeline's `technical` options, or to neither.
      */
     marketContext?: AnalysisMarketContext;

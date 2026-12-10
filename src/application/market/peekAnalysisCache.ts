@@ -1,4 +1,6 @@
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import type { CacheOptions } from '@/application/types';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import {
     EMPTY_ANALYSIS_FALLBACK_SUMMARY,
     normalizeCachedAnalysisResponse,
@@ -8,6 +10,7 @@ import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import { DEFAULT_TIER, TIER_CONFIG, isTimeframeAllowed } from '@/domain/tier';
 import type {
     AnalysisResponse,
+    AssetClass,
     FilteredAnalysisResult,
     ModelId,
     PositionBucket,
@@ -54,6 +57,20 @@ export function isEmptyAnalysis(result: AnalysisResponse): boolean {
 export interface PeekAnalysisOptions extends CacheOptions {
     /** `benchmark.symbol` the writer was given for this symbol; omit when it was given none. */
     benchmarkSymbol?: string;
+    /**
+     * The `marketContext` the writer (`runAnalysis`) was given. The peek renders the same chart
+     * block and reads the pointer keyed by its digest (`:mctx=`); omitted, or a context that prints
+     * nothing, reads the context-free pointer.
+     */
+    marketContext?: AnalysisMarketContext;
+    /**
+     * The instant the block's event window is cut from. The writer reads the clock once at the
+     * call; pass the same value when you have it. Omitted, the clock at the peek is used, which
+     * matches a writer that ran the same UTC day (the window starts at that day's 00:00 UTC).
+     */
+    now?: Date;
+    /** The writer's `assetClass`; omitted = `'equity'`. A crypto chart also prints DVOL and funding. */
+    assetClass?: AssetClass;
 }
 
 /**
@@ -125,7 +142,9 @@ export interface PeekAnalysisOptions extends CacheOptions {
  *
  * @see runAnalysis
  *
- * @param options - Optional `{ cache, benchmarkSymbol }`. `cache`: injection; omitted → the Upstash
+ * @param options - Optional `{ cache, benchmarkSymbol, marketContext, now, assetClass }`. `marketContext` / `now` /
+ *   `assetClass` must match the writer's: the peek key carries the digest of the rendered block (`:mctx=`), so a
+ *   peek without the writer's context misses a context-bearing entry. `cache`: injection; omitted → the Upstash
  *   cache from env, `null` → no cache (see {@link CacheOptions}). `benchmarkSymbol`: the `symbol` of the
  *   `benchmark` the writer (`runAnalysis`) was given for this symbol; omit when it was given none.
  *   Part of the peek key (`:bm=`), so a peek made with a different benchmark than the writer's
@@ -149,6 +168,13 @@ export async function peekAnalysisCache(
     if (cache === null) return null;
 
     const effectiveModelId = modelId ?? DEFAULT_ANALYSIS_MODEL_ID;
+    const { fingerprint: marketContextFingerprint } =
+        prepareAnalysisMarketContext(options?.marketContext, {
+            kind: 'chart',
+            now: options?.now ?? new Date(),
+            timeframe,
+            assetClass: options?.assetClass,
+        });
     // Reads the peek pointer, not the exact key — see buildAnalysisPeekCacheKey
     // for why the exact key is unreachable from a read-only caller.
     const cacheKey = buildAnalysisPeekCacheKey(
@@ -159,7 +185,8 @@ export async function peekAnalysisCache(
         reasoning,
         positionBucket,
         locale,
-        options?.benchmarkSymbol
+        options?.benchmarkSymbol,
+        marketContextFingerprint
     );
 
     const cached = await cache

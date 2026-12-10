@@ -46,6 +46,67 @@ describe('renderOutcomeBuckets', () => {
 });
 
 describe('renderAnalysisMarketContext', () => {
+    describe('window anchor', () => {
+        const render = (
+            kind: 'chart' | 'overall',
+            now: Date,
+            context: AnalysisMarketContext
+        ) =>
+            renderAnalysisMarketContext(context, {
+                kind,
+                now,
+                timeframe: '1Day',
+            });
+        // An event at 12:00 UTC sits between the two same-day instants.
+        const midday = { events: [event({ at: '2026-12-14T12:00:00Z' })] };
+        const morning = new Date('2026-12-14T00:00:00Z');
+        const lastMs = new Date('2026-12-14T23:59:59.999Z');
+
+        it.each(['chart', 'overall'] as const)(
+            'prints identical %s bytes for any instant of one UTC day, across an event boundary',
+            kind => {
+                const a = render(kind, morning, midday);
+                expect(a).not.toBe('');
+                expect(a).toContain('2026-12-14 12:00 UTC');
+                expect(
+                    render(kind, new Date('2026-12-14T11:59:00Z'), midday)
+                ).toBe(a);
+                expect(
+                    render(kind, new Date('2026-12-14T12:01:00Z'), midday)
+                ).toBe(a);
+                expect(render(kind, lastMs, midday)).toBe(a);
+            }
+        );
+
+        it.each(['chart', 'overall'] as const)(
+            'tells the %s prompt that a listed event already behind the latest bar has happened',
+            kind => {
+                const block = render(kind, morning, midday);
+                expect(block).toContain(
+                    'already behind the latest bar has happened'
+                );
+                expect(block).toContain('never as an upcoming risk');
+            }
+        );
+
+        it('drops an event of the previous UTC day and may differ the next day', () => {
+            const next = new Date('2026-12-15T00:00:00Z');
+            expect(render('chart', next, midday)).toBe('');
+            expect(render('chart', morning, midday)).not.toBe(
+                render('chart', next, midday)
+            );
+        });
+
+        it('keeps the window end the same for the whole day', () => {
+            const edgeEvent = {
+                events: [event({ at: '2026-12-15T00:00:00Z' })],
+            };
+            const a = render('chart', morning, edgeEvent);
+            expect(a).not.toBe('');
+            expect(render('chart', lastMs, edgeEvent)).toBe(a);
+        });
+    });
+
     it.each(['chart', 'overall', 'news'] as const)(
         'is empty for %s without a context or with an empty one',
         kind => {
@@ -74,7 +135,7 @@ describe('renderAnalysisMarketContext', () => {
             const block = chart(full);
             expect(block.split('\n')).toHaveLength(1);
             expect(block).toContain('Schedule risk inside the analysis window');
-            expect(block).toContain('FOMC 금리 결정 (2026-12-17)');
+            expect(block).toContain('FOMC 금리 결정 (2026-12-17 19:00 UTC)');
             expect(block).toContain('never changes the chart verdict');
             expect(block).not.toMatch(/%|±|관세|DVOL|funding/i);
         });
@@ -100,13 +161,27 @@ describe('renderAnalysisMarketContext', () => {
         });
 
         it('includes the edges of the window', () => {
+            const dayStartMs = Date.UTC(2026, 11, 14);
             const edge = new Date(
-                NOW.getTime() + ANALYSIS_EVENT_HORIZON_MS['1Day']
+                dayStartMs + ANALYSIS_EVENT_HORIZON_MS['1Day']
             ).toISOString();
             expect(
                 chart({ events: [event({ at: NOW.toISOString() })] })
             ).not.toBe('');
             expect(chart({ events: [event({ at: edge })] })).not.toBe('');
+            expect(
+                chart({
+                    events: [
+                        event({
+                            at: new Date(
+                                dayStartMs +
+                                    ANALYSIS_EVENT_HORIZON_MS['1Day'] +
+                                    1
+                            ).toISOString(),
+                        }),
+                    ],
+                })
+            ).toBe('');
         });
 
         it('drops an event with an unparseable time or an empty label', () => {
@@ -131,7 +206,7 @@ describe('renderAnalysisMarketContext', () => {
             const b = event();
             expect(chart({ events: [b, a] })).toBe(chart({ events: [a, b] }));
             expect(chart({ events: [b, a] })).toContain(
-                'CPI (2026-12-15); FOMC 금리 결정 (2026-12-17)'
+                'CPI (2026-12-15 13:30 UTC); FOMC 금리 결정 (2026-12-17 19:00 UTC)'
             );
         });
 
@@ -158,11 +233,106 @@ describe('renderAnalysisMarketContext', () => {
         it('prints events with outcomes, the implied move and the issues for an equity', () => {
             const block = overall(full);
             expect(block).toContain(
-                '- FOMC 금리 결정 (2026-12-17, source kind: futures) | outcomes: 동결 25%, 25bp 인하 75%'
+                '- FOMC 금리 결정 (2026-12-17 19:00 UTC, source kind: futures) | outcomes: 동결 25%, 25bp 인하 75%'
             );
             expect(block).toContain('Options-implied move: about ±3.5%');
             expect(block).toContain('관세 협상 재개 (trade)');
             expect(block).not.toMatch(/DVOL|funding/i);
+        });
+
+        describe('options-implied move with its expiry', () => {
+            const move = (
+                over: Partial<{
+                    impliedMovePct: number;
+                    expiry: string;
+                }> = {}
+            ) => ({
+                impliedMovePct: 3.7,
+                expiry: '2026-12-19',
+                ...over,
+            });
+
+            it('prints the expiry date and no days left', () => {
+                const block = overall({ optionsImpliedMove: move() });
+                expect(block).toContain(
+                    'Options-implied move: about ±3.5% (expiry 2026-12-19)'
+                );
+                expect(block).not.toMatch(/days|일 남음|옵션 내재/);
+            });
+
+            it('takes precedence over the number-only field', () => {
+                const block = overall({
+                    optionsImpliedMovePct: 9,
+                    optionsImpliedMove: move(),
+                });
+                expect(block).toContain('±3.5% (expiry 2026-12-19)');
+                expect(block).not.toContain('±9.0%');
+            });
+
+            it('keeps the number-only form without an expiry', () => {
+                const block = overall({ optionsImpliedMovePct: 3.7 });
+                expect(block).toContain('Options-implied move: about ±3.5%');
+                expect(block).not.toContain('expiry');
+            });
+
+            it.each([
+                ['an invalid date', { expiry: '2026-02-30' }],
+                ['a non-ISO date', { expiry: '12/19/2026' }],
+            ])('prints the move without an expiry for %s', (_label, over) => {
+                const block = overall({ optionsImpliedMove: move(over) });
+                expect(block).toContain('Options-implied move: about ±3.5%');
+                expect(block).not.toContain('expiry');
+            });
+
+            it('falls back to the number-only field when the figure is unusable', () => {
+                const block = overall({
+                    optionsImpliedMovePct: 4,
+                    optionsImpliedMove: move({ impliedMovePct: 0 }),
+                });
+                expect(block).toContain('Options-implied move: about ±4.0%');
+            });
+
+            it('prints nothing for an unusable figure without a fallback', () => {
+                expect(
+                    overall({
+                        optionsImpliedMove: move({
+                            impliedMovePct: Number.NaN,
+                        }),
+                    })
+                ).toBe('');
+                expect(overall({ optionsImpliedMove: null })).toBe('');
+            });
+
+            it('is left out for a crypto asset', () => {
+                expect(overall({ optionsImpliedMove: move() }, 'crypto')).toBe(
+                    ''
+                );
+            });
+
+            it('changes the block when the expiry changes', () => {
+                const base = overall({ optionsImpliedMove: move() });
+                expect(
+                    overall({
+                        optionsImpliedMove: move({ expiry: '2026-12-26' }),
+                    })
+                ).not.toBe(base);
+            });
+        });
+
+        it('limits the schedule-risk instruction to the events printed in this block', () => {
+            const block = overall(full);
+            expect(block).toContain(
+                'When a scheduled event listed in this section is relevant'
+            );
+            expect(block).toContain(
+                'covers only the events printed in this section'
+            );
+            expect(block).toContain(
+                'Never treat an earnings date or any other date from another section of this prompt as market-context schedule risk'
+            );
+            expect(block).toContain(
+                'when no event is printed here, write no schedule risk from this section'
+            );
         });
 
         it('prints the crypto readings and no implied move for a crypto asset', () => {

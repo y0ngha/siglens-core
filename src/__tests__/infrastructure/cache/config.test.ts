@@ -1048,6 +1048,36 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         ).toBe(`${legacy}:reason=on`);
     });
 
+    it('buildOverallPeekCacheKey: market-context digest is the last segment, and absent it the key is unchanged', () => {
+        const plain = buildOverallPeekCacheKey(
+            'AAPL',
+            '1Day',
+            'gemini-4-hydrogen',
+            true,
+            'en'
+        );
+        expect(
+            buildOverallPeekCacheKey(
+                'AAPL',
+                '1Day',
+                'gemini-4-hydrogen',
+                true,
+                'en',
+                undefined
+            )
+        ).toBe(plain);
+        expect(
+            buildOverallPeekCacheKey(
+                'AAPL',
+                '1Day',
+                'gemini-4-hydrogen',
+                true,
+                'en',
+                'abc123'
+            )
+        ).toBe(`${plain}:mctx=abc123`);
+    });
+
     it('buildOverallPeekCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
         const legacy = buildOverallPeekCacheKey(
             'AAPL',

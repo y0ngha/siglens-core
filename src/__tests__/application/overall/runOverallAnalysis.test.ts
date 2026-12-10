@@ -11,7 +11,9 @@ vi.mock('@/application/usage');
 vi.mock('@/application/fundamental/runFundamentalAnalysis');
 vi.mock('@/application/options/runOptionsAnalysis');
 
+import { peekOverallAnalysisCache } from '@/application/overall/peekOverallAnalysisCache';
 import { runOverallAnalysis } from '@/application/overall/runOverallAnalysis';
+import type { CacheProvider } from '@/domain/ports/cache';
 import { CRYPTO_SESSION } from '@/domain/session';
 import { makeKrSession } from '../../helpers/krSession';
 import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
@@ -1995,6 +1997,95 @@ describe('runOverallAnalysis', () => {
             expect(await keyOfRun(fomc('동결 30%, 25bp 인하 70%'))).not.toBe(
                 base
             );
+        });
+
+        describe('peekOverallAnalysisCache reads what the run wrote', () => {
+            const peekWrittenBy = async (
+                written: AnalysisMarketContext | undefined,
+                peeked: AnalysisMarketContext | undefined,
+                now: Date | undefined = NOW
+            ) => {
+                mockCacheSet.mockClear();
+                await run(written);
+                const store = new Map<string, unknown>(
+                    mockCacheSet.mock.calls.map(call => [
+                        call[0] as string,
+                        call[1],
+                    ])
+                );
+                return peekOverallAnalysisCache(
+                    'AAPL',
+                    'Apple Inc.',
+                    '1Day',
+                    'deepseek-v4.1-flash',
+                    undefined,
+                    'member',
+                    undefined,
+                    undefined,
+                    {
+                        cache: {
+                            get: async <T>(key: string) =>
+                                (store.get(key) as T | undefined) ?? null,
+                            set: async () => undefined,
+                            delete: async () => undefined,
+                        } as unknown as CacheProvider,
+                        marketContext: peeked,
+                        now,
+                    }
+                );
+            };
+
+            it('hits with the same context and the clock the run used', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%, 25bp 인하 75%'),
+                        fomc('동결 25%, 25bp 인하 75%')
+                    )
+                ).not.toBeNull();
+            });
+
+            it('hits while the probabilities stay in their 5-point bucket', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%, 25bp 인하 75%'),
+                        fomc('동결 23%, 25bp 인하 77%')
+                    )
+                ).not.toBeNull();
+            });
+
+            it('misses without the context', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%, 25bp 인하 75%'),
+                        undefined
+                    )
+                ).toBeNull();
+            });
+
+            it('misses another bucket', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%, 25bp 인하 75%'),
+                        fomc('동결 30%, 25bp 인하 70%')
+                    )
+                ).toBeNull();
+            });
+
+            it('misses when the peek clock puts the event outside the window', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%, 25bp 인하 75%'),
+                        fomc('동결 25%, 25bp 인하 75%'),
+                        new Date('2026-12-30T00:00:00Z')
+                    )
+                ).toBeNull();
+            });
+
+            it('a context-free peek still hits a context-free run', async () => {
+                expect(
+                    await peekWrittenBy(undefined, undefined)
+                ).not.toBeNull();
+            });
         });
 
         it('treats a crypto run as crypto: readings in, implied move out', async () => {
