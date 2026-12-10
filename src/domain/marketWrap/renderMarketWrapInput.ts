@@ -1,11 +1,14 @@
 import type {
+    MarketWrapActiveIssue,
+    MarketWrapArticle,
     MarketWrapExpectation,
     MarketWrapInput,
     MarketWrapRow,
     MarketWrapScheduleItem,
 } from '@/domain/marketWrap/types';
 
-const NONE_LINE = '- (none)';
+/** @internal */
+export const NONE_LINE = '- (none)';
 
 function renderRow(row: MarketWrapRow): string {
     const change = row.changePct === null ? '' : ` (${row.changePct})`;
@@ -13,7 +16,8 @@ function renderRow(row: MarketWrapRow): string {
     return `- ${row.label}: ${row.value}${change}${note}`;
 }
 
-function renderRows(rows: readonly MarketWrapRow[]): string[] {
+/** @internal */
+export function renderRows(rows: readonly MarketWrapRow[]): string[] {
     return rows.length === 0 ? [NONE_LINE] : rows.map(renderRow);
 }
 
@@ -23,7 +27,10 @@ function renderScheduleItem(item: MarketWrapScheduleItem): string {
         : `- ${item.label}: ${item.detail}`;
 }
 
-function renderSchedule(items: readonly MarketWrapScheduleItem[]): string[] {
+/** @internal */
+export function renderSchedule(
+    items: readonly MarketWrapScheduleItem[]
+): string[] {
     return items.length === 0 ? [NONE_LINE] : items.map(renderScheduleItem);
 }
 
@@ -48,7 +55,9 @@ function renderExpectation(expectation: MarketWrapExpectation): string {
 }
 
 /** The section is left out, not printed as `(none)`, so an input without expectations renders as it always did. */
-function renderExpectations(input: MarketWrapInput): string[] {
+export function renderExpectations(
+    input: Pick<MarketWrapInput, 'expectations'>
+): string[] {
     const expectations = input.expectations ?? [];
     if (expectations.length === 0) return [];
     return [
@@ -58,8 +67,35 @@ function renderExpectations(input: MarketWrapInput): string[] {
     ];
 }
 
+/**
+ * @internal
+ * The active-issues section, left out when there are none so an input without
+ * `activeIssues` renders as it always did. The rule travels with the data (the
+ * system prompts do not change), and the reviewer reads the same block.
+ *
+ * @param paragraph - The paragraph topic that may mention issues.
+ */
+export function renderActiveIssues(
+    input: { readonly activeIssues?: readonly MarketWrapActiveIssue[] },
+    paragraph: 'drivers' | 'today_schedule'
+): string[] {
+    const issues = input.activeIssues ?? [];
+    if (issues.length === 0) return [];
+    return [
+        '## Active issues (ongoing market issues; not articles, no outlet, no id)',
+        `Rule: the ${paragraph} paragraph may name at most 2 of these issues by title and may state only facts printed in that issue's summary. Add no fact beyond the summary, give no cause or outlook for an issue, and write no other paragraph about them. Skip them entirely when that paragraph is not written. They have no sourceIds. Any claim about an issue that its summary does not print is an unsupported fact.`,
+        ...issues.map(
+            issue =>
+                `- ${issue.title} (topic: ${issue.topic}, first seen ${issue.firstSeenAt}): ${issue.summary}`
+        ),
+        '',
+    ];
+}
+
 /** Left out when nothing is missing, so an input without `missing` renders as it always did. */
-function renderMissing(input: MarketWrapInput): string[] {
+export function renderMissing(
+    input: Pick<MarketWrapInput, 'missing'>
+): string[] {
     const missing = input.missing ?? [];
     if (missing.length === 0) return [];
     return [
@@ -85,9 +121,12 @@ function renderEarlierSummaries(input: MarketWrapInput): string[] {
     return lines.length === 0 ? [NONE_LINE] : lines;
 }
 
-function renderArticles(input: MarketWrapInput): string[] {
-    if (input.articles.length === 0) return [NONE_LINE];
-    return input.articles.flatMap(article => [
+/** @internal */
+export function renderArticles(
+    articles: readonly MarketWrapArticle[]
+): string[] {
+    if (articles.length === 0) return [NONE_LINE];
+    return articles.flatMap(article => [
         `[id: ${article.id}] outlet: ${article.publisher}`,
         `title: ${article.title}`,
         `summary: ${article.summary}`,
@@ -137,10 +176,11 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         '',
         ...renderExpectations(input),
         ...renderMissing(input),
+        ...renderActiveIssues(input, 'drivers'),
         '## Earlier summaries (not sources for a cause)',
         ...renderEarlierSummaries(input),
         '',
         '## Articles (the only sources for a cause)',
-        ...renderArticles(input),
+        ...renderArticles(input.articles),
     ].join('\n');
 }

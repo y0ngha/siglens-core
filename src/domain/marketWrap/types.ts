@@ -5,9 +5,19 @@
  * numbers from it and never computes any.
  */
 
-/** What one paragraph of the article is about. */
+/** Which article of the day: the after-the-close wrap-up or the short pre-open one. */
+export type MarketWrapSession = 'close' | 'preopen';
+
+/** What one paragraph of the after-the-close article is about. */
 export type MarketWrapTopic =
     'drivers' | 'sectors_stocks' | 'macro' | 'expectations' | 'next_session';
+
+/**
+ * What one paragraph of the pre-open article is about. `expectations` is shared
+ * with {@link MarketWrapTopic}.
+ */
+export type MarketWrapPreopenTopic =
+    'overnight_futures' | 'premarket' | 'today_schedule' | 'expectations';
 
 /** One table row: an index, a sector, an asset or a rate. */
 export interface MarketWrapRow {
@@ -84,8 +94,21 @@ export interface MarketWrapExpectation {
     readonly reflection: string | null;
 }
 
+/** An ongoing major market issue the consumer already tracks. */
+export interface MarketWrapActiveIssue {
+    readonly title: string;
+    /** The only facts the article may state about the issue. */
+    readonly summary: string;
+    /** Issue category, as the consumer names it. */
+    readonly topic: string;
+    /** When the issue was first seen, already formatted. */
+    readonly firstSeenAt: string;
+}
+
 /** Everything the writer is allowed to know about one session. */
 export interface MarketWrapInput {
+    /** Absent or `'close'`: the after-the-close wrap-up. The pre-open article takes {@link MarketWrapPreopenInput}. */
+    readonly session?: 'close';
     /** Date label of the session, e.g. `12월 9일`. */
     readonly dateLabel: string;
     /** `true` when the regular session ended early. */
@@ -114,23 +137,94 @@ export interface MarketWrapInput {
      * or empty: every source loaded.
      */
     readonly missing?: readonly string[];
+    /**
+     * Ongoing major issues. Absent or empty: no issues block. The article may
+     * name at most 2 by title (the drivers paragraph of a close article, the
+     * today_schedule paragraph of a pre-open one), with only the facts of the
+     * issue's `summary`.
+     */
+    readonly activeIssues?: readonly MarketWrapActiveIssue[];
 }
 
+/** Where the previous session closed, as one recap line. */
+export interface MarketWrapPreviousClose {
+    /** One-line recap of the previous session, already phrased (numbers as displayed). */
+    readonly summary: string;
+    /** Link to the recap article. For the consumer; the model never sees it. */
+    readonly url?: string;
+}
+
+/**
+ * Everything the pre-open writer is allowed to know before the regular session
+ * of one day opens. Same convention as {@link MarketWrapInput}: every number is a
+ * finished display string.
+ */
+export interface MarketWrapPreopenInput {
+    readonly session: 'preopen';
+    /** Date label of the session that is about to open, e.g. `12월 10일`. */
+    readonly dateLabel: string;
+    /** `true` when today's regular session ends early. */
+    readonly earlyClose: boolean;
+    /** Index futures (ES, NQ, YM, RTY) against the previous close. */
+    readonly futures: readonly MarketWrapRow[];
+    /** Pre-market movers. A cause may be written only from `articles`. */
+    readonly premarketMovers?: readonly MarketWrapRow[];
+    /** Today's schedule: economic releases in Korean time, earnings before the open, ex-dividends. `dateLabel` is today's date. */
+    readonly today: MarketWrapNextSession;
+    /** One-line recap of the previous session, or absent. */
+    readonly previousClose?: MarketWrapPreviousClose;
+    /** What markets expect, by source. Absent or empty: no expectations paragraph. */
+    readonly expectations?: readonly MarketWrapExpectation[];
+    /** The only sources a cause may come from. Absent: none. */
+    readonly articles?: readonly MarketWrapArticle[];
+    /** Names of data sources the consumer could not load; same meaning as {@link MarketWrapInput.missing}. */
+    readonly missing?: readonly string[];
+    /**
+     * Ongoing major issues. Absent or empty: no issues block. The article may
+     * name at most 2 by title (the drivers paragraph of a close article, the
+     * today_schedule paragraph of a pre-open one), with only the facts of the
+     * issue's `summary`.
+     */
+    readonly activeIssues?: readonly MarketWrapActiveIssue[];
+}
+
+/** The input of either article. */
+export type MarketWrapSessionInput = MarketWrapInput | MarketWrapPreopenInput;
+
 /** One paragraph of the article. */
-export interface MarketWrapParagraph {
-    readonly topic: MarketWrapTopic;
+export interface MarketWrapParagraph<
+    T extends MarketWrapTopic | MarketWrapPreopenTopic = MarketWrapTopic,
+> {
+    readonly topic: T;
     readonly body: string;
     /** Ids of the input articles this paragraph relies on (empty when none). */
     readonly sourceIds: readonly string[];
 }
 
 /** The article text the model writes. The title is built by the consumer, never by the model. */
-export interface MarketWrapNarrative {
+export interface MarketWrapNarrative<
+    T extends MarketWrapTopic | MarketWrapPreopenTopic = MarketWrapTopic,
+> {
     /** At most 5 sentences, at most 2 per line (single newline). */
     readonly summary: string;
-    /** 3 to 6 paragraphs. */
-    readonly paragraphs: readonly MarketWrapParagraph[];
+    /** 3 to 6 paragraphs (2 to 4 for the pre-open article). */
+    readonly paragraphs: readonly MarketWrapParagraph<T>[];
 }
+
+/** @internal A paragraph of either article. */
+export type MarketWrapAnyParagraph = MarketWrapParagraph<
+    MarketWrapTopic | MarketWrapPreopenTopic
+>;
+
+/** @internal A narrative of either article; the public result types narrow it by session. */
+export type MarketWrapAnyNarrative = MarketWrapNarrative<
+    MarketWrapTopic | MarketWrapPreopenTopic
+>;
+
+/** The paragraph topics of one session's article. */
+export type MarketWrapTopicOf<S extends MarketWrapSession> = S extends 'preopen'
+    ? MarketWrapPreopenTopic
+    : MarketWrapTopic;
 
 /**
  * What kind of defect an issue reports. `writing` is soft (sentence count,

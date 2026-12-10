@@ -748,9 +748,12 @@ export type {
 export { findUngroundedNumbers } from './domain/agent/groundedNumbers';
 // Market wrap-up: the deterministic draft check and the prompt versions a consumer stores with an article
 export { checkMarketWrapDraft } from './domain/marketWrap/checkMarketWrapDraft';
+export { MARKET_PREOPEN_PROMPT_VERSION } from './domain/marketWrap/marketPreopenPrompt';
+export { MARKET_PREOPEN_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketPreopenReviewPrompt';
 export { MARKET_WRAP_PROMPT_VERSION } from './domain/marketWrap/marketWrapPrompt';
 export { MARKET_WRAP_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketWrapReviewPrompt';
 export type {
+    MarketWrapActiveIssue,
     MarketWrapArticle,
     MarketWrapCheck,
     MarketWrapInput,
@@ -762,10 +765,16 @@ export type {
     MarketWrapNewsDigest,
     MarketWrapNextSession,
     MarketWrapParagraph,
+    MarketWrapPreopenInput,
+    MarketWrapPreopenTopic,
+    MarketWrapPreviousClose,
     MarketWrapReleasedEvent,
     MarketWrapReview,
     MarketWrapRow,
     MarketWrapScheduleItem,
+    MarketWrapSession,
+    MarketWrapTopicOf,
+    MarketWrapSessionInput,
     MarketWrapTopic,
 } from './domain/marketWrap/types';
 // Major market issues: the pass/stage rule, cluster matching, the gate constants, the brief check and prompt versions

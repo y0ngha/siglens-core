@@ -1,9 +1,10 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
+import { renderDraft, renderIssue } from '@/domain/marketWrap/renderWrapDraft';
 import type {
     MarketWrapInput,
     MarketWrapIssue,
-    MarketWrapNarrative,
+    MarketWrapAnyNarrative,
     MarketWrapPrompt,
 } from '@/domain/marketWrap/types';
 
@@ -70,26 +71,6 @@ ${ARTICLE_WRITER_WRITING_RULES}
 # Fixing a draft
 When the data section is preceded by the previous draft and a list of problems found in it, write the whole article again, but change only the flagged spots. Keep every other fact, figure and source of the previous draft exactly as it was; do not drop a correct fact, a number or a cited source, and do not add new claims. Fix a number problem by using only a number the input prints, or by leaving the number out.`;
 
-function renderDraft(draft: MarketWrapNarrative): string[] {
-    return [
-        `summary: ${draft.summary}`,
-        ...draft.paragraphs.map(
-            (paragraph, index) =>
-                `paragraphs[${index}] (topic: ${paragraph.topic}, sourceIds: ${
-                    paragraph.sourceIds.length === 0
-                        ? 'none'
-                        : paragraph.sourceIds.join(', ')
-                }): ${paragraph.body}`
-        ),
-    ];
-}
-
-function renderIssue(issue: MarketWrapIssue): string {
-    const where =
-        issue.where === 'summary' ? 'summary' : `paragraphs[${issue.where}]`;
-    return `- ${where} (${issue.kind}): ${issue.excerpt} | ${issue.reason}`;
-}
-
 /**
  * Builds the writer prompt for one session.
  *
@@ -107,7 +88,7 @@ function renderIssue(issue: MarketWrapIssue): string {
 export function buildMarketWrapPrompt(
     input: MarketWrapInput,
     previousIssues?: readonly MarketWrapIssue[],
-    previousDraft?: MarketWrapNarrative
+    previousDraft?: MarketWrapAnyNarrative
 ): MarketWrapPrompt {
     const lines = ['Write the wrap-up for the session below.', ''];
     if (previousIssues !== undefined && previousIssues.length > 0) {

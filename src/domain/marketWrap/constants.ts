@@ -1,5 +1,6 @@
 import type {
     MarketWrapIssueKind,
+    MarketWrapPreopenTopic,
     MarketWrapTopic,
 } from '@/domain/marketWrap/types';
 
@@ -22,6 +23,20 @@ export const MARKET_WRAP_TOPICS: readonly MarketWrapTopic[] = [
     'macro',
     'expectations',
     'next_session',
+];
+
+/** Fewest paragraphs a pre-open article may have. */
+export const MARKET_PREOPEN_MIN_PARAGRAPHS = 2;
+
+/** Most paragraphs a pre-open article may have; the normalizer drops the rest. */
+export const MARKET_PREOPEN_MAX_PARAGRAPHS = 4;
+
+/** Pre-open paragraph topics in the order the article presents them. */
+export const MARKET_PREOPEN_TOPICS: readonly MarketWrapPreopenTopic[] = [
+    'overnight_futures',
+    'premarket',
+    'today_schedule',
+    'expectations',
 ];
 
 /** Every issue kind a review may report. */

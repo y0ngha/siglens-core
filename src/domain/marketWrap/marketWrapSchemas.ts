@@ -1,4 +1,5 @@
 import {
+    MARKET_PREOPEN_TOPICS,
     MARKET_WRAP_ISSUE_KINDS,
     MARKET_WRAP_MAX_PARAGRAPHS,
     MARKET_WRAP_TOPICS,
@@ -20,6 +21,33 @@ export const MARKET_WRAP_RESPONSE_SCHEMA = {
                 type: 'object',
                 properties: {
                     topic: { type: 'string', enum: [...MARKET_WRAP_TOPICS] },
+                    body: { type: 'string' },
+                    sourceIds: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['topic', 'body', 'sourceIds'],
+                additionalProperties: false,
+            },
+        },
+    },
+    required: ['summary', 'paragraphs'],
+    additionalProperties: false,
+} as const satisfies ResponseJsonSchema;
+
+/**
+ * @internal
+ * Structured-output schema for the pre-open {@link MarketWrapNarrative}: the same
+ * shape as {@link MARKET_WRAP_RESPONSE_SCHEMA} with the pre-open topics.
+ */
+export const MARKET_PREOPEN_RESPONSE_SCHEMA = {
+    type: 'object',
+    properties: {
+        summary: { type: 'string' },
+        paragraphs: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    topic: { type: 'string', enum: [...MARKET_PREOPEN_TOPICS] },
                     body: { type: 'string' },
                     sourceIds: { type: 'array', items: { type: 'string' } },
                 },
