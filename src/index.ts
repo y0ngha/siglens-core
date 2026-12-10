@@ -42,6 +42,9 @@ export { runMarketWrap } from './application/marketWrap/runMarketWrap';
 // Major market issues: the brief use-case (title + a summary within the line limits, checked and reviewed)
 export { runMarketIssueBrief } from './application/marketIssue/runMarketIssueBrief';
 
+// Macro explainers: guide-style term / issue articles from official documents, verified sentence by sentence
+export { runMacroExplainer } from './application/macroExplainer/runMacroExplainer';
+
 // Overall / congress / investorFlows
 export { runOverallAnalysis } from './application/overall/runOverallAnalysis';
 export { runCongressTrend } from './application/congress/runCongressTrend';
@@ -84,6 +87,12 @@ export type {
     RunMarketIssueBriefOptions,
     RunMarketIssueBriefResult,
 } from './application/marketIssue/types';
+export type {
+    MacroExplainerPromptVersions,
+    MacroExplainerVerificationRecord,
+    RunMacroExplainerOptions,
+    RunMacroExplainerResult,
+} from './application/macroExplainer/types';
 export type {
     MacroBriefingCacheEntry,
     RunMacroBriefingResult,
@@ -813,6 +822,26 @@ export type {
     MarketIssueVerdict,
     OpenMarketIssue,
 } from './domain/marketIssue/types';
+// Macro explainers: deterministic check, prompt versions and types
+export { checkMacroExplainerDraft } from './domain/macroExplainer/checkMacroExplainerDraft';
+export { MACRO_EXPLAINER_PROMPT_VERSION } from './domain/macroExplainer/macroExplainerPrompt';
+export { MACRO_EXPLAINER_VERIFY_PROMPT_VERSION } from './domain/macroExplainer/macroExplainerVerifyPrompt';
+export type {
+    MacroExplainerAuditResult,
+    MacroExplainerCheck,
+    MacroExplainerComputedValue,
+    MacroExplainerDraft,
+    MacroExplainerInput,
+    MacroExplainerIssue,
+    MacroExplainerIssueKind,
+    MacroExplainerKind,
+    MacroExplainerLocation,
+    MacroExplainerRelatedIssue,
+    MacroExplainerSection,
+    MacroExplainerSentenceVerdict,
+    MacroExplainerSource,
+    MacroExplainerTopic,
+} from './domain/macroExplainer/types';
 // Market expectations: the fed funds path implied by futures, reflection labels and a track-record tally
 export { impliedFedPath } from './domain/expectations/impliedFedPath';
 export {
