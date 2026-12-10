@@ -17,6 +17,7 @@ const INDEX_NAME_NUMBERS: Readonly<Record<string, readonly number[]>> = {
     Nasdaq: [100],
     나스닥: [100],
     Russell: [1000, 2000, 3000],
+    러셀: [1000, 2000, 3000],
     KOSPI: [50, 100, 200],
     코스피: [50, 100, 200],
     KOSDAQ: [150],

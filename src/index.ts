@@ -36,6 +36,9 @@ export { runMarketNewsDigest } from './application/news/runMarketNewsDigest';
 export { peekMarketNewsDigestCache } from './application/news/peekMarketNewsDigestCache';
 export type { MarketNewsDigestCacheKeyOptions } from './application/news/marketNewsDigestTypes';
 
+// Market wrap-up (daily after-the-close article) use-case
+export { runMarketWrap } from './application/marketWrap/runMarketWrap';
+
 // Overall / congress / investorFlows
 export { runOverallAnalysis } from './application/overall/runOverallAnalysis';
 export { runCongressTrend } from './application/congress/runCongressTrend';
@@ -64,6 +67,13 @@ export type {
     RunNewsCardAnalysisResult,
 } from './application/news/types';
 export type { RunMarketNewsDigestResult } from './application/news/marketNewsDigestTypes';
+export type {
+    MarketWrapAttempt,
+    MarketWrapPromptVersions,
+    MarketWrapVerification,
+    RunMarketWrapOptions,
+    RunMarketWrapResult,
+} from './application/marketWrap/types';
 export type {
     MacroBriefingCacheEntry,
     RunMacroBriefingResult,
@@ -725,6 +735,26 @@ export type {
     NewsPriceMovesInput,
 } from './domain/agent/newsPriceMoves';
 export { findUngroundedNumbers } from './domain/agent/groundedNumbers';
+// Market wrap-up: the deterministic draft check and the prompt versions a consumer stores with an article
+export { checkMarketWrapDraft } from './domain/marketWrap/checkMarketWrapDraft';
+export { MARKET_WRAP_PROMPT_VERSION } from './domain/marketWrap/marketWrapPrompt';
+export { MARKET_WRAP_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketWrapReviewPrompt';
+export type {
+    MarketWrapArticle,
+    MarketWrapCheck,
+    MarketWrapInput,
+    MarketWrapIssue,
+    MarketWrapIssueKind,
+    MarketWrapNarrative,
+    MarketWrapNewsDigest,
+    MarketWrapNextSession,
+    MarketWrapParagraph,
+    MarketWrapReleasedEvent,
+    MarketWrapReview,
+    MarketWrapRow,
+    MarketWrapScheduleItem,
+    MarketWrapTopic,
+} from './domain/marketWrap/types';
 export {
     AGENT_FOLLOW_UP_MARKER,
     splitAgentFollowUps,

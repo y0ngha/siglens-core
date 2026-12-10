@@ -1,0 +1,147 @@
+/**
+ * Types of the market wrap-up article (a daily after-the-close write-up of one
+ * market). The consumer builds a {@link MarketWrapInput} from its own table
+ * snapshot, so every number here is a finished display string: the model copies
+ * numbers from it and never computes any.
+ */
+
+/** What one paragraph of the article is about. */
+export type MarketWrapTopic =
+    'drivers' | 'sectors_stocks' | 'macro' | 'next_session';
+
+/** One table row: an index, a sector, an asset or a rate. */
+export interface MarketWrapRow {
+    /** Korean display name, e.g. the index or sector name. */
+    readonly label: string;
+    /** Level or rate, already formatted for display. */
+    readonly value: string;
+    /** Day change with sign and percent sign as displayed, or `null` when the source has none. */
+    readonly changePct: string | null;
+    /** Free qualifier shown beside the row (an as-of date), or `null`. */
+    readonly note: string | null;
+}
+
+/** An economic release published during the session. */
+export interface MarketWrapReleasedEvent {
+    readonly name: string;
+    /** Released value, already formatted. */
+    readonly actual: string;
+    readonly estimate: string | null;
+    readonly previous: string | null;
+    /** One-line interpretation the consumer already holds, or `null`. */
+    readonly interpretation: string | null;
+}
+
+/** One entry of the next-session schedule. */
+export interface MarketWrapScheduleItem {
+    readonly label: string;
+    /** Time, timing or estimate, already formatted, or `null`. */
+    readonly detail: string | null;
+}
+
+/** What is scheduled for the next trading day. */
+export interface MarketWrapNextSession {
+    /** Date label of the next trading day, e.g. `12월 10일`. */
+    readonly dateLabel: string;
+    readonly economic: readonly MarketWrapScheduleItem[];
+    readonly earnings: readonly MarketWrapScheduleItem[];
+    readonly exDividends: readonly MarketWrapScheduleItem[];
+}
+
+/** A news article the writer may cite for a cause. */
+export interface MarketWrapArticle {
+    /** Id the writer returns in `sourceIds`. */
+    readonly id: string;
+    /** Outlet name, as the writer should name it. */
+    readonly publisher: string;
+    readonly title: string;
+    readonly summary: string;
+}
+
+/** The consumer's existing news digest for the market. */
+export interface MarketWrapNewsDigest {
+    readonly currentDriver: string;
+    readonly keyEvents: readonly string[];
+}
+
+/** Everything the writer is allowed to know about one session. */
+export interface MarketWrapInput {
+    /** Date label of the session, e.g. `12월 9일`. */
+    readonly dateLabel: string;
+    /** `true` when the regular session ended early. */
+    readonly earlyClose: boolean;
+    readonly indices: readonly MarketWrapRow[];
+    readonly sectors: readonly MarketWrapRow[];
+    /** Non-index assets such as gold. */
+    readonly assets: readonly MarketWrapRow[];
+    /** Treasury yields. */
+    readonly treasury: readonly MarketWrapRow[];
+    readonly releasedEvents: readonly MarketWrapReleasedEvent[];
+    readonly nextSession: MarketWrapNextSession;
+    /** Earlier machine summary of the market, or `null`. Not a source for causes. */
+    readonly briefingSummary: string | null;
+    /** Earlier news digest, or `null`. Not a source for causes. */
+    readonly newsDigest: MarketWrapNewsDigest | null;
+    /** The only sources a cause may come from. */
+    readonly articles: readonly MarketWrapArticle[];
+}
+
+/** One paragraph of the article. */
+export interface MarketWrapParagraph {
+    readonly topic: MarketWrapTopic;
+    readonly body: string;
+    /** Ids of the input articles this paragraph relies on (empty when none). */
+    readonly sourceIds: readonly string[];
+}
+
+/** The article text the model writes. The title is built by the consumer, never by the model. */
+export interface MarketWrapNarrative {
+    /** 2 to 3 sentences. */
+    readonly summary: string;
+    /** 3 to 6 paragraphs. */
+    readonly paragraphs: readonly MarketWrapParagraph[];
+}
+
+/** What kind of defect an issue reports. */
+export type MarketWrapIssueKind =
+    | 'unsupported_fact'
+    | 'unsourced_cause'
+    | 'number'
+    | 'advice_or_prediction'
+    | 'tone'
+    | 'other';
+
+/** One defect found in a draft, by the deterministic check or by the reviewer. */
+export interface MarketWrapIssue {
+    /** `'summary'` or the zero-based paragraph index. */
+    readonly where: 'summary' | number;
+    readonly kind: MarketWrapIssueKind;
+    /** The offending words of the draft. */
+    readonly excerpt: string;
+    /** What is wrong, in one sentence. */
+    readonly reason: string;
+}
+
+/** Verdict of the reviewer pass over a draft. */
+export interface MarketWrapReview {
+    readonly verdict: 'pass' | 'fail';
+    readonly issues: readonly MarketWrapIssue[];
+}
+
+/** Result of the deterministic check over a draft. */
+export interface MarketWrapCheck {
+    /** `true` when {@link MarketWrapCheck.issues} is empty. */
+    readonly ok: boolean;
+    readonly issues: readonly MarketWrapIssue[];
+}
+
+/** @internal What to do with a checked and reviewed draft. */
+export type MarketWrapOutcome = 'publish' | 'rewrite' | 'data_only';
+
+/** @internal A prompt split for prefix caching: the fixed rules and the per-call data. */
+export interface MarketWrapPrompt {
+    /** Fixed rules. Identical on every call of one prompt version. */
+    readonly system: string;
+    /** Per-call text, with the data last. */
+    readonly dynamic: string;
+}

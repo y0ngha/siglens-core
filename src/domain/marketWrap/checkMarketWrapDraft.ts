@@ -1,0 +1,265 @@
+import { findUngroundedNumbers } from '@/domain/agent/groundedNumbers';
+import { MARKET_WRAP_MIN_PARAGRAPHS } from '@/domain/marketWrap/constants';
+import type {
+    MarketWrapCheck,
+    MarketWrapInput,
+    MarketWrapIssue,
+    MarketWrapIssueKind,
+    MarketWrapNarrative,
+} from '@/domain/marketWrap/types';
+
+/** Longest excerpt a check issue carries, in characters. */
+const EXCERPT_MAX_CHARS = 40;
+
+/** Quotation characters. Quotes cannot be checked against the English article bodies, so none are allowed. */
+const QUOTE_CHARACTERS_RE = /[“”"「」『』‘]/g;
+
+/** Hangul syllable block start; the final consonant is `(code - start) % 28`. */
+const HANGUL_START = 0xac00;
+const HANGUL_FINAL_COUNT = 28;
+/** Index of the final consonant ㅂ among the 28 finals. */
+const FINAL_BIEUP = 17;
+
+/** A syllable with final ㅂ followed by 니다: 합니다, 입니다, 습니다, 갑니다, 됩니다. */
+const FORMAL_ENDING_RE = /([가-힣])니다/g;
+
+interface PhraseRule {
+    readonly pattern: RegExp;
+    readonly kind: MarketWrapIssueKind;
+    readonly reason: string;
+}
+
+const ADVICE_REASON = 'Buy, sell or hold advice is not allowed.';
+const PREDICTION_REASON =
+    'A prediction or promise is not allowed; describe what happened.';
+const STYLE_REASON =
+    'Exclamation marks, em dashes and middle dots are not allowed.';
+
+/**
+ * Phrases a wrap-up must not contain. `매수세` (buying pressure) and a reported
+ * `전망` are descriptive and stay legal, so the patterns match only the advice or
+ * promise forms.
+ */
+const PHRASE_RULES: readonly PhraseRule[] = [
+    {
+        pattern:
+            /(?:매수|매도)\s?(?:를\s?)?(?:추천|권유|권해|하세요|하시|해야|하는 게 좋|하기 좋|적기|기회|타이밍)/g,
+        kind: 'advice_or_prediction',
+        reason: ADVICE_REASON,
+    },
+    {
+        pattern:
+            /(?:사야|팔아야|담아야|들어가야|나가야)\s?해요|사세요|파세요|담으세요/g,
+        kind: 'advice_or_prediction',
+        reason: ADVICE_REASON,
+    },
+    {
+        pattern: /비중을?\s?(?:늘리|줄이|확대|축소)/g,
+        kind: 'advice_or_prediction',
+        reason: ADVICE_REASON,
+    },
+    {
+        pattern:
+            /(?<!(?:매수|매도)\s?(?:를\s?)?)(?:추천|권해|권유)(?:해요|드려요|해 드려요|합니다)/g,
+        kind: 'advice_or_prediction',
+        reason: ADVICE_REASON,
+    },
+    {
+        pattern: /반드시|무조건|틀림없이|보장/g,
+        kind: 'advice_or_prediction',
+        reason: PREDICTION_REASON,
+    },
+    {
+        pattern:
+            /(?:오를|내릴|떨어질|상승할|하락할|반등할|급등할|급락할)\s?(?:거예요|거에요|것이에요|것으로 보여요|것 같아요|전망이에요)/g,
+        kind: 'advice_or_prediction',
+        reason: PREDICTION_REASON,
+    },
+    {
+        pattern: /가능성이 (?:높|커|큽)/g,
+        kind: 'advice_or_prediction',
+        reason: PREDICTION_REASON,
+    },
+    {
+        pattern: /[!！—―·ㆍ]/g,
+        kind: 'tone',
+        reason: STYLE_REASON,
+    },
+];
+
+/** A reported-cause marker: the paragraph claims a source. */
+const ATTRIBUTION_RE = /보도(?:됐|되었|했)|전했|밝혔|에 따르면/;
+
+interface TextUnit {
+    readonly where: 'summary' | number;
+    readonly text: string;
+    /** Source ids of the unit; `null` for the summary, which has none. */
+    readonly sourceIds: readonly string[] | null;
+}
+
+function excerptAt(text: string, index: number, length: number): string {
+    const start = Math.max(0, index - 8);
+    return text.slice(start, start + Math.max(length + 8, EXCERPT_MAX_CHARS));
+}
+
+function toUnits(narrative: MarketWrapNarrative): TextUnit[] {
+    return [
+        { where: 'summary', text: narrative.summary, sourceIds: null },
+        ...narrative.paragraphs.map((paragraph, index) => ({
+            where: index,
+            text: paragraph.body,
+            sourceIds: paragraph.sourceIds,
+        })),
+    ];
+}
+
+/** A negative number in the input JSON (not the minus of a date or range: those follow a digit or letter). */
+const NEGATIVE_NUMBER_RE = /(?<![\d\p{L}])-(\d(?:[\d,]*\d)?(?:\.\d+)?)/gu;
+
+/**
+ * Magnitudes of the negative numbers the input prints. The input writes a move
+ * as `-0.45%`, while natural Korean writes the direction in words ("0.45%
+ * 내렸어요"), so an unsigned magnitude must ground. Whether the direction word
+ * agrees with the sign is the reviewer's job, not this check's.
+ */
+function negativeMagnitudes(groundTruth: string): string {
+    const magnitudes = [...groundTruth.matchAll(NEGATIVE_NUMBER_RE)].map(
+        match => Number(match[1].replace(/,/g, ''))
+    );
+    return JSON.stringify(magnitudes);
+}
+
+function numberIssues(
+    unit: TextUnit,
+    groundTruth: readonly string[]
+): MarketWrapIssue[] {
+    return findUngroundedNumbers(unit.text, groundTruth).map(token => ({
+        where: unit.where,
+        kind: 'number',
+        excerpt: token,
+        reason: `The number ${token} is not printed in the input. Use only numbers the input prints.`,
+    }));
+}
+
+function quoteIssues(unit: TextUnit): MarketWrapIssue[] {
+    return [...unit.text.matchAll(QUOTE_CHARACTERS_RE)].map(match => ({
+        where: unit.where,
+        kind: 'other',
+        excerpt: excerptAt(unit.text, match.index, 1),
+        reason: 'Quotation marks are not allowed; report in your own words.',
+    }));
+}
+
+function phraseIssues(unit: TextUnit): MarketWrapIssue[] {
+    return PHRASE_RULES.flatMap(rule =>
+        [...unit.text.matchAll(rule.pattern)].map(match => ({
+            where: unit.where,
+            kind: rule.kind,
+            excerpt: excerptAt(unit.text, match.index, match[0].length),
+            reason: rule.reason,
+        }))
+    );
+}
+
+function formalEndingIssues(unit: TextUnit): MarketWrapIssue[] {
+    return [...unit.text.matchAll(FORMAL_ENDING_RE)]
+        .filter(match => {
+            const code = match[1].charCodeAt(0) - HANGUL_START;
+            return code % HANGUL_FINAL_COUNT === FINAL_BIEUP;
+        })
+        .map(match => ({
+            where: unit.where,
+            kind: 'tone',
+            excerpt: excerptAt(unit.text, match.index, match[0].length),
+            reason: 'Use 해요체 (sentences ending in 요), not 합니다체.',
+        }));
+}
+
+function sourceIssues(
+    unit: TextUnit,
+    knownSourceIds: ReadonlySet<string>
+): MarketWrapIssue[] {
+    const { sourceIds } = unit;
+    if (sourceIds === null) return [];
+    const unknown = sourceIds
+        .filter(id => !knownSourceIds.has(id))
+        .map((id): MarketWrapIssue => ({
+            where: unit.where,
+            kind: 'unsourced_cause',
+            excerpt: id,
+            reason: `The source id ${id} is not an article id in the input.`,
+        }));
+    const attribution = ATTRIBUTION_RE.exec(unit.text);
+    const unsourced: MarketWrapIssue[] =
+        attribution !== null && sourceIds.length === 0
+            ? [
+                  {
+                      where: unit.where,
+                      kind: 'unsourced_cause',
+                      excerpt: excerptAt(
+                          unit.text,
+                          attribution.index,
+                          attribution[0].length
+                      ),
+                      reason: 'The paragraph attributes a statement to a source but its sourceIds is empty.',
+                  },
+              ]
+            : [];
+    return [...unknown, ...unsourced];
+}
+
+/**
+ * Deterministic checks over a draft, before the reviewer sees it.
+ *
+ * Reports, per summary and paragraph:
+ * - numbers the input does not print (`findUngroundedNumbers` against the input as
+ *   JSON, so the check sees exactly what the writer was shown; rounding to the
+ *   precision the draft states is accepted, and date, year, clock-time,
+ *   short-integer and index-name numbers such as `러셀 2000` are ignored by that
+ *   function). The magnitude of a negative input number also grounds, because
+ *   the draft writes the direction in words, not as a sign;
+ * - quotation characters (`“ ” " 「 」 『 』 ‘`);
+ * - source ids that are not article ids of the input, and an attribution
+ *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in a paragraph with no source id;
+ * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
+ *   dashes and middle dots;
+ * - 합니다체 sentence endings;
+ * and, for the whole draft, fewer paragraphs than the minimum.
+ *
+ * It does not judge whether a cause is true or an article supports a sentence;
+ * that is the reviewer's job.
+ *
+ * @param narrative - The draft under check.
+ * @param input - The session data the draft was written from.
+ * @returns `ok` and the issues, each with its location and offending words.
+ */
+export function checkMarketWrapDraft(
+    narrative: MarketWrapNarrative,
+    input: MarketWrapInput
+): MarketWrapCheck {
+    const inputJson = JSON.stringify(input);
+    const groundTruth = [inputJson, negativeMagnitudes(inputJson)];
+    const knownSourceIds = new Set(input.articles.map(article => article.id));
+    const structure: MarketWrapIssue[] =
+        narrative.paragraphs.length < MARKET_WRAP_MIN_PARAGRAPHS
+            ? [
+                  {
+                      where: 'summary',
+                      kind: 'other',
+                      excerpt: '',
+                      reason: `The article has ${narrative.paragraphs.length} paragraphs; it needs at least ${MARKET_WRAP_MIN_PARAGRAPHS}.`,
+                  },
+              ]
+            : [];
+    const issues = [
+        ...structure,
+        ...toUnits(narrative).flatMap(unit => [
+            ...numberIssues(unit, groundTruth),
+            ...quoteIssues(unit),
+            ...sourceIssues(unit, knownSourceIds),
+            ...phraseIssues(unit),
+            ...formalEndingIssues(unit),
+        ]),
+    ];
+    return { ok: issues.length === 0, issues };
+}
