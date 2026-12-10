@@ -120,3 +120,24 @@ export function narrativeReply(
 ): string {
     return JSON.stringify(narrative);
 }
+
+/** {@link WRAP_INPUT} with one futures and one prediction-market expectation. */
+export const WRAP_INPUT_WITH_EXPECTATIONS: MarketWrapInput = {
+    ...WRAP_INPUT,
+    expectations: [
+        {
+            label: '1월 FOMC 기준금리',
+            sourceKind: 'futures',
+            outcomes: '동결 25%, 25bp 인상 75%',
+            asOf: '12월 10일',
+            reflection: '대부분 가격에 반영돼 있어요',
+        },
+        {
+            label: '1월 FOMC 기준금리',
+            sourceKind: 'prediction_market',
+            outcomes: '동결 35%, 25bp 인상 65%',
+            asOf: '12월 10일',
+            reflection: null,
+        },
+    ],
+};

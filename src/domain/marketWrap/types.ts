@@ -7,7 +7,7 @@
 
 /** What one paragraph of the article is about. */
 export type MarketWrapTopic =
-    'drivers' | 'sectors_stocks' | 'macro' | 'next_session';
+    'drivers' | 'sectors_stocks' | 'macro' | 'expectations' | 'next_session';
 
 /** One table row: an index, a sector, an asset or a rate. */
 export interface MarketWrapRow {
@@ -64,6 +64,26 @@ export interface MarketWrapNewsDigest {
     readonly keyEvents: readonly string[];
 }
 
+/**
+ * Where an expectation comes from. Only `'futures'` prices a view in, so only
+ * it may be called priced in; the others are what participants expect.
+ */
+export type MarketWrapExpectationSourceKind =
+    'futures' | 'prediction_market' | 'bond_market' | 'cftc' | 'derivatives';
+
+/** What one source says the market expects about one subject, as display text. */
+export interface MarketWrapExpectation {
+    /** Korean name of the subject, e.g. the meeting or release. */
+    readonly label: string;
+    readonly sourceKind: MarketWrapExpectationSourceKind;
+    /** Outcomes with their probabilities, already rendered, e.g. `동결 25%, 25bp 인상 75%`. */
+    readonly outcomes: string;
+    /** When the figures were taken, already formatted. */
+    readonly asOf: string;
+    /** How much the market already reflects, already phrased, or `null`. Only for `'futures'`. */
+    readonly reflection: string | null;
+}
+
 /** Everything the writer is allowed to know about one session. */
 export interface MarketWrapInput {
     /** Date label of the session, e.g. `12월 9일`. */
@@ -84,6 +104,8 @@ export interface MarketWrapInput {
     readonly newsDigest: MarketWrapNewsDigest | null;
     /** The only sources a cause may come from. */
     readonly articles: readonly MarketWrapArticle[];
+    /** What markets expect, by source. Absent or empty: no expectations paragraph. */
+    readonly expectations?: readonly MarketWrapExpectation[];
 }
 
 /** One paragraph of the article. */
