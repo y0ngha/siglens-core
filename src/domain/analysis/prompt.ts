@@ -2835,6 +2835,16 @@ export interface BuildAnalysisPromptOptions {
      * parameter existed.
      */
     higherContext?: HigherContextInput;
+    /**
+     * The market-context block `renderAnalysisMarketContext` wrote for a chart analysis (one
+     * schedule-risk line, plus the DVOL and funding lines on a crypto chart). Printed in
+     * `dynamic` only, after the holder-position hint and before the Analysis Request: the
+     * output rules stay the true tail (see {@link buildAnalysisRequest}), and everything the
+     * block follows is per-call already, so it never touches the cached `stable` prefix.
+     * Omitted or `''`, the prompt is byte-identical to the one this builder emitted before the
+     * parameter existed. The caller renders it once and folds its digest into the cache key.
+     */
+    marketContextBlock?: string;
 }
 
 /**
@@ -2924,6 +2934,7 @@ export function buildAnalysisPrompt({
     gatedSkillCap,
     dailyBars,
     higherContext,
+    marketContextBlock,
 }: BuildAnalysisPromptOptions): TechnicalAssembledPrompt {
     // Detect candle patterns once and thread the result to every consumer
     // (skill-selection gating + the recent-bars section) so the expensive
@@ -3295,6 +3306,11 @@ export function buildAnalysisPrompt({
         // `positionHint`) doesn't inject a stray blank entry that would
         // double up the `\n\n` separator on join below.
         ...(positionHint !== '' ? [positionHint] : []),
+        // Last per-call context, right before the output rules: a fixed number of lines
+        // that follow nothing cached, so the prefix and the rules keep their bytes.
+        ...(marketContextBlock !== undefined && marketContextBlock !== ''
+            ? [marketContextBlock]
+            : []),
         // The full output-rules block — the true tail, exactly as in
         // production (see buildAnalysisRequest's doc comment for why).
         analysisRequest,

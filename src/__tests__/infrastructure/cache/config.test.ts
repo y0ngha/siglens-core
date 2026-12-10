@@ -492,6 +492,33 @@ describe('new analysis cache keys', () => {
         expect(new Set([peek(), peek('SPY'), peek('KS11')]).size).toBe(3);
     });
 
+    it('buildAnalysisCacheKey: the market-context digest is the last segment, after the benchmark, and absent without one', () => {
+        const key = (benchmark?: string, marketContext?: string) =>
+            buildAnalysisCacheKey(
+                'AAPL',
+                '1Day',
+                'gemini-3.5-flash-lite',
+                'a1b2',
+                true,
+                'profit',
+                'en',
+                'c3d4',
+                'e5f6',
+                benchmark,
+                marketContext
+            );
+        expect(key('SPY', '0123456789abcdef')).toBe(
+            `${key('SPY')}:mctx=0123456789abcdef`
+        );
+        expect(key(undefined, '0123456789abcdef')).toBe(
+            `${key()}:mctx=0123456789abcdef`
+        );
+        expect(key()).not.toContain(':mctx=');
+        expect(key('SPY', 'aaaaaaaaaaaaaaaa')).not.toBe(
+            key('SPY', 'bbbbbbbbbbbbbbbb')
+        );
+    });
+
     it('buildAnalysisPeekCacheKey: en은 :lang=en suffix를 붙인다', () => {
         const base = buildAnalysisPeekCacheKey(
             'AAPL',

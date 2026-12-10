@@ -6,6 +6,7 @@ import type {
     AnalysisUsageOptions,
 } from '@/application/usage/types';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type {
     AssetClass,
     CurrencyCode,
@@ -121,6 +122,19 @@ export interface SubmitNewsAnalysisOptions
      * adds nothing and keeps existing keys.
      */
     instrumentKind?: NewsInstrumentKind;
+    /**
+     * What the market expects of the event the articles report. The caller passes only the
+     * events the `news` articles are about (this analysis has no window of its own); the
+     * prompt prints their outcomes in a short `## Market Expectations For The Same Event`
+     * block before the output schema and tells the model to use a line only for an article
+     * that reports that same event. Options-implied move, issues and crypto readings are not
+     * read here.
+     *
+     * Cache: a digest of the rendered block (probabilities rounded to 5 points) folds into the
+     * input hash. A context that prints nothing (omitted, no event with outcomes) adds nothing:
+     * hash, key and prompt are byte-identical to a run without this option.
+     */
+    marketContext?: AnalysisMarketContext;
     /**
      * Listing quote currency, supplied from the caller's market profile (core
      * never derives it from the symbol — see {@link CurrencyCode}). `KRW`

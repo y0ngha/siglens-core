@@ -346,6 +346,19 @@ function benchmarkKeySuffix(benchmarkSymbol?: string): string {
 }
 
 /**
+ * Cache-key segment for the market-context block the prompt carries (see
+ * `renderAnalysisMarketContext`): a digest of the block's own text, never of the
+ * raw inputs. The block already prints probabilities rounded to 5 points and
+ * coarse figures, so an input that moves without changing a printed value keeps
+ * the segment, and an entry is shared by every request that renders the same
+ * block. Absent when the block is empty, so a request without a context reads
+ * the key it read before the parameter existed.
+ */
+function marketContextKeySuffix(fingerprint?: string): string {
+    return fingerprint === undefined ? '' : `:mctx=${fingerprint}`;
+}
+
+/**
  * @internal
  * The latest session boundary at or before `now` — the instant the previous
  * session's analyses stopped being "current". Mirrors the expiry boundary
@@ -1385,7 +1398,13 @@ export const PROMPT_TEMPLATE_VERSION = 'p37' as const;
  * The pointer drops those and the skill fingerprint, keeping only what a
  * reader knows. Same design as {@link buildOverallPeekCacheKey}.
  *
- * Format: `analysis:peek:<SYM>:<TF>:<model>:<promptVersion>:<tier>[:reason=on][:pos=…][:lang=…][:bm=<benchmark>]`.
+ * The market-context digest (`:mctx=`) stays in the pointer: it is a reader-known
+ * input (the reader renders the same block from the same context), and without
+ * it a context-free reader would be served a context-bearing generation and the
+ * overall path would reuse a technical written for another context. A context
+ * that prints nothing has no digest, so those keys are the ones without the option.
+ *
+ * Format: `analysis:peek:<SYM>:<TF>:<model>:<promptVersion>:<tier>[:reason=on][:pos=…][:lang=…][:bm=<benchmark>][:mctx=<digest>]`.
  */
 export function buildAnalysisPeekCacheKey(
     symbol: string,
@@ -1395,9 +1414,10 @@ export function buildAnalysisPeekCacheKey(
     reasoning?: boolean,
     positionBucket?: PositionBucket,
     locale?: AnalysisLocale,
-    benchmarkSymbol?: string
+    benchmarkSymbol?: string,
+    marketContextFingerprint?: string
 ): string {
-    return `analysis:peek:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}:${tier}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${benchmarkKeySuffix(benchmarkSymbol)}`;
+    return `analysis:peek:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}:${tier}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}`;
 }
 
 /**
@@ -1450,6 +1470,9 @@ export function buildAnalysisPeekCacheKey(
  * @param benchmarkSymbol - Symbol of the market benchmark the run reads (`SubmitAnalysisOptions.benchmark`).
  *   The LAST segment, `:bm=<symbol>`; absent without one, so a request with a benchmark, without one,
  *   or with another never shares an entry.
+ * @param marketContextFingerprint - Digest of the rendered market-context block (`prepareAnalysisMarketContext`).
+ *   The LAST segment, `:mctx=<digest>`; `undefined` (no context, or nothing to print) adds nothing, so the key is the
+ *   one every caller without a market context reads today. The peek pointer drops it, like `:hist=` and `:evt=`.
  * @returns The cache key.
  *
  * @example
@@ -1476,12 +1499,13 @@ export function buildAnalysisCacheKey(
     locale?: AnalysisLocale,
     historyFingerprint?: string,
     eventsFingerprint?: string,
-    benchmarkSymbol?: string
+    benchmarkSymbol?: string,
+    marketContextFingerprint?: string
 ): string {
     const base = `analysis:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}`;
     const withFingerprint =
         skillFingerprint !== undefined ? `${base}:${skillFingerprint}` : base;
-    return `${withFingerprint}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${historyKeySuffix(historyFingerprint)}${eventsKeySuffix(eventsFingerprint)}${benchmarkKeySuffix(benchmarkSymbol)}`;
+    return `${withFingerprint}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${historyKeySuffix(historyFingerprint)}${eventsKeySuffix(eventsFingerprint)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}`;
 }
 
 /**

@@ -42,6 +42,7 @@ import {
     buildNewsCacheKey,
     NEWS_CACHE_TTL_SECONDS,
 } from '@/infrastructure/cache/config';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import {
     analysisSeed,
@@ -66,7 +67,8 @@ function hashNewsInput(
     tier: string,
     skills: readonly Skill[],
     macroFingerprintParts: readonly string[],
-    instrumentKind: NewsInstrumentKind
+    instrumentKind: NewsInstrumentKind,
+    marketContextFingerprint: string | undefined
 ): string {
     const sortedIds = newsIds.toSorted().join(',');
     const sortedDates = earningsDates.toSorted().join(',');
@@ -78,8 +80,14 @@ function hashNewsInput(
             : base;
     // Fund framing changes the prompt, so it gets its own entry; company (the
     // default) adds nothing and keeps every existing key.
+    const withFraming =
+        instrumentKind === 'fund' ? `${withMacro}|fund` : withMacro;
+    // The digest of the rendered market-context block; absent without one, so the hash is the
+    // one every run without the option computes.
     return hashAnalysisInput(
-        instrumentKind === 'fund' ? `${withMacro}|fund` : withMacro
+        marketContextFingerprint === undefined
+            ? withFraming
+            : `${withFraming}|mctx=${marketContextFingerprint}`
     );
 }
 
@@ -196,13 +204,22 @@ export async function runNewsAnalysis(
         options.assetClass === 'crypto'
             ? 'company'
             : (options.instrumentKind ?? 'company');
+    // Rendered once from the run's reference instant; the digest of this block is in the hash
+    // and the same text goes into the prompt.
+    const { block: marketContextBlock, fingerprint: marketContextFingerprint } =
+        prepareAnalysisMarketContext(options.marketContext, {
+            kind: 'news',
+            now: occurredAt,
+            assetClass: options.assetClass,
+        });
     const inputHash = hashNewsInput(
         newsIds,
         earningsDates,
         tierCapKeyPart(tier),
         skills,
         macroFingerprintParts,
-        instrumentKind
+        instrumentKind,
+        marketContextFingerprint
     );
     const cacheKey = buildNewsCacheKey(
         symbol,
@@ -262,7 +279,8 @@ export async function runNewsAnalysis(
         occurredAt,
         macroCalendar,
         instrumentKind,
-        gatedSkillCapForTier(tier)
+        gatedSkillCapForTier(tier),
+        marketContextBlock
     );
     // Design C: fold the always-on skill digest (`stable`) into SYSTEM so
     // providers with a stable-system cache hit amortise the cost.

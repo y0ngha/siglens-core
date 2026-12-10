@@ -58,6 +58,7 @@ import {
     narrowPriorAnalysesForCacheKey,
     OVERALL_CACHE_TTL_SECONDS,
 } from '@/infrastructure/cache/config';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import {
     analysisSeed,
@@ -552,6 +553,17 @@ export async function runOverallAnalysis(
         // session boundary — the same spec the technical axis expires on.
         technicalOptions.session
     );
+    // Rendered once from the same reference instant as the prior-analysis window: the digest of
+    // this block joins the input hash, and the same text goes into the prompt below. `undefined`
+    // (no context, nothing inside the window) drops out of `JSON.stringify`, so the hash is the
+    // one a run without the option computes.
+    const { block: marketContextBlock, fingerprint: marketContextFingerprint } =
+        prepareAnalysisMarketContext(options.marketContext, {
+            kind: 'overall',
+            now: occurredAt,
+            timeframe,
+            assetClass,
+        });
     const inputHash = hashAnalysisInput(
         JSON.stringify({
             t: stableTechnical,
@@ -561,6 +573,7 @@ export async function runOverallAnalysis(
             fin: options.financialsScorecard,
             investorFlows: options.investorFlowsScorecard,
             ph: historyFingerprint,
+            mc: marketContextFingerprint,
         })
     );
     const cacheKey = buildOverallCacheKey(
@@ -715,7 +728,8 @@ export async function runOverallAnalysis(
         priorAnalysisCandidates,
         options.currency,
         options.investorFlowsScorecard,
-        options.krxTickTable
+        options.krxTickTable,
+        marketContextBlock
     );
     // Design C: `stable` is always '' for the overall builder (no skills catalog),
     // so system stays the base persona unchanged.

@@ -1,3 +1,4 @@
+import { outcomesOf } from '@/__tests__/helpers/marketContextOutcomes';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
@@ -12,6 +13,7 @@ import type {
     Timeframe,
 } from '@/domain/types';
 import type { HigherContextInput } from '@/domain/analysis/higherTimeframe';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type { BuildAnalysisPromptOptions } from '@/domain/analysis/prompt';
 import {
     EMPTY_INDICATOR_RESULT,
@@ -216,6 +218,204 @@ describe('runAnalysis', () => {
 
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    describe('marketContext', () => {
+        const fomc = (outcomes: string, at = '2026-12-17T19:00:00Z') => ({
+            events: [
+                {
+                    label: 'FOMC 금리 결정',
+                    at,
+                    outcomes: outcomesOf(outcomes),
+                    sourceKind: 'futures' as const,
+                },
+            ],
+        });
+        const run = (marketContext?: AnalysisMarketContext) =>
+            runAnalysis(mockSymbol, mockCompanyName, '1Day', false, undefined, {
+                marketDataProvider: fakeProvider,
+                tierContext: { userId: 'u1', tier: 'member' },
+                marketContext,
+            });
+        const blockOfLastPrompt = () =>
+            promptArg(
+                mockBuildAnalysisPrompt.mock.lastCall,
+                'marketContextBlock'
+            );
+        const keyOfLastRead = () =>
+            mockCacheGet.mock.calls.at(-1)?.[0] as string;
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-12-14T15:00:00Z'));
+            mockFetchBarsWithIndicators.mockResolvedValue(mockBarsData);
+        });
+
+        it('adds no key segment and an empty block without a context', async () => {
+            await run();
+            expect(blockOfLastPrompt()).toBe('');
+            expect(keyOfLastRead()).not.toContain(':mctx=');
+        });
+
+        it('prints one schedule-risk line and adds a digest segment when an event is inside the window', async () => {
+            await run(fomc('동결 25%, 25bp 인상 75%'));
+            expect(blockOfLastPrompt()).toMatch(
+                /^Schedule risk inside the analysis window .*FOMC 금리 결정 \(2026-12-17\)\.$/
+            );
+            expect(keyOfLastRead()).toMatch(/:mctx=[0-9a-f]{16}$/);
+        });
+
+        it('never prints the probabilities on a chart analysis', async () => {
+            await run(fomc('동결 25%, 25bp 인상 75%'));
+            expect(blockOfLastPrompt()).not.toContain('%');
+        });
+
+        it('keeps the key however the probabilities move, since the chart block does not print them', async () => {
+            await run(fomc('동결 25%, 25bp 인상 75%'));
+            const base = keyOfLastRead();
+            await run(fomc('동결 23%, 25bp 인상 77%'));
+            expect(keyOfLastRead()).toBe(base);
+            await run(fomc('동결 60%, 25bp 인상 40%'));
+            expect(keyOfLastRead()).toBe(base);
+        });
+
+        it('changes the key when the scheduled event changes', async () => {
+            await run(fomc('동결 25%'));
+            const base = keyOfLastRead();
+            await run(fomc('동결 25%', '2026-12-18T19:00:00Z'));
+            expect(keyOfLastRead()).not.toBe(base);
+        });
+
+        it('adds nothing for an event beyond the window or already past', async () => {
+            await run();
+            const none = keyOfLastRead();
+            await run(fomc('동결 25%', '2027-02-01T19:00:00Z'));
+            expect(keyOfLastRead()).toBe(none);
+            expect(blockOfLastPrompt()).toBe('');
+            await run(fomc('동결 25%', '2026-12-10T19:00:00Z'));
+            expect(keyOfLastRead()).toBe(none);
+        });
+
+        it('adds the crypto readings to a crypto chart only', async () => {
+            await runAnalysis('BTCUSD', 'Bitcoin', '1Day', false, undefined, {
+                marketDataProvider: fakeProvider,
+                tierContext: { userId: 'u1', tier: 'member' },
+                assetClass: 'crypto',
+                marketContext: {
+                    crypto: { dvol: 52.4, fundingRatePct: 0.0123 },
+                },
+            });
+            expect(blockOfLastPrompt()).toContain('DVOL');
+            expect(keyOfLastRead()).toMatch(/:mctx=/);
+            await run({ crypto: { dvol: 52.4 } });
+            expect(blockOfLastPrompt()).toBe('');
+        });
+
+        it('writes the peek pointer with the same digest segment, and none without a context', async () => {
+            const peekKeysOf = () =>
+                mockCacheSet.mock.calls
+                    .map(call => call[0] as string)
+                    .filter(key => key.startsWith('analysis:peek:'));
+            await run(fomc('동결 25%'));
+            const withContext = peekKeysOf();
+            expect(withContext).toHaveLength(1);
+            expect(withContext[0]).toMatch(/:mctx=[0-9a-f]{16}$/);
+            mockCacheSet.mockClear();
+            await run();
+            const without = peekKeysOf();
+            expect(without).toHaveLength(1);
+            expect(without[0]).not.toContain(':mctx=');
+        });
+
+        describe('overall reuse path (runAnalysisForOverall)', () => {
+            const overallRun = (
+                marketContext?: AnalysisMarketContext,
+                extra: Record<string, unknown> = {}
+            ) =>
+                runAnalysisForOverall(
+                    mockSymbol,
+                    mockCompanyName,
+                    '1Day',
+                    false,
+                    undefined,
+                    {
+                        marketDataProvider: fakeProvider,
+                        tierContext: { userId: 'u1', tier: 'member' },
+                        marketContext,
+                        ...extra,
+                    }
+                );
+            const plainPeekKey = buildAnalysisPeekCacheKey(
+                mockSymbol,
+                '1Day',
+                DEFAULT_ANALYSIS_MODEL_ID,
+                tierCapKeyPart('member')
+            );
+            const stored = {
+                ...mockRawResult,
+                summary: 'reused generation',
+                analyzedAt: '2026-12-14T14:00:00.000Z',
+            };
+
+            it('misses the pointer written for another context, then hits the one for the same context', async () => {
+                // Learn the pointer key a run with this context writes.
+                await overallRun(fomc('동결 25%'));
+                const keyA = mockCacheSet.mock.calls
+                    .map(call => call[0] as string)
+                    .find(key => key.startsWith('analysis:peek:'))!;
+                expect(keyA).toMatch(/:mctx=/);
+
+                // Another event date: a different block, a different pointer.
+                mockCacheGet.mockReset();
+                mockCacheGet.mockImplementation(async (key: string) =>
+                    key === keyA ? stored : null
+                );
+                mockCacheSet.mockClear();
+                const other = await overallRun(
+                    fomc('동결 25%', '2026-12-18T19:00:00Z')
+                );
+                expect(other.status).toBe('done');
+                expect(mockCallAnalysisAi).toHaveBeenCalled();
+
+                // Same context: the pointer is read and reused, no generation.
+                mockCallAnalysisAi.mockClear();
+                const same = await overallRun(fomc('동결 25%'));
+                expect(same.status).toBe('cached');
+                if (same.status === 'cached') {
+                    expect(same.result.summary).toBe('reused generation');
+                }
+                expect(mockCallAnalysisAi).not.toHaveBeenCalled();
+            });
+
+            it('never hands a context-bearing pointer to a context-free reader', async () => {
+                await overallRun(fomc('동결 25%'));
+                const keyA = mockCacheSet.mock.calls
+                    .map(call => call[0] as string)
+                    .find(key => key.startsWith('analysis:peek:'))!;
+                mockCacheGet.mockReset();
+                mockCacheGet.mockImplementation(async (key: string) =>
+                    key === keyA ? stored : null
+                );
+                mockCallAnalysisAi.mockClear();
+                const free = await overallRun();
+                expect(free.status).toBe('done');
+                expect(mockCallAnalysisAi).toHaveBeenCalled();
+                expect(plainPeekKey).not.toContain(':mctx=');
+                expect(plainPeekKey).not.toBe(keyA);
+            });
+
+            it('a context-bearing reader does not get a context-free pointer either', async () => {
+                const plainKey = plainPeekKey;
+                mockCacheGet.mockReset();
+                mockCacheGet.mockImplementation(async (key: string) =>
+                    key === plainKey ? stored : null
+                );
+                mockCallAnalysisAi.mockClear();
+                const withCtx = await overallRun(fomc('동결 25%'));
+                expect(withCtx.status).toBe('done');
+                expect(mockCallAnalysisAi).toHaveBeenCalled();
+            });
+        });
     });
 
     describe('higher timeframe and market backdrop', () => {

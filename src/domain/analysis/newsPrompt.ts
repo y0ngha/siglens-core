@@ -446,6 +446,10 @@ export function formatSentimentTally(
  *   product (fund milestones first, up to two macro releases); `'company'`
  *   (default) keeps company framing. Ignored for crypto. Available on the
  *   10-argument overload only.
+ * @param marketContextBlock - Pre-rendered market-context block for the event the
+ *   articles report (`renderAnalysisMarketContext`, kind `news`), printed before `## Output
+ *   Schema`. Omitted or `''` keeps the prompt byte-identical. Available on the
+ *   12-argument overload only.
  * @returns `{ stable, dynamic }` ready to be dispatched to the LLM worker.
  */
 export function buildNewsAnalysisPrompt(
@@ -473,7 +477,8 @@ export function buildNewsAnalysisPrompt(
     now?: Date,
     macroCalendar?: readonly EconomicCalendarEvent[],
     instrumentKind?: NewsInstrumentKind,
-    gatedSkillCap?: number | null
+    gatedSkillCap?: number | null,
+    marketContextBlock?: string
 ): AssembledPrompt;
 export function buildNewsAnalysisPrompt(
     symbol: string,
@@ -500,7 +505,13 @@ export function buildNewsAnalysisPrompt(
     /** Company or fund framing for equity symbols; ignored for crypto. */
     instrumentKind: NewsInstrumentKind = 'company',
     /** Gated skills one injection group may keep, by relevance; omitted or `null` keeps all. Always-on skills are never capped. */
-    gatedSkillCap?: number | null
+    gatedSkillCap?: number | null,
+    /**
+     * Pre-rendered market-context block (`renderAnalysisMarketContext`, kind `news`): the
+     * expectation of the event the articles report. Printed right before `## Output Schema`;
+     * omitted or `''` leaves the prompt byte-identical.
+     */
+    marketContextBlock?: string
 ): AssembledPrompt {
     const companyName =
         typeof companyNameOrNews === 'string' ? companyNameOrNews : symbol;
@@ -586,6 +597,11 @@ export function buildNewsAnalysisPrompt(
               ? fundListingContext(currency)
               : equityListingContext(currency);
 
+    const marketContextSection =
+        marketContextBlock !== undefined && marketContextBlock !== ''
+            ? `\n\n${marketContextBlock}`
+            : '';
+
     const schemaLang = schemaLanguageLabel(locale);
     const stable = `## News Analysis Frameworks (Active Skills)
 ${skillsSection}`;
@@ -603,7 +619,7 @@ ${newsSection}
 ## Upcoming / Recent Earnings Calendar
 ${calendarSection}
 ${macroCalendarBlock}
-${CORE_SKILL_REFERENCE_POINTER}
+${CORE_SKILL_REFERENCE_POINTER}${marketContextSection}
 
 ## Output Schema
 {
