@@ -23,7 +23,7 @@ describe('checkMarketIssueBrief', () => {
     it('reports a number the input does not print, in the summary and in the title', () => {
         const summary = check({
             summary:
-                '미국 연방정부가 일부 기능을 멈췄어요. S&P 500 선물은 1.4% 내렸어요. VIX는 12% 올랐어요.',
+                '미국 연방정부가 일부 기능을 멈췄어요.\nS&P 500 선물은 1.4% 내렸어요.\nVIX는 12% 올랐어요.',
         });
         const title = check({ title: '셧다운에 증시 7.5% 급락' });
 
@@ -56,7 +56,7 @@ describe('checkMarketIssueBrief', () => {
     it('reports 합니다체, exclamation marks and middle dots', () => {
         const result = check({
             summary:
-                '연방정부 기능이 멈췄습니다. 시장이 흔들렸어요! 선물은 내렸어요. 변동성은 컸어요.',
+                '연방정부 기능이 멈췄습니다.\n시장이 흔들렸어요!\n선물은 내렸어요.\n변동성은 컸어요.',
         });
 
         expect(result.issues.map(issue => issue.kind)).toEqual(
@@ -98,7 +98,7 @@ describe('checkMarketIssueBrief', () => {
         const attributed = check({ sourceIds: [] });
         const plain = check({
             summary:
-                '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요.',
+                '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요.\nVIX는 12% 올랐어요.',
             sourceIds: [],
         });
 
@@ -116,45 +116,50 @@ describe('checkMarketIssueBrief', () => {
         ]);
     });
 
-    it('accepts one to three sentences in the summary', () => {
-        for (const summary of [
-            '연방정부 기능이 멈추면서 선물은 0.9% 내렸어요.',
-            '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요.',
-            '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요.',
-        ]) {
-            expect(check({ summary }).ok).toBe(true);
-        }
+    it('accepts a summary of four short lines with one sentence each', () => {
+        expect(
+            check({
+                summary:
+                    '연방정부 기능이 멈췄어요.\n선물은 0.9% 내렸어요.\nVIX는 12% 올랐어요.\n상원이 표결을 잡았어요.',
+            }).ok
+        ).toBe(true);
     });
 
-    it('rejects a summary of more than three sentences', () => {
+    it('rejects a line of three sentences', () => {
         const result = check({
             summary:
-                '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요. 상원이 표결을 잡았어요.',
+                '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요.',
         });
 
         expect(result.issues).toEqual([
             expect.objectContaining({
                 where: 'summary',
                 kind: 'writing',
-                reason: expect.stringContaining('has 4 sentences'),
+                reason: expect.stringContaining('A line has 3 sentences'),
             }),
         ]);
     });
 
-    it('counts lines inside the summary as separate sentences but keeps a newline legal', () => {
-        expect(
-            check({
-                summary:
-                    '연방정부 기능이 멈췄어요\n선물은 0.9% 내리고 VIX는 12% 올랐어요.',
-            }).ok
-        ).toBe(true);
+    it('rejects a summary of six sentences across lines', () => {
+        const result = check({
+            summary:
+                '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요.\nVIX는 12% 올랐어요. 상원이 표결을 잡았어요.\n국채금리는 내렸어요. 달러는 올랐어요.',
+        });
+
+        expect(result.issues).toEqual([
+            expect.objectContaining({
+                where: 'summary',
+                kind: 'writing',
+                reason: expect.stringContaining('has 6 sentences'),
+            }),
+        ]);
     });
 
     it('does not split a sentence at a decimal point', () => {
         expect(
             check({
                 summary:
-                    '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요. VIX는 12% 올랐어요.',
+                    '연방정부 기능이 멈췄어요. 선물은 0.9% 내렸어요.\nVIX는 12% 올랐어요.',
                 sourceIds: ['a1'],
             }).ok
         ).toBe(true);

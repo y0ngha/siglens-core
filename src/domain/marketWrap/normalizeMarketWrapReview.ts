@@ -5,6 +5,7 @@ import {
     asString,
 } from '@/domain/analysis/normalizePrimitives';
 import { parseLlmPayload } from '@/domain/analysis/promptFormat';
+import { downgradeSentenceCountKind } from '@/domain/articleWriting/writingRules';
 import {
     MARKET_WRAP_ISSUE_KINDS,
     MARKET_WRAP_MAX_ISSUE_TEXT_LENGTH,
@@ -41,7 +42,10 @@ function normalizeIssue(raw: unknown): MarketWrapIssue | null {
     if (excerpt === '' && reason === '') return null;
     return {
         where: normalizeWhere(o.where),
-        kind: asOptionalEnum(o.kind, MARKET_WRAP_ISSUE_KINDS) ?? 'other',
+        kind: downgradeSentenceCountKind(
+            asOptionalEnum(o.kind, MARKET_WRAP_ISSUE_KINDS) ?? 'other',
+            reason
+        ),
         excerpt,
         reason,
     };

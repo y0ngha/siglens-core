@@ -132,6 +132,43 @@ describe('normalizeMarketWrapReview', () => {
         reason: 'The input prints no such number.',
     };
 
+    it('downgrades a sentence-count issue reported as other or tone to writing', () => {
+        const review = normalizeMarketWrapReview({
+            verdict: 'fail',
+            issues: [
+                {
+                    ...issue,
+                    kind: 'other',
+                    reason: 'The summary has 4 sentences.',
+                },
+                { ...issue, kind: 'tone', reason: 'Too many sentences.' },
+                { ...issue, kind: 'other', reason: 'Unfit to publish.' },
+            ],
+        });
+
+        expect(review.issues.map(i => i.kind)).toEqual([
+            'writing',
+            'writing',
+            'other',
+        ]);
+    });
+
+    it('does not downgrade on the excerpt alone', () => {
+        const review = normalizeMarketWrapReview({
+            verdict: 'fail',
+            issues: [
+                {
+                    ...issue,
+                    kind: 'other',
+                    excerpt: 'It has 3 sentences',
+                    reason: 'Unfit to publish.',
+                },
+            ],
+        });
+
+        expect(review.issues[0].kind).toBe('other');
+    });
+
     it('passes only a readable pass with an empty issue list', () => {
         expect(
             normalizeMarketWrapReview('{"verdict":"pass","issues":[]}')

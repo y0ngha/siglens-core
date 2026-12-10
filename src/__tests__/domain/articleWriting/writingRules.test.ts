@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
     ARTICLE_MAX_CONNECTIVES_PER_SENTENCE,
     ARTICLE_MAX_SENTENCE_LENGTH,
-    ARTICLE_MAX_SENTENCES_PER_PARAGRAPH,
+    ARTICLE_MAX_SENTENCES_PER_LINE,
+    ARTICLE_MAX_SENTENCES_PER_TEXT,
     ARTICLE_REVIEWER_WRITING_RULES,
     ARTICLE_WRITER_WRITING_RULES,
     countClauseConnectives,
+    downgradeSentenceCountKind,
     normalizeArticleText,
     splitSentences,
     writingIssues,
@@ -79,23 +81,43 @@ describe('normalizeArticleText', () => {
 });
 
 describe('writingIssues', () => {
-    it('accepts one or two connected sentences and the limit of three', () => {
+    it('accepts one or two sentences per line, however many lines', () => {
         expect(issuesOf('나스닥은 0.45% 오르고 다우는 내렸어요.')).toEqual([]);
-        expect(issuesOf('가 올랐어요. 나 내렸어요. 다 보합이에요.')).toEqual(
-            []
-        );
+        expect(issuesOf('가 올랐어요. 나 내렸어요.')).toEqual([]);
+        expect(
+            issuesOf('가 올랐어요.\n나 내렸어요.\n다 보합이에요.\n라 올랐어요.')
+        ).toEqual([]);
     });
 
-    it('reports more than three sentences, counting lines too', () => {
-        const text = '가 올랐어요. 나 내렸어요.\n다 보합이에요. 라 올랐어요.';
-        const issues = issuesOf(text);
+    it('reports a line of three sentences', () => {
+        expect(ARTICLE_MAX_SENTENCES_PER_LINE).toBe(2);
+        const issues = issuesOf('가 올랐어요. 나 내렸어요. 다 보합이에요.');
 
-        expect(ARTICLE_MAX_SENTENCES_PER_PARAGRAPH).toBe(3);
         expect(issues).toHaveLength(1);
         expect(issues[0]).toMatchObject({
             where: 'x',
             kind: 'writing',
-            excerpt: '라 올랐어요.',
+            excerpt: '다 보합이에요.',
+            reason: expect.stringContaining('A line has 3 sentences'),
+        });
+    });
+
+    it('accepts five sentences in total and reports six', () => {
+        expect(ARTICLE_MAX_SENTENCES_PER_TEXT).toBe(5);
+        expect(
+            issuesOf(
+                '가 올랐어요. 나 내렸어요.\n다 보합이에요. 라 올랐어요.\n마 내렸어요.'
+            )
+        ).toEqual([]);
+
+        const issues = issuesOf(
+            '가 올랐어요. 나 내렸어요.\n다 보합이에요. 라 올랐어요.\n마 내렸어요. 바 올랐어요.'
+        );
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({
+            kind: 'writing',
+            excerpt: '바 올랐어요.',
+            reason: expect.stringContaining('has 6 sentences'),
         });
     });
 
@@ -191,10 +213,10 @@ describe('writingIssues', () => {
 
 describe('prompt blocks', () => {
     it('states the same limits the checks enforce', () => {
+        expect(ARTICLE_WRITER_WRITING_RULES).toContain('one or two sentences');
         expect(ARTICLE_WRITER_WRITING_RULES).toContain(
-            'one sentence per paragraph'
+            'at most five sentences'
         );
-        expect(ARTICLE_WRITER_WRITING_RULES).toContain('two at most');
         expect(ARTICLE_WRITER_WRITING_RULES).toContain('under about 100');
         expect(ARTICLE_WRITER_WRITING_RULES).toContain('single newline (\\n)');
         expect(ARTICLE_WRITER_WRITING_RULES).toContain('폭등');
@@ -350,5 +372,39 @@ describe('connective chains in writingIssues', () => {
         expect(
             issuesOf('재고와 광고와 최고치와 신고가와 보고서가 모두 나왔어요.')
         ).toEqual([]);
+    });
+});
+
+describe('downgradeSentenceCountKind', () => {
+    it.each([
+        ['other', 'The summary has 4 sentences, more than allowed.'],
+        ['other', 'Too many sentences in the paragraph.'],
+        ['tone', 'More than three sentences in one paragraph'],
+        ['other', 'The sentence is too long.'],
+    ] as const)('downgrades %s "%s" to writing', (kind, message) => {
+        expect(downgradeSentenceCountKind(kind, message)).toBe('writing');
+    });
+
+    it.each([
+        ['other', 'The draft mentions an unrelated company.'],
+        ['tone', 'Uses an exclamation mark and 합니다체.'],
+        ['other', 'Dates 3 sessions ago are wrong.'],
+    ] as const)('keeps %s "%s"', (kind, message) => {
+        expect(downgradeSentenceCountKind(kind, message)).toBe(kind);
+    });
+
+    it('keeps the kind when the reason also makes another claim', () => {
+        expect(
+            downgradeSentenceCountKind(
+                'other',
+                'Number not in data; summary has 4 sentences'
+            )
+        ).toBe('other');
+    });
+
+    it('never touches another kind', () => {
+        expect(downgradeSentenceCountKind('number', 'has 4 sentences')).toBe(
+            'number'
+        );
     });
 });

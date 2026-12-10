@@ -39,7 +39,7 @@ export type { MarketNewsDigestCacheKeyOptions } from './application/news/marketN
 // Market wrap-up (daily after-the-close article) use-case
 export { runMarketWrap } from './application/marketWrap/runMarketWrap';
 
-// Major market issues: the brief use-case (title + 3 sentences, checked and reviewed)
+// Major market issues: the brief use-case (title + a summary within the line limits, checked and reviewed)
 export { runMarketIssueBrief } from './application/marketIssue/runMarketIssueBrief';
 
 // Overall / congress / investorFlows

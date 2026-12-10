@@ -98,7 +98,7 @@ describe('buildMarketWrapPrompt', () => {
             'Predictions or promises',
             'no exclamation marks, no em dash, no middle dot',
             '3 to 6 paragraphs',
-            '1 to 2 sentences (3 at most',
+            '5 sentences at most',
             'Writing rules (Korean)',
             'drivers',
             'sectors_stocks',
@@ -315,8 +315,8 @@ describe('market expectations', () => {
 
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.4');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.4');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.5');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.5');
     });
 });
 

@@ -12,7 +12,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the brief.
  */
-export const MARKET_ISSUE_BRIEF_PROMPT_VERSION = '2026-12-11.4';
+export const MARKET_ISSUE_BRIEF_PROMPT_VERSION = '2026-12-11.5';
 
 const SYSTEM = `You write the short brief of one major market issue for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and how markets reacted, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -22,7 +22,7 @@ const SYSTEM = `You write the short brief of one major market issue for a Korean
 
 # Structure
 - title: one short noun phrase that names the event, at most ${MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH} characters, no period at the end. It names the event, not one article. Use the working title only when it fits the articles.
-- summary: 1 to 2 sentences (3 at most, see the writing rules). Cover what happened, as the articles report it; how markets reacted, only from the "Market reaction" section (when it is (none), what the articles report about the effect instead); and what is known to come next (a scheduled date or step), only when an article says so. Join these into one or two sentences, and put a clearly separate fact on its own line.
+- summary: 1 to 3 lines, one or two sentences per line (5 sentences at most in total, see the writing rules). Cover what happened, as the articles report it; how markets reacted, only from the "Market reaction" section (when it is (none), what the articles report about the effect instead); and what is known to come next (a scheduled date or step), only when an article says so. Join connected facts into one line, and put a clearly separate fact on its own line.
 - sourceIds: the ids of the articles the summary relies on. At least one.
 
 # Style (Korean)

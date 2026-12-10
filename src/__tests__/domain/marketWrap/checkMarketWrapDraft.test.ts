@@ -34,7 +34,7 @@ describe('checkMarketWrapDraft', () => {
     });
 
     describe('writing rules', () => {
-        it('reports a paragraph of more than three sentences', () => {
+        it('reports a paragraph of more than two sentences in a line', () => {
             const result = checkMarketWrapDraft(
                 withParagraph(0, {
                     body: '나스닥은 올랐어요. 다우는 내렸어요. 러셀은 올랐어요. 금리는 내렸어요.',

@@ -37,13 +37,13 @@ const FAIL = JSON.stringify({
 const FORMAL_BRIEF: MarketIssueBrief = {
     ...GOOD_BRIEF,
     summary:
-        '미국 연방정부가 일부 기능을 멈췄습니다. 로이터는 상원이 임시 예산안 표결 일정을 잡았다고 전했어요. S&P 500 선물은 0.9% 내렸어요.',
+        '미국 연방정부가 일부 기능을 멈췄습니다.\n로이터는 상원이 임시 예산안 표결 일정을 잡았다고 전했어요.\nS&P 500 선물은 0.9% 내렸어요.',
 };
 
-/** A draft whose only defect is soft: a fourth sentence. */
+/** A draft whose only defect is soft: a line of three sentences. */
 const CHOPPY_BRIEF: MarketIssueBrief = {
     ...GOOD_BRIEF,
-    summary: `${GOOD_BRIEF.summary} 상원은 표결을 잡았어요.`,
+    summary: `${GOOD_BRIEF.summary} 상원은 표결을 잡았어요. 표결은 내일이에요.`,
 };
 
 const WRITING_FAIL = JSON.stringify({

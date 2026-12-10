@@ -5,7 +5,7 @@ import type {
 import type { MarketWrapIssueKind } from '@/domain/marketWrap/types';
 
 /**
- * Types of the major-issue brief: a title and three sentences about one event,
+ * Types of the major-issue brief: a title and a short summary (at most 2 sentences per line, 5 in all) about one event,
  * written from the cluster's articles and the measured market reaction. Every
  * number in the input is a finished display string, so the model copies numbers
  * and never computes any.
@@ -44,7 +44,7 @@ export interface MarketIssueBriefInput {
 export interface MarketIssueBrief {
     /** A short Korean noun phrase naming the event. */
     readonly title: string;
-    /** Three sentences in 해요체. */
+    /** At most 2 sentences per line and 5 in all, in 해요체. */
     readonly summary: string;
     /** Ids of the input articles the summary relies on. */
     readonly sourceIds: readonly string[];

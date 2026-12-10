@@ -93,6 +93,27 @@ describe('normalizeMarketIssueBriefReview', () => {
         reason: 'not in data',
     };
 
+    it('downgrades a sentence-count issue reported as other or tone to writing', () => {
+        const review = normalizeMarketIssueBriefReview({
+            verdict: 'fail',
+            issues: [
+                {
+                    ...issue,
+                    kind: 'other',
+                    reason: 'The summary has 4 sentences.',
+                },
+                { ...issue, kind: 'tone', reason: 'Too many sentences.' },
+                { ...issue, kind: 'other', reason: 'Unfit to publish.' },
+            ],
+        });
+
+        expect(review.issues.map(i => i.kind)).toEqual([
+            'writing',
+            'writing',
+            'other',
+        ]);
+    });
+
     it('approves only a readable pass with no issues', () => {
         expect(
             normalizeMarketIssueBriefReview('{"verdict":"pass","issues":[]}')
@@ -187,10 +208,10 @@ describe('market issue brief prompts', () => {
         );
     });
 
-    it('the writer prompt states the 1-to-2-sentence 해요체 contract and keeps the issue data last', () => {
+    it('the writer prompt states the line-based 해요체 contract and keeps the issue data last', () => {
         const { system, dynamic } = buildMarketIssueBriefPrompt(BRIEF_INPUT);
 
-        expect(system).toContain('1 to 2 sentences (3 at most');
+        expect(system).toContain('5 sentences at most in total');
         expect(system).toContain('해요체');
         expect(system).toContain(ARTICLE_WRITER_WRITING_RULES);
         expect(system).toContain(
