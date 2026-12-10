@@ -29,7 +29,10 @@ const SENTIMENT_SCHEMA = {
  * @internal
  * Structured-output schema for {@link NewsCardAnalysis} (analysisType `newsCard`).
  *
- * `bodyKo` is TS `string | null`, modelled as nullable.
+ * `bodyKo` is TS `string | null`, modelled as nullable. `eventKey` is
+ * `string | null` too; `scope`, `topic` and `eventKey` are optional on the
+ * interface but required here (strict structured output lists every property),
+ * and are defaultable so a reply that omits them still normalizes.
  */
 export const NEWS_CARD_RESPONSE_SCHEMA = {
     type: 'object',
@@ -54,6 +57,22 @@ export const NEWS_CARD_RESPONSE_SCHEMA = {
             type: 'string',
             enum: ['high', 'medium', 'low', 'negligible'],
         },
+        scope: { type: 'string', enum: ['market', 'sector', 'single'] },
+        topic: {
+            type: 'string',
+            enum: [
+                'monetary_policy',
+                'macro_surprise',
+                'fiscal',
+                'trade_sanctions',
+                'war_conflict',
+                'financial_system',
+                'market_structure',
+                'megacap',
+                'other',
+            ],
+        },
+        eventKey: { type: ['string', 'null'] },
     },
     required: [
         'titleKo',
@@ -62,6 +81,9 @@ export const NEWS_CARD_RESPONSE_SCHEMA = {
         'sentiment',
         'category',
         'priceImpact',
+        'scope',
+        'topic',
+        'eventKey',
     ],
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;
@@ -658,8 +680,13 @@ export const TECHNICAL_RESPONSE_SCHEMA = {
  * not enforce the schema leaves one out.
  *
  * Deliberately absent: every key whose default would be a made-up answer
- * (summaries, headlines, conclusions, the news-card fields, technical levels and
- * targets, `currentDriverKo`). Those still fail the check and regenerate.
+ * (summaries, headlines, conclusions, the news-card title, summary and labels,
+ * technical levels and targets, `currentDriverKo`). Those still fail the check
+ * and regenerate.
+ *
+ * The news card's market-issue keys (`scope`, `topic`, `eventKey`) are listed:
+ * their absence reads as `single` / `other` / `null`, the same as the model
+ * saying it.
  *
  * Keyed by schema object identity: a copied or spread schema finds no entry and
  * falls back to strict (every required key enforced).
@@ -668,6 +695,7 @@ const DEFAULTABLE_KEYS: ReadonlyMap<object, readonly string[]> = new Map<
     object,
     readonly string[]
 >([
+    [NEWS_CARD_RESPONSE_SCHEMA, ['scope', 'topic', 'eventKey']],
     [
         NEWS_RESPONSE_SCHEMA,
         ['keyEventsKo', 'upcomingEventsKo', 'overallSentiment'],

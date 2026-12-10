@@ -668,6 +668,8 @@ export type {
     ModelId,
     NewsAnalysisResponse,
     NewsCardAnalysis,
+    NewsCardScope,
+    NewsCardTopic,
     NewsCategory,
     NewsItem,
     NewsSentiment,

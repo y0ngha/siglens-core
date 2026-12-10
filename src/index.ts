@@ -39,6 +39,9 @@ export type { MarketNewsDigestCacheKeyOptions } from './application/news/marketN
 // Market wrap-up (daily after-the-close article) use-case
 export { runMarketWrap } from './application/marketWrap/runMarketWrap';
 
+// Major market issues: the brief use-case (title + 3 sentences, checked and reviewed)
+export { runMarketIssueBrief } from './application/marketIssue/runMarketIssueBrief';
+
 // Overall / congress / investorFlows
 export { runOverallAnalysis } from './application/overall/runOverallAnalysis';
 export { runCongressTrend } from './application/congress/runCongressTrend';
@@ -74,6 +77,13 @@ export type {
     RunMarketWrapOptions,
     RunMarketWrapResult,
 } from './application/marketWrap/types';
+export type {
+    MarketIssueBriefAttempt,
+    MarketIssueBriefPromptVersions,
+    MarketIssueBriefVerification,
+    RunMarketIssueBriefOptions,
+    RunMarketIssueBriefResult,
+} from './application/marketIssue/types';
 export type {
     MacroBriefingCacheEntry,
     RunMacroBriefingResult,
@@ -757,6 +767,40 @@ export type {
     MarketWrapScheduleItem,
     MarketWrapTopic,
 } from './domain/marketWrap/types';
+// Major market issues: the pass/stage rule, cluster matching, the gate constants, the brief check and prompt versions
+export { evaluateMarketIssue } from './domain/marketIssue/evaluateMarketIssue';
+export { matchIssueCluster } from './domain/marketIssue/matchIssueCluster';
+export {
+    MARKET_ISSUE_THRESHOLDS,
+    MARKET_ISSUE_TOPICS,
+} from './domain/marketIssue/constants';
+export { checkMarketIssueBrief } from './domain/marketIssue/checkMarketIssueBrief';
+export { MARKET_ISSUE_BRIEF_PROMPT_VERSION } from './domain/marketIssue/marketIssueBriefPrompt';
+export { MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION } from './domain/marketIssue/marketIssueBriefReviewPrompt';
+export type {
+    MarketIssueBrief,
+    MarketIssueBriefArticle,
+    MarketIssueBriefCheck,
+    MarketIssueBriefInput,
+    MarketIssueBriefIssue,
+    MarketIssueBriefLocation,
+    MarketIssueBriefReview,
+} from './domain/marketIssue/briefTypes';
+export type {
+    EvaluateMarketIssueInput,
+    IssueClusterCandidate,
+    MarketIssueArticle,
+    MarketIssueEvaluation,
+    MarketIssuePrevious,
+    MarketIssueReaction,
+    MarketIssueReactionMetric,
+    MarketIssueStage,
+    MarketIssueSurprise,
+    MarketIssueSurpriseIndicator,
+    MarketIssueTopic,
+    MarketIssueVerdict,
+    OpenMarketIssue,
+} from './domain/marketIssue/types';
 // Market expectations: the fed funds path implied by futures, reflection labels and a track-record tally
 export { impliedFedPath } from './domain/expectations/impliedFedPath';
 export {
@@ -1286,6 +1330,8 @@ export type {
     MarketEvent,
     NewsAnalysisResponse,
     NewsCardAnalysis,
+    NewsCardScope,
+    NewsCardTopic,
     NewsCategory,
     NewsFeedCategory,
     NewsImpact,

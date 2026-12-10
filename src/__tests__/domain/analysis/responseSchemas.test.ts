@@ -314,6 +314,9 @@ describe('NEWS_CARD_RESPONSE_SCHEMA drift guard', () => {
         sentiment: 'bullish',
         category: 'earnings',
         priceImpact: 'high',
+        scope: 'market',
+        topic: 'fiscal',
+        eventKey: null,
     };
 
     it('schema key-set matches the response interface', () => {
@@ -335,6 +338,29 @@ describe('NEWS_CARD_RESPONSE_SCHEMA drift guard', () => {
         expect(enumValues(NEWS_CARD_RESPONSE_SCHEMA, 'priceImpact')).toEqual(
             NEWS_IMPACT
         );
+        expect(enumValues(NEWS_CARD_RESPONSE_SCHEMA, 'scope')).toEqual([
+            'market',
+            'sector',
+            'single',
+        ]);
+        expect(enumValues(NEWS_CARD_RESPONSE_SCHEMA, 'topic')).toEqual([
+            'financial_system',
+            'fiscal',
+            'macro_surprise',
+            'market_structure',
+            'megacap',
+            'monetary_policy',
+            'other',
+            'trade_sanctions',
+            'war_conflict',
+        ]);
+    });
+
+    it('models the nullable eventKey field as a string|null union', () => {
+        const prop = NEWS_CARD_RESPONSE_SCHEMA.properties.eventKey as {
+            type: readonly string[];
+        };
+        expect(prop.type.toSorted()).toEqual(['null', 'string']);
     });
 
     it('models the nullable bodyKo field as a string|null union', () => {

@@ -54,6 +54,30 @@ describe('runNewsCardAnalysis', () => {
             }
         });
 
+        it('시장 이슈 필드를 결과에 싣고, 응답에 없으면 single / other / null로 채운다', async () => {
+            mockCallAnalysisAi.mockResolvedValueOnce(
+                JSON.stringify({
+                    ...mockRawResult,
+                    scope: 'market',
+                    topic: 'fiscal',
+                    eventKey: 'us-government-shutdown-2026',
+                })
+            );
+            const withIssue = await runNewsCardAnalysis({ item: testNewsItem });
+            const without = await runNewsCardAnalysis({ item: testNewsItem });
+
+            expect(withIssue.result).toMatchObject({
+                scope: 'market',
+                topic: 'fiscal',
+                eventKey: 'us-government-shutdown-2026',
+            });
+            expect(without.result).toMatchObject({
+                scope: 'single',
+                topic: 'other',
+                eventKey: null,
+            });
+        });
+
         it('signal을 callAnalysisAi에 그대로 전달한다', async () => {
             const controller = new AbortController();
 

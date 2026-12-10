@@ -1,5 +1,5 @@
-import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
 import { DEEPSEEK_V4_1_PRO_MODEL } from '@/application/chat/constants';
+import { callAndNormalize } from '@/application/marketWrap/callWrapModel';
 import type {
     MarketWrapAttempt,
     RunMarketWrapOptions,
@@ -25,10 +25,8 @@ import type {
     MarketWrapInput,
     MarketWrapIssue,
     MarketWrapNarrative,
-    MarketWrapPrompt,
     MarketWrapReview,
 } from '@/domain/marketWrap/types';
-import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 
 const LOG_TAG = '[RunMarketWrap]' as const;
 
@@ -46,60 +44,6 @@ const UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
     reason: 'The reply had no usable article. Return a summary and 3 to 6 paragraphs, each with a topic, a body and sourceIds.',
 };
 
-/**
- * One model call of the wrap-up. Same shape for the writer and the reviewer:
- * the premium DeepSeek model with reasoning on, the server key (the model is a
- * member-class model, so an absent `tier` selects it), and **no provider
- * fallback** — a DeepSeek outage must surface as an error for the caller to
- * retry, not silently move the article to another vendor.
- */
-function callModel(
-    prompt: MarketWrapPrompt,
-    responseSchema: unknown,
-    correlationId: string,
-    signal: AbortSignal | undefined
-): Promise<string> {
-    const full = `${prompt.system}\n\n${prompt.dynamic}`;
-    return callAnalysisAi({
-        prompt: prompt.dynamic,
-        model: DEEPSEEK_V4_1_PRO_MODEL,
-        reasoning: true,
-        fallbackOnProviderFailure: false,
-        system: prompt.system,
-        responseSchema,
-        seed: analysisSeed(full),
-        signal,
-        correlationId,
-    });
-}
-
-/**
- * Runs `callModel` and hands the raw reply to `normalize`, treating a reply that
- * cannot be turned into JSON (`SyntaxError`, which `callAnalysisAi` has already
- * retried once) as the normalizer's empty case. Every other error — provider
- * outage, abort, missing key — propagates.
- */
-async function callAndNormalize<T>(
-    prompt: MarketWrapPrompt,
-    responseSchema: unknown,
-    correlationId: string,
-    signal: AbortSignal | undefined,
-    normalize: (raw: unknown) => T
-): Promise<T> {
-    try {
-        return normalize(
-            await callModel(prompt, responseSchema, correlationId, signal)
-        );
-    } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
-        console.warn(LOG_TAG, 'Reply was not parseable JSON', {
-            correlationId,
-            message: error.message,
-        });
-        return normalize(null);
-    }
-}
-
 async function runAttempt(
     input: MarketWrapInput,
     previousIssues: readonly MarketWrapIssue[] | undefined,
@@ -110,7 +54,8 @@ async function runAttempt(
         MARKET_WRAP_RESPONSE_SCHEMA,
         WRITE_CORRELATION_ID,
         signal,
-        normalizeMarketWrap
+        normalizeMarketWrap,
+        LOG_TAG
     );
     if (narrative === null) return { narrative, check: null, review: null };
     const check = checkMarketWrapDraft(narrative, input);
@@ -119,7 +64,8 @@ async function runAttempt(
         MARKET_WRAP_REVIEW_RESPONSE_SCHEMA,
         REVIEW_CORRELATION_ID,
         signal,
-        normalizeMarketWrapReview
+        normalizeMarketWrapReview,
+        LOG_TAG
     );
     return { narrative, check, review };
 }
