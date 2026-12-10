@@ -1,0 +1,77 @@
+import type {
+    MarketIssueStage,
+    MarketIssueTopic,
+} from '@/domain/marketIssue/types';
+import type { MarketWrapIssueKind } from '@/domain/marketWrap/types';
+
+/**
+ * Types of the major-issue brief: a title and three sentences about one event,
+ * written from the cluster's articles and the measured market reaction. Every
+ * number in the input is a finished display string, so the model copies numbers
+ * and never computes any.
+ */
+
+/** A news article the writer may cite. */
+export interface MarketIssueBriefArticle {
+    /** Id the writer returns in `sourceIds`. */
+    readonly id: string;
+    /** Outlet name, as the writer should name it. */
+    readonly publisher: string;
+    readonly title: string;
+    readonly summary: string;
+}
+
+/** Input of `runMarketIssueBrief`. */
+export interface MarketIssueBriefInput {
+    readonly topic: MarketIssueTopic;
+    readonly stage: MarketIssueStage;
+    /** Working title (the first article's or the previous brief's), or `null`. */
+    readonly titleKo: string | null;
+    /** Kebab-case event name from the news card, or `null`. */
+    readonly eventKey: string | null;
+    /** When the first article appeared, as a display label, e.g. `12월 10일 오전 9시`. */
+    readonly firstSeenLabel: string;
+    /**
+     * Measured reactions, one display string per row, e.g.
+     * `S&P 500 선물 -0.9% (보도 1시간 뒤)`. Empty when none was measured.
+     */
+    readonly reactions: readonly string[];
+    /** The only sources a cause may come from. */
+    readonly articles: readonly MarketIssueBriefArticle[];
+}
+
+/** What the model writes. */
+export interface MarketIssueBrief {
+    /** A short Korean noun phrase naming the event. */
+    readonly title: string;
+    /** Three sentences in 해요체. */
+    readonly summary: string;
+    /** Ids of the input articles the summary relies on. */
+    readonly sourceIds: readonly string[];
+}
+
+/** Where in a brief a defect sits. */
+export type MarketIssueBriefLocation = 'title' | 'summary';
+
+/** One defect found in a brief, by the deterministic check or by the reviewer. */
+export interface MarketIssueBriefIssue {
+    readonly where: MarketIssueBriefLocation;
+    readonly kind: MarketWrapIssueKind;
+    /** The offending words. */
+    readonly excerpt: string;
+    /** What is wrong, in one sentence. */
+    readonly reason: string;
+}
+
+/** Result of the deterministic check over a brief. */
+export interface MarketIssueBriefCheck {
+    /** `true` when {@link MarketIssueBriefCheck.issues} is empty. */
+    readonly ok: boolean;
+    readonly issues: readonly MarketIssueBriefIssue[];
+}
+
+/** Verdict of the reviewer pass over a brief. */
+export interface MarketIssueBriefReview {
+    readonly verdict: 'pass' | 'fail';
+    readonly issues: readonly MarketIssueBriefIssue[];
+}

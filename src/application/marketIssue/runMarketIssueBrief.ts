@@ -1,0 +1,140 @@
+import { DEEPSEEK_V4_1_PRO_MODEL } from '@/application/chat/constants';
+import { callAndNormalize } from '@/application/marketWrap/callWrapModel';
+import type {
+    MarketIssueBriefAttempt,
+    RunMarketIssueBriefOptions,
+    RunMarketIssueBriefResult,
+} from '@/application/marketIssue/types';
+import type {
+    MarketIssueBrief,
+    MarketIssueBriefInput,
+    MarketIssueBriefIssue,
+    MarketIssueBriefReview,
+} from '@/domain/marketIssue/briefTypes';
+import { checkMarketIssueBrief } from '@/domain/marketIssue/checkMarketIssueBrief';
+import {
+    buildMarketIssueBriefPrompt,
+    MARKET_ISSUE_BRIEF_PROMPT_VERSION,
+} from '@/domain/marketIssue/marketIssueBriefPrompt';
+import {
+    buildMarketIssueBriefReviewPrompt,
+    MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION,
+} from '@/domain/marketIssue/marketIssueBriefReviewPrompt';
+import {
+    MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA,
+    MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA,
+} from '@/domain/marketIssue/marketIssueBriefSchemas';
+import { normalizeMarketIssueBrief } from '@/domain/marketIssue/normalizeMarketIssueBrief';
+import { normalizeMarketIssueBriefReview } from '@/domain/marketIssue/normalizeMarketIssueBriefReview';
+import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
+
+const LOG_TAG = '[RunMarketIssueBrief]' as const;
+
+/** The first draft and at most one rewrite. */
+const MAX_ATTEMPTS = 2;
+
+const WRITE_CORRELATION_ID = 'market:issue-brief';
+const REVIEW_CORRELATION_ID = 'market:issue-brief-review';
+
+/** Fed back to the writer when its reply held no usable brief. */
+const UNUSABLE_DRAFT_ISSUE: MarketIssueBriefIssue = {
+    where: 'summary',
+    kind: 'other',
+    excerpt: '',
+    reason: 'The reply had no usable brief. Return a title, a 3-sentence summary and sourceIds.',
+};
+
+async function runAttempt(
+    input: MarketIssueBriefInput,
+    previousIssues: readonly MarketIssueBriefIssue[] | undefined,
+    signal: AbortSignal | undefined
+): Promise<MarketIssueBriefAttempt> {
+    const brief: MarketIssueBrief | null = await callAndNormalize(
+        buildMarketIssueBriefPrompt(input, previousIssues),
+        MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA,
+        WRITE_CORRELATION_ID,
+        signal,
+        normalizeMarketIssueBrief,
+        LOG_TAG
+    );
+    if (brief === null) return { brief, check: null, review: null };
+    const check = checkMarketIssueBrief(brief, input);
+    const review: MarketIssueBriefReview = await callAndNormalize(
+        buildMarketIssueBriefReviewPrompt(input, brief),
+        MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA,
+        REVIEW_CORRELATION_ID,
+        signal,
+        normalizeMarketIssueBriefReview,
+        LOG_TAG
+    );
+    return { brief, check, review };
+}
+
+/**
+ * Writes the brief of one major market issue (a title and three sentences in
+ * 해요체): compose, deterministic check, review, and at most one rewrite with the
+ * found issues fed back.
+ *
+ * Both model calls use `deepseek-v4.1-pro` with reasoning on, the server key and
+ * no provider fallback (the same call shape as `runMarketWrap`). The reviewer is
+ * the same model as the writer with a different prompt, so it fails closed: a
+ * reply it cannot read counts as `fail`. The deterministic check is the market
+ * wrap's (ungrounded numbers including the magnitude of a printed negative,
+ * quotes, banned phrases, 합니다체, attribution without sources) plus the brief's
+ * own shape (title length, three sentences, at least one source). There is no
+ * cache; the caller runs this once when an issue is published.
+ *
+ * A draft that cannot be parsed counts as a failed attempt.
+ *
+ * @param input - The issue data, display-ready. Every number the brief may
+ * contain must be printed in it.
+ * @param options - `signal` aborts the in-flight call.
+ * @returns `published` with the approved brief, or `rejected` (`brief: null`)
+ * when no draft passed both the check and the review within two attempts.
+ * @throws If the AI provider call fails (network, 5xx, abort, missing server key).
+ */
+export async function runMarketIssueBrief(
+    input: MarketIssueBriefInput,
+    options: RunMarketIssueBriefOptions = {}
+): Promise<RunMarketIssueBriefResult> {
+    const attempts: MarketIssueBriefAttempt[] = [];
+    let previousIssues: readonly MarketIssueBriefIssue[] | undefined;
+    const meta: Pick<RunMarketIssueBriefResult, 'model' | 'promptVersions'> = {
+        model: DEEPSEEK_V4_1_PRO_MODEL,
+        promptVersions: {
+            write: MARKET_ISSUE_BRIEF_PROMPT_VERSION,
+            review: MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION,
+        },
+    };
+
+    for (let round = 0; round < MAX_ATTEMPTS; round++) {
+        const attempt = await runAttempt(input, previousIssues, options.signal);
+        attempts.push(attempt);
+        if (
+            attempt.brief === null ||
+            attempt.check === null ||
+            attempt.review === null
+        ) {
+            previousIssues = [UNUSABLE_DRAFT_ISSUE];
+            continue;
+        }
+        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review);
+        if (outcome === 'publish') {
+            return {
+                status: 'published',
+                brief: attempt.brief,
+                verification: { attempts },
+                ...meta,
+            };
+        }
+        if (outcome === 'data_only') break;
+        previousIssues = [...attempt.check.issues, ...attempt.review.issues];
+    }
+
+    return {
+        status: 'rejected',
+        brief: null,
+        verification: { attempts },
+        ...meta,
+    };
+}

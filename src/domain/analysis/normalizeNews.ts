@@ -1,6 +1,8 @@
 import type {
     NewsAnalysisResponse,
     NewsCardAnalysis,
+    NewsCardScope,
+    NewsCardTopic,
     NewsCategory,
     NewsImpact,
     NewsSentiment,
@@ -35,6 +37,29 @@ const VALID_NEWS_CATEGORIES: readonly NewsCategory[] = [
     'product',
     'other',
 ];
+
+/** Valid values for the {@link NewsCardScope} enum. */
+const VALID_NEWS_CARD_SCOPES: readonly NewsCardScope[] = [
+    'market',
+    'sector',
+    'single',
+];
+
+/** Valid values for the {@link NewsCardTopic} enum. */
+const VALID_NEWS_CARD_TOPICS: readonly NewsCardTopic[] = [
+    'monetary_policy',
+    'macro_surprise',
+    'fiscal',
+    'trade_sanctions',
+    'war_conflict',
+    'financial_system',
+    'market_structure',
+    'megacap',
+    'other',
+];
+
+/** Longest `eventKey` kept, in characters. */
+const EVENT_KEY_MAX_LENGTH = 48;
 
 /** Input nouns a leading qualifier may qualify. See {@link stripInputMetaLead} for the full trim rules. */
 const KO_INPUT_NOUN = '(?:뉴스|기사|자료|정보|본문|데이터)';
@@ -117,13 +142,34 @@ function normalizeNewsImpact(value: unknown): NewsImpact {
 }
 
 /**
+ * Reads the model's `eventKey` as a kebab-case slug: lowercased, every run of
+ * characters outside `a-z0-9` becomes one hyphen, edge hyphens are dropped.
+ * Returns `null` for anything that is not a string, leaves nothing (a Korean
+ * key has no ASCII letters), or is longer than {@link EVENT_KEY_MAX_LENGTH}
+ * (cutting a key would make it match a different event).
+ */
+function normalizeEventKey(value: unknown): string | null {
+    if (typeof value !== 'string') return null;
+    const slug = value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return slug.length === 0 || slug.length > EVENT_KEY_MAX_LENGTH
+        ? null
+        : slug;
+}
+
+/**
  * @internal Normalizes a single news-card LLM response.
  *
  * Normalize a raw LLM response string into a typed {@link NewsCardAnalysis}.
  *
  * Strips optional markdown code fences, parses JSON, and defensively normalizes
  * every field. Missing strings become `''`, missing body becomes `null`, and
- * invalid enum values fall back to conservative defaults.
+ * invalid enum values fall back to conservative defaults. The market-issue
+ * fields never fail the card: a missing or invalid `scope` is `single`, `topic`
+ * is `other`, and `eventKey` is `null` unless the scope is `market` and the key
+ * is a usable kebab-case slug of at most 48 characters.
  *
  * @param raw - Raw string/object from the LLM worker or cache.
  * @returns A fully-typed {@link NewsCardAnalysis}.
@@ -140,6 +186,8 @@ export function normalizeNewsCardAnalysis(raw: unknown): NewsCardAnalysis {
               ? o.bodyKo
               : null;
 
+    const scope = asEnum(o.scope, VALID_NEWS_CARD_SCOPES, 'single');
+
     return {
         titleKo: asString(o.titleKo),
         bodyKo,
@@ -147,6 +195,9 @@ export function normalizeNewsCardAnalysis(raw: unknown): NewsCardAnalysis {
         sentiment: normalizeNewsSentiment(o.sentiment),
         category: normalizeNewsCategory(o.category),
         priceImpact: normalizeNewsImpact(o.priceImpact),
+        scope,
+        topic: asEnum(o.topic, VALID_NEWS_CARD_TOPICS, 'other'),
+        eventKey: scope === 'market' ? normalizeEventKey(o.eventKey) : null,
     };
 }
 

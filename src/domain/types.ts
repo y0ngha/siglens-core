@@ -2820,6 +2820,9 @@ export interface RawNewsCardAnalysis {
     sentiment?: unknown;
     category?: unknown;
     priceImpact?: unknown;
+    scope?: unknown;
+    topic?: unknown;
+    eventKey?: unknown;
 }
 
 /** @internal Raw aggregate news response before runtime normalization. */
@@ -4503,7 +4506,42 @@ export interface NewsCardAnalysis {
     category: NewsCategory;
     /** Estimated magnitude of price impact for the named symbol. */
     priceImpact: NewsImpact;
+    /**
+     * How far the story reaches: the whole market or economy, one sector, or a
+     * single company or product. Always set by `normalizeNewsCardAnalysis`
+     * (`single` when the model gave none); absent on cards stored before it existed.
+     */
+    scope?: NewsCardScope;
+    /**
+     * The market-wide theme of the story, or `other`. Always set by
+     * `normalizeNewsCardAnalysis`; absent on cards stored before it existed.
+     */
+    topic?: NewsCardTopic;
+    /**
+     * Kebab-case English name of the event (not of the article), shared by every
+     * article about it, e.g. `us-government-shutdown-2026`. Only for `scope: 'market'`;
+     * `null` otherwise or when the model gave none usable. Absent on older cards.
+     */
+    eventKey?: string | null;
 }
+
+/** How far a news card's story reaches. */
+export type NewsCardScope = 'market' | 'sector' | 'single';
+
+/**
+ * Theme of a news card: the eight market-wide categories a major market issue
+ * can fall in, or `other` for everything else.
+ */
+export type NewsCardTopic =
+    | 'monetary_policy'
+    | 'macro_surprise'
+    | 'fiscal'
+    | 'trade_sanctions'
+    | 'war_conflict'
+    | 'financial_system'
+    | 'market_structure'
+    | 'megacap'
+    | 'other';
 
 /**
  * News item paired with its LLM-analyzed card metadata (translation, sentiment, summary).

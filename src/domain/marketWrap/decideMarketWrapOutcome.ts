@@ -1,8 +1,16 @@
-import type {
-    MarketWrapCheck,
-    MarketWrapOutcome,
-    MarketWrapReview,
-} from '@/domain/marketWrap/types';
+import type { MarketWrapOutcome } from '@/domain/marketWrap/types';
+
+/** What the decision reads of a deterministic check; the issue type does not matter. */
+interface CheckLike {
+    readonly ok: boolean;
+    readonly issues: readonly unknown[];
+}
+
+/** What the decision reads of a review; the issue type does not matter. */
+interface ReviewLike {
+    readonly verdict: 'pass' | 'fail';
+    readonly issues: readonly unknown[];
+}
 
 /**
  * Decides what to do with a draft from the deterministic check and the review.
@@ -20,8 +28,8 @@ import type {
  * @returns The outcome.
  */
 export function decideMarketWrapOutcome(
-    check: MarketWrapCheck,
-    review: MarketWrapReview
+    check: CheckLike,
+    review: ReviewLike
 ): MarketWrapOutcome {
     if (check.ok && review.verdict === 'pass' && review.issues.length === 0) {
         return 'publish';

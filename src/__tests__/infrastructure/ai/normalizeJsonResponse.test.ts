@@ -18,7 +18,10 @@ import {
     defaultableResponseKeys,
 } from '@/domain/analysis/responseSchemas';
 import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
-import { normalizeNewsAnalysisResponse } from '@/domain/analysis/normalizeNews';
+import {
+    normalizeNewsAnalysisResponse,
+    normalizeNewsCardAnalysis,
+} from '@/domain/analysis/normalizeNews';
 import { normalizeFundamentalAnalysisResponse } from '@/domain/analysis/normalizeFundamental';
 import { normalizeInvestorFlowsAnalysisResponse } from '@/domain/analysis/normalizeInvestorFlows';
 
@@ -351,7 +354,7 @@ describe('normalizeJsonResponse — real response schemas', () => {
     // Pins the audit: the only top-level keys exempt from the completeness check on
     // a complete reply. Each one's normalizer reads absent as null.
     it.each([
-        ['NEWS_CARD', NEWS_CARD_RESPONSE_SCHEMA, ['bodyKo']],
+        ['NEWS_CARD', NEWS_CARD_RESPONSE_SCHEMA, ['bodyKo', 'eventKey']],
         ['NEWS', NEWS_RESPONSE_SCHEMA, []],
         ['FUNDAMENTAL', FUNDAMENTAL_RESPONSE_SCHEMA, []],
         ['FINANCIALS', FINANCIALS_RESPONSE_SCHEMA, []],
@@ -545,8 +548,32 @@ describe('normalizeJsonResponse — defaultable keys of the real schemas', () =>
         ).toThrow(IncompleteJsonResponseError);
     });
 
+    it('accepts a news-card reply without the market-issue keys, normalized to single / other / null', () => {
+        const text = run(
+            {
+                titleKo: 't',
+                bodyKo: null,
+                summaryKo: 's',
+                sentiment: 'neutral',
+                category: 'other',
+                priceImpact: 'low',
+            },
+            NEWS_CARD_RESPONSE_SCHEMA
+        );
+
+        const card = normalizeNewsCardAnalysis(JSON.parse(text));
+
+        expect(card.scope).toBe('single');
+        expect(card.topic).toBe('other');
+        expect(card.eventKey).toBeNull();
+        expect(defaultableResponseKeys(NEWS_CARD_RESPONSE_SCHEMA)).toEqual([
+            'scope',
+            'topic',
+            'eventKey',
+        ]);
+    });
+
     it('keeps every required key strict for a schema with no defaultable keys', () => {
-        expect(defaultableResponseKeys(NEWS_CARD_RESPONSE_SCHEMA)).toEqual([]);
         expect(defaultableResponseKeys(undefined)).toEqual([]);
         expect(defaultableResponseKeys({})).toEqual([]);
     });

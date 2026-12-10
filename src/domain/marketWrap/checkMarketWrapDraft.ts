@@ -90,11 +90,23 @@ const PHRASE_RULES: readonly PhraseRule[] = [
 /** A reported-cause marker: the paragraph claims a source. */
 const ATTRIBUTION_RE = /보도(?:됐|되었|했)|전했|밝혔|에 따르면/;
 
-interface TextUnit {
-    readonly where: 'summary' | number;
+/**
+ * @internal One checked piece of text. `W` is how the caller names the location:
+ * the market wrap uses `'summary' | number`, the issue brief `'title' | 'summary'`.
+ */
+export interface TextUnit<W> {
+    readonly where: W;
     readonly text: string;
-    /** Source ids of the unit; `null` for the summary, which has none. */
+    /** Source ids of the unit; `null` for a unit that has none. */
     readonly sourceIds: readonly string[] | null;
+}
+
+/** @internal A defect found in one {@link TextUnit}. */
+export interface TextIssue<W> {
+    readonly where: W;
+    readonly kind: MarketWrapIssueKind;
+    readonly excerpt: string;
+    readonly reason: string;
 }
 
 function excerptAt(text: string, index: number, length: number): string {
@@ -102,7 +114,9 @@ function excerptAt(text: string, index: number, length: number): string {
     return text.slice(start, start + Math.max(length + 8, EXCERPT_MAX_CHARS));
 }
 
-function toUnits(narrative: MarketWrapNarrative): TextUnit[] {
+function toUnits(
+    narrative: MarketWrapNarrative
+): TextUnit<'summary' | number>[] {
     return [
         { where: 'summary', text: narrative.summary, sourceIds: null },
         ...narrative.paragraphs.map((paragraph, index) => ({
@@ -121,18 +135,21 @@ const NEGATIVE_NUMBER_RE = /(?<![\d\p{L}])-(\d(?:[\d,]*\d)?(?:\.\d+)?)/gu;
  * as `-0.45%`, while natural Korean writes the direction in words ("0.45%
  * 내렸어요"), so an unsigned magnitude must ground. Whether the direction word
  * agrees with the sign is the reviewer's job, not this check's.
+ *
+ * @internal
  */
-function negativeMagnitudes(groundTruth: string): string {
+export function negativeMagnitudes(groundTruth: string): string {
     const magnitudes = [...groundTruth.matchAll(NEGATIVE_NUMBER_RE)].map(
         match => Number(match[1].replace(/,/g, ''))
     );
     return JSON.stringify(magnitudes);
 }
 
-function numberIssues(
-    unit: TextUnit,
+/** @internal */
+export function numberIssues<W>(
+    unit: TextUnit<W>,
     groundTruth: readonly string[]
-): MarketWrapIssue[] {
+): TextIssue<W>[] {
     return findUngroundedNumbers(unit.text, groundTruth).map(token => ({
         where: unit.where,
         kind: 'number',
@@ -141,7 +158,8 @@ function numberIssues(
     }));
 }
 
-function quoteIssues(unit: TextUnit): MarketWrapIssue[] {
+/** @internal */
+export function quoteIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
     return [...unit.text.matchAll(QUOTE_CHARACTERS_RE)].map(match => ({
         where: unit.where,
         kind: 'other',
@@ -150,7 +168,8 @@ function quoteIssues(unit: TextUnit): MarketWrapIssue[] {
     }));
 }
 
-function phraseIssues(unit: TextUnit): MarketWrapIssue[] {
+/** @internal */
+export function phraseIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
     return PHRASE_RULES.flatMap(rule =>
         [...unit.text.matchAll(rule.pattern)].map(match => ({
             where: unit.where,
@@ -161,7 +180,8 @@ function phraseIssues(unit: TextUnit): MarketWrapIssue[] {
     );
 }
 
-function formalEndingIssues(unit: TextUnit): MarketWrapIssue[] {
+/** @internal */
+export function formalEndingIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
     return [...unit.text.matchAll(FORMAL_ENDING_RE)]
         .filter(match => {
             const code = match[1].charCodeAt(0) - HANGUL_START;
@@ -175,22 +195,23 @@ function formalEndingIssues(unit: TextUnit): MarketWrapIssue[] {
         }));
 }
 
-function sourceIssues(
-    unit: TextUnit,
+/** @internal */
+export function sourceIssues<W>(
+    unit: TextUnit<W>,
     knownSourceIds: ReadonlySet<string>
-): MarketWrapIssue[] {
+): TextIssue<W>[] {
     const { sourceIds } = unit;
     if (sourceIds === null) return [];
     const unknown = sourceIds
         .filter(id => !knownSourceIds.has(id))
-        .map((id): MarketWrapIssue => ({
+        .map((id): TextIssue<W> => ({
             where: unit.where,
             kind: 'unsourced_cause',
             excerpt: id,
             reason: `The source id ${id} is not an article id in the input.`,
         }));
     const attribution = ATTRIBUTION_RE.exec(unit.text);
-    const unsourced: MarketWrapIssue[] =
+    const unsourced: TextIssue<W>[] =
         attribution !== null && sourceIds.length === 0
             ? [
                   {

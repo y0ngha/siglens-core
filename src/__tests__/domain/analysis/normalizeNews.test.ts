@@ -160,6 +160,9 @@ describe('normalizeNewsCardAnalysis 함수는', () => {
                 sentiment: 'neutral',
                 category: 'other',
                 priceImpact: 'negligible',
+                scope: 'single',
+                topic: 'other',
+                eventKey: null,
             });
         });
 
@@ -192,6 +195,67 @@ describe('normalizeNewsCardAnalysis 함수는', () => {
         });
     });
 
+    describe('시장 이슈 필드(scope, topic, eventKey)가 주어졌을 때', () => {
+        const market = {
+            ...validNewsCard,
+            scope: 'market',
+            topic: 'fiscal',
+            eventKey: 'us-government-shutdown-2026',
+        };
+        const parse = (override: Record<string, unknown>) =>
+            normalizeNewsCardAnalysis(
+                JSON.stringify({ ...market, ...override })
+            );
+
+        it('유효한 값은 그대로 읽는다', () => {
+            const result = parse({});
+            expect(result.scope).toBe('market');
+            expect(result.topic).toBe('fiscal');
+            expect(result.eventKey).toBe('us-government-shutdown-2026');
+        });
+
+        it('유효하지 않은 scope는 single, topic은 other로 정규화한다', () => {
+            const result = parse({ scope: 'global', topic: 'sports' });
+            expect(result.scope).toBe('single');
+            expect(result.topic).toBe('other');
+        });
+
+        it.each(['sector', 'single'])(
+            'scope가 %s이면 eventKey를 null로 비운다',
+            scope => {
+                expect(parse({ scope }).eventKey).toBeNull();
+            }
+        );
+
+        it('eventKey를 소문자 kebab-case로 다듬는다', () => {
+            expect(
+                parse({ eventKey: ' US Government_Shutdown 2026 ' }).eventKey
+            ).toBe('us-government-shutdown-2026');
+        });
+
+        it.each([
+            ['빈 문자열', ''],
+            ['한글뿐인 키', '미국 셧다운'],
+            ['문자열이 아닌 값', 7],
+            ['null', null],
+            ['48자 초과', `${'a'.repeat(30)}-${'b'.repeat(18)}`],
+        ])('eventKey가 %s이면 null이다', (_name, eventKey) => {
+            expect(parse({ eventKey }).eventKey).toBeNull();
+        });
+
+        it('eventKey가 정확히 48자면 유지한다', () => {
+            const key = `${'a'.repeat(30)}-${'b'.repeat(17)}`;
+            expect(key).toHaveLength(48);
+            expect(parse({ eventKey: key }).eventKey).toBe(key);
+        });
+
+        it('이슈 필드가 틀려도 나머지 필드는 그대로 둔다', () => {
+            const result = parse({ scope: 7, topic: null, eventKey: {} });
+            expect(result.titleKo).toBe(validNewsCard.titleKo);
+            expect(result.sentiment).toBe('bullish');
+        });
+    });
+
     describe('유효하지 않은 JSON 문자열이 주어졌을 때', () => {
         it('파싱 불가능한 문자열이면 에러를 던진다', () => {
             expect(() => normalizeNewsCardAnalysis('not valid json')).toThrow();
@@ -208,6 +272,9 @@ describe('normalizeNewsCardAnalysis 함수는', () => {
                 sentiment: 'neutral',
                 category: 'other',
                 priceImpact: 'negligible',
+                scope: 'single',
+                topic: 'other',
+                eventKey: null,
             });
         });
     });
