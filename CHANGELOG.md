@@ -1,5 +1,12 @@
 # Changelog
 
+# [3.8.0](https://github.com/y0ngha/siglens-core/compare/v3.7.1...v3.8.0) (2026-12-10)
+
+### Features
+
+* 공식 문서만 근거로 쓰고 문장마다 검증하는 거시 해설 작성기를 더한다 ([#447](https://github.com/y0ngha/siglens-core/issues/447)) ([9b5df44](https://github.com/y0ngha/siglens-core/commit/9b5df446a39327e9b148b03e8c7d4393847b2597))
+* 미국 장 시작 전 글과 시장 글의 활성 이슈 입력을 더한다 ([#446](https://github.com/y0ngha/siglens-core/issues/446)) ([cbb4778](https://github.com/y0ngha/siglens-core/commit/cbb4778ca0968ce5cc3b18ca482ccbcc516089fb))
+
 ## [3.7.1](https://github.com/y0ngha/siglens-core/compare/v3.7.0...v3.7.1) (2026-12-10)
 
 ### Bug Fixes
