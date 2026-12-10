@@ -76,8 +76,8 @@ async function runAttempt(
 }
 
 /**
- * Writes the brief of one major market issue (a title and three sentences in
- * 해요체): compose, deterministic check, review, and at most one rewrite with the
+ * Writes the brief of one major market issue (a title and a summary of at most
+ * 2 sentences per line and 5 in all, in 해요체): compose, deterministic check, review, and at most one rewrite with the
  * found issues fed back.
  *
  * Both model calls use `deepseek-v4.1-pro` with reasoning on, the server key and
@@ -86,7 +86,7 @@ async function runAttempt(
  * reply it cannot read counts as `fail`. The deterministic check is the market
  * wrap's (ungrounded numbers including the magnitude of a printed negative,
  * quotes, banned phrases, 합니다체, attribution without sources) plus the brief's
- * own shape (title length, three sentences, at least one source). There is no
+ * own shape (title length, summary line and sentence limits, at least one source). There is no
  * cache; the caller runs this once when an issue is published.
  *
  * A `writing` issue (soft) triggers a rewrite like any other, but when only

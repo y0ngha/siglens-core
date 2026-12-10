@@ -6,8 +6,15 @@
  * target, the check enforces the hard ceiling.
  */
 
-/** Most sentences one paragraph (or summary) may have; the target is 1 to 2. */
-export const ARTICLE_MAX_SENTENCES_PER_PARAGRAPH = 3;
+/**
+ * Most sentences one line (text between single newlines) may have. A line
+ * carries one context, so unrelated facts go on separate lines instead of
+ * being squeezed into one.
+ */
+export const ARTICLE_MAX_SENTENCES_PER_LINE = 2;
+
+/** Most sentences a whole text (paragraph or summary) may have across its lines. */
+export const ARTICLE_MAX_SENTENCES_PER_TEXT = 5;
 
 /** Longest sentence, in characters. The prompt asks for about 100. */
 export const ARTICLE_MAX_SENTENCE_LENGTH = 140;
@@ -25,7 +32,7 @@ export const ARTICLE_MAX_CONNECTIVES_PER_SENTENCE = 2;
 export const ARTICLE_WRITER_WRITING_RULES = `# Writing rules (Korean)
 - Plain words, said once. Write each fact one time in the shortest natural words. No inflated vocabulary, no over-explaining, no background the reader did not need, no examples, no filler or dramatic wording.
 - Never use 폭등, 폭락, 폭증, 급변, 충격적, 역대급, 패닉, 주목할 만한, 눈여겨볼, 다양한, 여러 가지, and no hedging tails such as "~라고 할 수 있어요" or "~인 셈이에요". State what moved and by how much, then stop.
-- Aim for one sentence per paragraph and write two at most. A third sentence is allowed only for a genuinely separate fact, and then it goes on its own line. Do not cut connected facts into short sentences: join them with natural connectives (~고, ~면서, ~지만, ~해서, ~는데) so the paragraph reads in one go.
+- Each line carries one context in one or two sentences; a paragraph has at most five sentences across its lines. Put each separate fact on its own line (single \\n) instead of adding a third sentence to a line. Do not cut connected facts into short sentences: join them with natural connectives (~고, ~며, ~면서, ~지만, ~해서, ~는데) so a line reads in one go.
 - Join only facts that belong together (cause and effect, the same subject, a contrast). Do not chain unrelated facts with ~고/~며/~이며; give an unrelated fact its own line (single \\n) instead. A sentence carries at most two clauses joined by a connective.
 - Keep every sentence under about 100 Korean characters; when a sentence would run longer, move the next part to a new line instead of adding another clause.
 - Several market moves may share one plain list sentence only when they are the same kind (for example index moves). Moves of mixed kinds go on separate lines, where a kind means a category: indexes, rates, commodities, crypto, earnings, schedules. Up versus down is not a kind: two moves of the same category that went opposite ways (one rose, another fell; the sectors that rose against the sectors that fell) are a contrast, and one sentence may hold them.
@@ -38,12 +45,13 @@ export const ARTICLE_WRITER_WRITING_RULES = `# Writing rules (Korean)
  */
 export const ARTICLE_REVIEWER_WRITING_RULES = `# Writing quality
 Report writing-quality problems only for clear cases. When in doubt, do not report.
+Sentence count and sentence length are checked by code: do not report them under any kind. Report writing problems only under the kind writing (soft), never under other.
 Report under tone (blocking):
 - Inflated or dramatic words (폭등, 폭락, 폭증, 충격적, 급변, 역대급, 패닉, 초토화, 대혼란 and the like).
 Report under writing (soft):
 - Filler (다양한, 여러 가지), phrases such as 주목할 만한, 눈여겨볼 or 충격을 줬어요, and hedging tails (~라고 할 수 있어요, ~인 셈이에요).
 - Over-explaining: background, examples or a restatement the reader did not need, or the same fact said twice.
-- A choppy paragraph: connected facts cut into several short sentences where one sentence with a natural connective would do, or more than two sentences in a paragraph that has no separate fact.
+- A choppy paragraph: connected facts cut into several short sentences where one sentence with a natural connective would do.
 - A run-on sentence that should have been split onto a new line.
 - Unrelated facts chained into one sentence with ~고, ~며 or ~이며 (facts that are not cause and effect, the same subject or a contrast), or a list of moves of different categories (indexes, rates, commodities, crypto, schedules) in one sentence.
 - A subject shift without a line break (for example from rates to commodities, or from indicators to earnings).
@@ -54,6 +62,44 @@ Not problems:
 interface WritingUnit<W> {
     readonly where: W;
     readonly text: string;
+}
+
+const SENTENCE_COUNT_MESSAGE_RES: readonly RegExp[] = [
+    /\b\d+\s+sentences?\b/i,
+    /\btoo many sentences\b/i,
+    /\bmore than (?:one|two|three|four|five|six|\d+) sentences?\b/i,
+    /\bsentences? (?:is|are) too (?:long|short)\b/i,
+    /\bsentence (?:count|length)\b/i,
+    /\b\d+\s+characters?\b/i,
+];
+
+/**
+ * Words that mean the reason makes another claim (numbers, sourcing, quotes,
+ * advice, register); such a reason keeps its kind even if it also mentions
+ * sentence count.
+ */
+const OTHER_CLAIM_RE =
+    /number|data|source|cause|quote|advice|합니다|unsupported|not in/i;
+
+/**
+ * The reviewer is told sentence count and length are checked by code, but a
+ * model still reports them now and then, and under `other` or `tone` that
+ * blocks an otherwise good draft. A message that is about sentence count or
+ * length alone is a soft writing problem. Only the reviewer's `reason` is
+ * matched (never the excerpt, which quotes the draft), and a reason that also
+ * makes another claim keeps the kind the reviewer gave it.
+ *
+ * @internal
+ */
+export function downgradeSentenceCountKind<K extends string>(
+    kind: K,
+    message: string
+): K | 'writing' {
+    if (kind !== 'other' && kind !== 'tone') return kind;
+    if (OTHER_CLAIM_RE.test(message)) return kind;
+    return SENTENCE_COUNT_MESSAGE_RES.some(re => re.test(message))
+        ? 'writing'
+        : kind;
 }
 
 /**
@@ -83,10 +129,21 @@ const SENTENCE_END_RE =
  * @internal
  */
 export function splitSentences(text: string): string[] {
+    return splitLines(text)
+        .flatMap(splitLine)
+        .filter(sentence => sentence !== '');
+}
+
+/**
+ * Splits text into lines on a single newline; trimmed, empty lines dropped.
+ *
+ * @internal
+ */
+export function splitLines(text: string): string[] {
     return text
         .split('\n')
-        .flatMap(line => splitLine(line.trim()))
-        .filter(sentence => sentence !== '');
+        .map(line => line.trim())
+        .filter(line => line !== '');
 }
 
 function splitLine(line: string): string[] {
@@ -251,7 +308,8 @@ export function countClauseConnectives(rawSentence: string): number {
  * Deterministic writing checks for one text. The first three are soft
  * (`writing`); of the banned wording only the inflated words (폭등, 폭락, 폭증,
  * 급변, 역대급, 패닉, 초토화, 대혼란, 충격적) block (`tone`), the rest is soft:
- * - more than {@link ARTICLE_MAX_SENTENCES_PER_PARAGRAPH} sentences;
+ * - a line with more than {@link ARTICLE_MAX_SENTENCES_PER_LINE} sentences;
+ * - more than {@link ARTICLE_MAX_SENTENCES_PER_TEXT} sentences in the whole text;
  * - a sentence longer than {@link ARTICLE_MAX_SENTENCE_LENGTH} characters;
  * - a sentence with more than {@link ARTICLE_MAX_CONNECTIVES_PER_SENTENCE}
  *   clause connectives (see {@link countClauseConnectives});
@@ -260,17 +318,28 @@ export function countClauseConnectives(rawSentence: string): number {
  * @internal
  */
 export function writingIssues<W>(unit: WritingUnit<W>): WritingIssue<W>[] {
-    const sentences = splitSentences(unit.text);
+    const lines = splitLines(unit.text).map(splitLine);
+    const sentences = lines.flat().filter(sentence => sentence !== '');
     const issues: WritingIssue<W>[] = [];
-    if (sentences.length > ARTICLE_MAX_SENTENCES_PER_PARAGRAPH) {
+    for (const lineSentences of lines) {
+        if (lineSentences.length > ARTICLE_MAX_SENTENCES_PER_LINE) {
+            issues.push({
+                where: unit.where,
+                kind: 'writing',
+                excerpt: lineSentences[ARTICLE_MAX_SENTENCES_PER_LINE].slice(
+                    0,
+                    40
+                ),
+                reason: `A line has ${lineSentences.length} sentences; at most ${ARTICLE_MAX_SENTENCES_PER_LINE}. Join connected facts with connectives and put a separate fact on its own line.`,
+            });
+        }
+    }
+    if (sentences.length > ARTICLE_MAX_SENTENCES_PER_TEXT) {
         issues.push({
             where: unit.where,
             kind: 'writing',
-            excerpt: sentences[ARTICLE_MAX_SENTENCES_PER_PARAGRAPH].slice(
-                0,
-                40
-            ),
-            reason: `The text has ${sentences.length} sentences; at most ${ARTICLE_MAX_SENTENCES_PER_PARAGRAPH}. Join connected facts with connectives, drop what is not needed, and put a separate fact on its own line.`,
+            excerpt: sentences[ARTICLE_MAX_SENTENCES_PER_TEXT].slice(0, 40),
+            reason: `The text has ${sentences.length} sentences; at most ${ARTICLE_MAX_SENTENCES_PER_TEXT}. Drop what is not needed and join connected facts.`,
         });
     }
     for (const sentence of sentences) {

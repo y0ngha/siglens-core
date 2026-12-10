@@ -40,7 +40,7 @@ export const BRIEF_INPUT: MarketIssueBriefInput = {
 export const GOOD_BRIEF: MarketIssueBrief = {
     title: '미국 연방정부 셧다운',
     summary:
-        '미국 연방정부가 예산안 처리가 불발돼 일부 기능을 멈췄어요. 로이터는 상원이 임시 예산안 표결 일정을 잡았다고 전했어요. S&P 500 선물은 0.9% 내렸고 VIX는 12% 올랐어요.',
+        '미국 연방정부가 예산안 처리가 불발돼 일부 기능을 멈췄어요.\n로이터는 상원이 임시 예산안 표결 일정을 잡았다고 전했어요.\nS&P 500 선물은 0.9% 내렸고 VIX는 12% 올랐어요.',
     sourceIds: ['a1', 'a2'],
 };
 

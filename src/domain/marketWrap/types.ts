@@ -126,7 +126,7 @@ export interface MarketWrapParagraph {
 
 /** The article text the model writes. The title is built by the consumer, never by the model. */
 export interface MarketWrapNarrative {
-    /** 2 to 3 sentences. */
+    /** At most 5 sentences, at most 2 per line (single newline). */
     readonly summary: string;
     /** 3 to 6 paragraphs. */
     readonly paragraphs: readonly MarketWrapParagraph[];

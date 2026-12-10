@@ -273,7 +273,7 @@ export function sourceIssues<W>(
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
  * - 합니다체 sentence endings;
- * - writing rules (`writingIssues`): more than 3 sentences in a text, a sentence
+ * - writing rules (`writingIssues`): more than 2 sentences in a line or 5 in a text, a sentence
  *   over 140 characters, a sentence with more than 2 clause connectives, inflated, filler or hedging words;
  * and, for the whole draft, fewer paragraphs than the minimum and a topic that
  * has more than one paragraph.

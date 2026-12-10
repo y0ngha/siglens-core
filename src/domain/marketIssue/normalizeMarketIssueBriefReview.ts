@@ -5,6 +5,7 @@ import {
     asString,
 } from '@/domain/analysis/normalizePrimitives';
 import { parseLlmPayload } from '@/domain/analysis/promptFormat';
+import { downgradeSentenceCountKind } from '@/domain/articleWriting/writingRules';
 import type {
     MarketIssueBriefIssue,
     MarketIssueBriefReview,
@@ -30,7 +31,10 @@ function normalizeIssue(raw: unknown): MarketIssueBriefIssue | null {
     if (excerpt === '' && reason === '') return null;
     return {
         where: o.where === 'title' ? 'title' : 'summary',
-        kind: asOptionalEnum(o.kind, MARKET_WRAP_ISSUE_KINDS) ?? 'other',
+        kind: downgradeSentenceCountKind(
+            asOptionalEnum(o.kind, MARKET_WRAP_ISSUE_KINDS) ?? 'other',
+            reason
+        ),
         excerpt,
         reason,
     };
