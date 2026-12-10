@@ -14,6 +14,7 @@ import type {
 } from '@/domain/types';
 import type { HigherContextInput } from '@/domain/analysis/higherTimeframe';
 import type { AnalysisMarketContext } from '@/domain/expectations/types';
+import type { CacheProvider } from '@/domain/ports/cache';
 import type { BuildAnalysisPromptOptions } from '@/domain/analysis/prompt';
 import {
     EMPTY_INDICATOR_RESULT,
@@ -79,6 +80,7 @@ import {
     runAnalysis,
     runAnalysisForOverall,
 } from '@/application/market/runAnalysis';
+import { peekAnalysisCache } from '@/application/market/peekAnalysisCache';
 import { computeRiskLevel } from '@/domain/analysis/riskLevel';
 import { USER_API_KEY_REQUIRED_MESSAGE } from '@/application/byok/messages';
 import type { UsageRepository } from '@/domain/ports/usageRepository';
@@ -260,7 +262,7 @@ describe('runAnalysis', () => {
         it('prints one schedule-risk line and adds a digest segment when an event is inside the window', async () => {
             await run(fomc('동결 25%, 25bp 인상 75%'));
             expect(blockOfLastPrompt()).toMatch(
-                /^Schedule risk inside the analysis window .*FOMC 금리 결정 \(2026-12-17\)\.$/
+                /^Schedule risk inside the analysis window .*FOMC 금리 결정 \(2026-12-17 19:00 UTC\)\.$/
             );
             expect(keyOfLastRead()).toMatch(/:mctx=[0-9a-f]{16}$/);
         });
@@ -325,6 +327,92 @@ describe('runAnalysis', () => {
             const without = peekKeysOf();
             expect(without).toHaveLength(1);
             expect(without[0]).not.toContain(':mctx=');
+        });
+
+        describe('peekAnalysisCache reads what the run wrote', () => {
+            const peekWrittenBy = async (
+                written: AnalysisMarketContext | undefined,
+                peeked: AnalysisMarketContext | undefined,
+                now?: Date
+            ) => {
+                mockCacheSet.mockClear();
+                await run(written);
+                const store = new Map<string, unknown>(
+                    mockCacheSet.mock.calls.map(call => [
+                        call[0] as string,
+                        call[1],
+                    ])
+                );
+                return peekAnalysisCache(
+                    mockSymbol,
+                    '1Day',
+                    undefined,
+                    undefined,
+                    undefined,
+                    'member',
+                    undefined,
+                    undefined,
+                    undefined,
+                    {
+                        cache: {
+                            get: async <T>(key: string) =>
+                                (store.get(key) as T | undefined) ?? null,
+                            set: async () => undefined,
+                            delete: async () => undefined,
+                        } as unknown as CacheProvider,
+                        marketContext: peeked,
+                        now,
+                    }
+                );
+            };
+
+            it('hits with the same context', async () => {
+                const hit = await peekWrittenBy(
+                    fomc('동결 25%'),
+                    fomc('동결 25%')
+                );
+                expect(hit).not.toBeNull();
+            });
+
+            it('hits with the same context and the clock the run used', async () => {
+                const hit = await peekWrittenBy(
+                    fomc('동결 25%'),
+                    fomc('동결 25%'),
+                    new Date('2026-12-14T15:00:00Z')
+                );
+                expect(hit).not.toBeNull();
+            });
+
+            it('misses without the context', async () => {
+                expect(
+                    await peekWrittenBy(fomc('동결 25%'), undefined)
+                ).toBeNull();
+            });
+
+            it('misses a different block (another event date)', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%'),
+                        fomc('동결 25%', '2026-12-18T19:00:00Z')
+                    )
+                ).toBeNull();
+            });
+
+            it('misses when the peek clock puts the event outside the window', async () => {
+                expect(
+                    await peekWrittenBy(
+                        fomc('동결 25%'),
+                        fomc('동결 25%'),
+                        new Date('2026-12-30T00:00:00Z')
+                    )
+                ).toBeNull();
+            });
+
+            it('a context-free peek still hits a context-free run', async () => {
+                expect(
+                    await peekWrittenBy(undefined, undefined)
+                ).not.toBeNull();
+            });
         });
 
         describe('overall reuse path (runAnalysisForOverall)', () => {

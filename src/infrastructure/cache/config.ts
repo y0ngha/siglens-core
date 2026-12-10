@@ -2894,6 +2894,11 @@ export function buildIndicatorTranslationCacheKey(nameHash: string): string {
  * @param locale - AI output language. Omit (or pass the default `ko`) to get
  *   the exact key this builder produced before the parameter existed, so the
  *   Korean cache stays valid; other locales append `:lang=<locale>`.
+ * @param marketContextFingerprint - Digest of the rendered overall market-context block
+ *   (`prepareAnalysisMarketContext`). The LAST segment, `:mctx=<digest>`; `undefined` (no context,
+ *   or nothing to print) adds nothing, so those keys are the ones written before the option existed.
+ *   It keeps a context-free reader from being served a context-bearing generation (and the
+ *   reverse), the same reason the technical pointer carries it.
  * @returns The content-free peek cache key.
  */
 export function buildOverallPeekCacheKey(
@@ -2901,9 +2906,10 @@ export function buildOverallPeekCacheKey(
     timeframe: Timeframe,
     modelId: string,
     reasoning?: boolean,
-    locale?: AnalysisLocale
+    locale?: AnalysisLocale,
+    marketContextFingerprint?: string
 ): string {
-    return `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:peek:${symbol}:${timeframe}:${modelId}:${OVERALL_PROMPT_TEMPLATE_VERSION}${reasoningKeySuffix(reasoning)}${localeKeySuffix(locale)}`;
+    return `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:peek:${symbol}:${timeframe}:${modelId}:${OVERALL_PROMPT_TEMPLATE_VERSION}${reasoningKeySuffix(reasoning)}${localeKeySuffix(locale)}${marketContextKeySuffix(marketContextFingerprint)}`;
 }
 
 /**

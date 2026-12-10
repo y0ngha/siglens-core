@@ -80,7 +80,7 @@ function normalizeEvent(
     if (!Number.isFinite(atMs) || label === '') return null;
     return {
         label,
-        date: new Date(atMs).toISOString().slice(0, 10),
+        date: `${new Date(atMs).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
         atMs,
         outcomes: renderOutcomeBuckets(event.outcomes ?? []),
         sourceKind: event.sourceKind,
@@ -112,11 +112,20 @@ function selectEvents(
         .slice(0, MAX_EVENTS);
 }
 
+/**
+ * The window is anchored to the start of the UTC day of `now`, not to `now`
+ * itself: `[dayStart, dayStart + horizon]`. The block is hashed into the cache
+ * key, so every `now` inside one UTC day must print the same bytes, or a peek
+ * made an hour after the writer would read a different key. The trade-off: an
+ * event earlier the same day that has already passed still prints. Each line
+ * carries the event's UTC time, so the model can tell whether it has happened.
+ */
 function eventWindow(
     options: RenderAnalysisMarketContextOptions
 ): { readonly fromMs: number; readonly toMs: number } | null {
     if (options.kind === 'news') return null;
-    const fromMs = options.now.getTime();
+    const nowMs = options.now.getTime();
+    const fromMs = nowMs - (((nowMs % DAY_MS) + DAY_MS) % DAY_MS);
     return {
         fromMs,
         toMs: fromMs + ANALYSIS_EVENT_HORIZON_MS[options.timeframe ?? '1Day'],
@@ -129,7 +138,7 @@ function renderChartScheduleLine(events: readonly NormalizedEvent[]): string {
     const list = events
         .map(event => `${event.label} (${event.date})`)
         .join('; ');
-    return `Schedule risk inside the analysis window (context only; it never changes the chart verdict, levels or plan, and the risk text may mention it in at most one short clause): ${list}.`;
+    return `Schedule risk inside the analysis window (context only; it never changes the chart verdict, levels or plan, and the risk text may mention it in at most one short clause; an event whose listed time is already behind the latest bar has happened, so describe it as past, never as an upcoming risk): ${list}.`;
 }
 
 function renderEventLine(event: NormalizedEvent): string {
@@ -138,13 +147,35 @@ function renderEventLine(event: NormalizedEvent): string {
     return `- ${event.label} (${event.date}, source kind: ${event.sourceKind})${outcomes}`;
 }
 
-function impliedMoveLine(pct: number | null | undefined): string | null {
+function roundedImpliedMovePct(pct: number | null | undefined): number | null {
     if (pct === null || pct === undefined || !Number.isFinite(pct) || pct <= 0)
         return null;
     const rounded =
         Math.round(pct / IMPLIED_MOVE_STEP_PCT) * IMPLIED_MOVE_STEP_PCT;
-    if (rounded <= 0) return null;
-    return `- Options-implied move: about ±${rounded.toFixed(1)}% (what the options market prices as the size of a move, not a direction)`;
+    return rounded > 0 ? rounded : null;
+}
+
+/** `true` for a real calendar date written `YYYY-MM-DD`. */
+function isIsoDate(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const ms = Date.parse(`${value}T00:00:00Z`);
+    return Number.isFinite(ms) && new Date(ms).toISOString().startsWith(value);
+}
+
+function impliedMoveLine(context: AnalysisMarketContext): string | null {
+    const move = context.optionsImpliedMove;
+    const movePct = roundedImpliedMovePct(move?.impliedMovePct);
+    if (
+        move !== null &&
+        move !== undefined &&
+        movePct !== null &&
+        isIsoDate(move.expiry)
+    ) {
+        return `- Options-implied move: about ±${movePct.toFixed(1)}% (expiry ${move.expiry}): what the options market prices as the size of a move up to that expiry, not a direction`;
+    }
+    const pct = movePct ?? roundedImpliedMovePct(context.optionsImpliedMovePct);
+    if (pct === null) return null;
+    return `- Options-implied move: about ±${pct.toFixed(1)}% (what the options market prices as the size of a move, not a direction)`;
 }
 
 function renderIssues(
@@ -212,9 +243,7 @@ function renderOverall(
 ): string {
     const lines = [
         ...events.map(renderEventLine),
-        ...(assetClass === 'equity'
-            ? [impliedMoveLine(context.optionsImpliedMovePct)]
-            : []),
+        ...(assetClass === 'equity' ? [impliedMoveLine(context)] : []),
         renderIssues(context.activeIssues),
         ...(assetClass === 'crypto' ? cryptoLines(context) : []),
     ].filter((line): line is string => line !== null);
@@ -223,7 +252,9 @@ function renderOverall(
         '## Market Context (context only; not an analysis axis)',
         'Scheduled events inside the analysis window, the options-implied move, active issues and crypto readings, from outside the four axes.',
         ...lines,
-        '- This section is context. It does not change an axis score, the weighting or the composite. When a scheduled event is relevant, mention the schedule risk briefly in riskFactorsKo or integratedConclusionKo, attributed to this section.',
+        '- This section is context. It does not change an axis score, the weighting or the composite. When a scheduled event listed in this section is relevant, mention its schedule risk briefly in riskFactorsKo or integratedConclusionKo, attributed to this section.',
+        '- The schedule-risk instruction covers only the events printed in this section. Never treat an earnings date or any other date from another section of this prompt as market-context schedule risk; when no event is printed here, write no schedule risk from this section.',
+        '- An event whose listed time is already behind the latest bar has happened. Describe it as past, never as an upcoming risk.',
         ...(events.some(event => event.outcomes !== '')
             ? EXPECTATION_WORDING_RULES
             : [

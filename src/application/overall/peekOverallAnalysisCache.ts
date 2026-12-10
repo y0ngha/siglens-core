@@ -1,8 +1,11 @@
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import type { CacheOptions } from '@/application/types';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import { DEFAULT_TIER, TIER_CONFIG, isTimeframeAllowed } from '@/domain/tier';
 import type {
+    AssetClass,
     ModelId,
     OverallAnalysisResponse,
     Tier,
@@ -30,6 +33,29 @@ function isEmptyOverall(result: OverallAnalysisResponse): boolean {
         result.optionsBulletsKo.length === 0 &&
         result.riskFactorsKo.length === 0
     );
+}
+
+/**
+ * Options of {@link peekOverallAnalysisCache}: the cache injection and the market context the
+ * writer (`runOverallAnalysis`) was given.
+ */
+export interface PeekOverallOptions extends CacheOptions {
+    /**
+     * The `marketContext` the writer was given. The peek renders the same overall block and reads
+     * the pointer keyed by its digest (`:mctx=`); omitted, or a context that prints nothing, reads
+     * the context-free pointer, so a context-bearing generation is never served to a context-free
+     * reader (and the reverse).
+     */
+    marketContext?: AnalysisMarketContext;
+    /**
+     * The instant the block's event window is cut from. The writer uses its own `options.now`
+     * (or the usage `occurredAt`, or the clock at the call); pass the same value to be sure the
+     * same events fall inside the window. Omitted, the clock at the peek is used, which matches
+     * a writer that ran the same UTC day (the window starts at that day's 00:00 UTC).
+     */
+    now?: Date;
+    /** The writer's `assetClass`; omitted = `'equity'`. It decides which readings the block prints. */
+    assetClass?: AssetClass;
 }
 
 /**
@@ -93,8 +119,9 @@ function isEmptyOverall(result: OverallAnalysisResponse): boolean {
  *
  * @see runOverallAnalysis
  *
- * @param cacheOptions - Optional `{ cache }` injection; omitted → the Upstash
- *   cache from env, `null` → no cache. See {@link CacheOptions}.
+ * @param cacheOptions - Optional {@link PeekOverallOptions}: `cache` injection (omitted → the Upstash
+ *   cache from env, `null` → no cache; see {@link CacheOptions}), plus `marketContext` / `now` /
+ *   `assetClass`, which must match the writer's so the peek key carries the same `:mctx=` digest.
  */
 export async function peekOverallAnalysisCache(
     symbol: string,
@@ -105,7 +132,7 @@ export async function peekOverallAnalysisCache(
     tier: Tier = DEFAULT_TIER,
     tierConfig: TierConfig = TIER_CONFIG,
     locale?: AnalysisLocale,
-    cacheOptions?: CacheOptions
+    cacheOptions?: PeekOverallOptions
 ): Promise<OverallAnalysisResponse | null> {
     if (!isTimeframeAllowed(tier, timeframe, tierConfig)) return null;
     if (modelId === undefined) return null;
@@ -116,12 +143,20 @@ export async function peekOverallAnalysisCache(
     // `locale` must match the writer's (`runOverallAnalysis` folds
     // `options.locale`). Omitting it reads the Korean pointer — non-ko pages
     // then served Korean prose (or missed their own language's entry).
+    const { fingerprint: marketContextFingerprint } =
+        prepareAnalysisMarketContext(cacheOptions?.marketContext, {
+            kind: 'overall',
+            now: cacheOptions?.now ?? new Date(),
+            timeframe,
+            assetClass: cacheOptions?.assetClass,
+        });
     const cacheKey = buildOverallPeekCacheKey(
         symbol,
         timeframe,
         modelId,
         reasoning,
-        locale
+        locale,
+        marketContextFingerprint
     );
 
     const cached = await cache

@@ -827,7 +827,8 @@ export async function runOverallAnalysis(
             timeframe,
             modelId,
             reasoning,
-            options.locale
+            options.locale,
+            marketContextFingerprint
         );
         cache
             .set(peekKey, result, OVERALL_CACHE_TTL_SECONDS)

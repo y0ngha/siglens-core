@@ -137,6 +137,14 @@ export interface AnalysisMarketContextCrypto {
     readonly fundingRatePct?: number | null;
 }
 
+/** The options-implied move together with the expiry it is priced to. */
+export interface AnalysisMarketContextOptionsMove {
+    /** Implied move in percent (`3.5` = ±3.5%). Not positive or not finite: nothing is printed. */
+    readonly impliedMovePct: number;
+    /** Expiry date of the option the move comes from, `YYYY-MM-DD`. Not a valid calendar date: the move prints without its expiry. */
+    readonly expiry: string;
+}
+
 /**
  * What the market expects around one analysis, as optional input of the chart,
  * overall, crypto and news analyses. Each analysis prints only its own slice
@@ -147,6 +155,13 @@ export interface AnalysisMarketContext {
     readonly events?: readonly AnalysisMarketContextEvent[];
     /** The symbol's options-implied move in percent (`3.5` = ±3.5%); `null` or absent when unknown. Equity overall analysis only. */
     readonly optionsImpliedMovePct?: number | null;
+    /**
+     * The options-implied move with its expiry date, so the model can say
+     * which expiry the move is priced to instead of borrowing a date from the options axis.
+     * Takes precedence over `optionsImpliedMovePct` when both are given; a value whose figure
+     * is unusable falls back to `optionsImpliedMovePct`. Equity overall analysis only.
+     */
+    readonly optionsImpliedMove?: AnalysisMarketContextOptionsMove | null;
     /** Active issues related to the symbol's sector. Overall analysis only. */
     readonly activeIssues?: readonly AnalysisMarketContextIssue[];
     /** Crypto readings. Crypto analyses only. */
