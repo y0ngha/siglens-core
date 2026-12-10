@@ -60,7 +60,7 @@ describe('runNewsCardAnalysis', () => {
                     ...mockRawResult,
                     scope: 'market',
                     topic: 'fiscal',
-                    eventKey: 'us-government-shutdown-2026',
+                    eventKey: 'us-shutdown-2026-12',
                 })
             );
             const withIssue = await runNewsCardAnalysis({ item: testNewsItem });
@@ -69,7 +69,7 @@ describe('runNewsCardAnalysis', () => {
             expect(withIssue.result).toMatchObject({
                 scope: 'market',
                 topic: 'fiscal',
-                eventKey: 'us-government-shutdown-2026',
+                eventKey: 'us-shutdown-2026-12',
             });
             expect(without.result).toMatchObject({
                 scope: 'single',

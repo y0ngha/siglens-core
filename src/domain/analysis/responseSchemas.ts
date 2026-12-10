@@ -69,6 +69,7 @@ export const NEWS_CARD_RESPONSE_SCHEMA = {
                 'financial_system',
                 'market_structure',
                 'megacap',
+                'crypto',
                 'other',
             ],
         },

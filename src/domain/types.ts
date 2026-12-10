@@ -4519,8 +4519,9 @@ export interface NewsCardAnalysis {
     topic?: NewsCardTopic;
     /**
      * Kebab-case English name of the event (not of the article), shared by every
-     * article about it, e.g. `us-government-shutdown-2026`. Only for `scope: 'market'`;
-     * `null` otherwise or when the model gave none usable. Absent on older cards.
+     * article about it, in the form `<region>-<event-type>[-<qualifier>]-<YYYY-MM>`
+     * (e.g. `us-cpi-2026-11`, `crypto-selloff-2026-12`). Only for `scope: 'market'`;
+     * `null` otherwise or when the model's key is not in that form (a year-only `-YYYY` tail is accepted for `shutdown`, `war` and `sanctions` events: `us-government-shutdown-2026`). Absent on older cards.
      */
     eventKey?: string | null;
 }
@@ -4529,8 +4530,9 @@ export interface NewsCardAnalysis {
 export type NewsCardScope = 'market' | 'sector' | 'single';
 
 /**
- * Theme of a news card: the eight market-wide categories a major market issue
- * can fall in, or `other` for everything else.
+ * Theme of a news card: the nine market-wide categories a major market issue
+ * can fall in (`crypto` is a move of the whole crypto market), or `other` for
+ * everything else.
  */
 export type NewsCardTopic =
     | 'monetary_policy'
@@ -4541,6 +4543,7 @@ export type NewsCardTopic =
     | 'financial_system'
     | 'market_structure'
     | 'megacap'
+    | 'crypto'
     | 'other';
 
 /**

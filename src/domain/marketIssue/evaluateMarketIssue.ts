@@ -1,14 +1,14 @@
-import { minOf } from '@/domain/extent';
-import {
-    MARKET_ISSUE_THRESHOLDS,
-    MARKET_ISSUE_TOPICS,
-} from '@/domain/marketIssue/constants';
+import { maxOf } from '@/domain/extent';
+import { MARKET_ISSUE_TOPICS } from '@/domain/marketIssue/constants';
+import { resolveMarketIssueThresholds } from '@/domain/marketIssue/resolveThresholds';
 import type {
     EvaluateMarketIssueInput,
     MarketIssueArticle,
     MarketIssueEvaluation,
     MarketIssueReaction,
     MarketIssueStage,
+    MarketIssueThresholdOverrides,
+    MarketIssueThresholds,
     MarketIssueVerdict,
 } from '@/domain/marketIssue/types';
 
@@ -24,13 +24,16 @@ type ReactionGate =
     | { readonly kind: 'fail' };
 
 /**
- * Distinct outlets that reported within the confirmation window of the first
- * article. An article with an unreadable time, no outlet name, or published after
- * `nowMs` does not count.
+ * Distinct outlets that reported within the sliding confirmation window: the
+ * last `outletWindowHours` ending at `nowMs`. A cluster that opened with one
+ * outlet's preview a day ahead still confirms once enough outlets pile in. An
+ * article with an unreadable time, no outlet name, or published after `nowMs`
+ * does not count.
  */
 function confirmingOutlets(
     articles: readonly MarketIssueArticle[],
-    nowMs: number
+    nowMs: number,
+    thresholds: MarketIssueThresholds
 ): number {
     const dated = articles
         .map(article => ({
@@ -44,35 +47,74 @@ function confirmingOutlets(
                 article.at <= nowMs
         );
     if (dated.length === 0) return 0;
-    const first = minOf(dated.map(article => article.at));
-    const windowEnd =
-        first + MARKET_ISSUE_THRESHOLDS.outletWindowHours * HOUR_MS;
+    // An unreadable `now` (passed as Infinity) anchors the window on the newest article.
+    const windowEnd = Number.isFinite(nowMs)
+        ? nowMs
+        : maxOf(dated.map(article => article.at));
+    const windowStart = windowEnd - thresholds.outletWindowHours * HOUR_MS;
     return new Set(
-        dated.filter(article => article.at <= windowEnd).map(a => a.outlet)
+        dated.filter(article => article.at >= windowStart).map(a => a.outlet)
     ).size;
 }
 
 /** One reaction as a multiple of its threshold; only a rise counts for `vix`. */
-function reactionRatio(reaction: MarketIssueReaction): number {
+function reactionRatio(
+    reaction: MarketIssueReaction,
+    thresholds: MarketIssueThresholds
+): number {
     if (!Number.isFinite(reaction.value)) return 0;
     const move =
         reaction.metric === 'vix'
             ? Math.max(reaction.value, 0)
             : Math.abs(reaction.value);
-    return move / MARKET_ISSUE_THRESHOLDS.reaction[reaction.metric];
+    return move / thresholds.reaction[reaction.metric];
 }
 
-/** The strongest reaction as a multiple of its threshold; with no market open only `btc` is read. */
+/**
+ * Crypto trades around the clock, so a `crypto` topic issue is never waiting
+ * for a market to open: BTC is always measurable.
+ */
+function effectiveMarketsClosed(input: EvaluateMarketIssueInput): boolean {
+    return input.marketsClosed && input.topic !== 'crypto';
+}
+
+/**
+ * The strongest reaction as a multiple of its threshold. With no market open
+ * only `btc` is read; a `crypto` topic issue reads only `btc`, against
+ * `cryptoBtcReaction`, so an equity move of the same hour cannot confirm it.
+ */
 function strongestReaction(
-    reactions: readonly MarketIssueReaction[],
-    marketsClosed: boolean
+    input: EvaluateMarketIssueInput,
+    thresholds: MarketIssueThresholds
 ): number {
-    return reactions
-        .filter(reaction => !marketsClosed || reaction.metric === 'btc')
-        .reduce((max, reaction) => Math.max(max, reactionRatio(reaction)), 0);
+    if (input.topic === 'crypto') {
+        return input.reactions
+            .filter(reaction => reaction.metric === 'btc')
+            .reduce(
+                (max, reaction) =>
+                    Number.isFinite(reaction.value)
+                        ? Math.max(
+                              max,
+                              Math.abs(reaction.value) /
+                                  thresholds.cryptoBtcReaction
+                          )
+                        : max,
+                0
+            );
+    }
+    return input.reactions
+        .filter(reaction => !input.marketsClosed || reaction.metric === 'btc')
+        .reduce(
+            (max, reaction) =>
+                Math.max(max, reactionRatio(reaction, thresholds)),
+            0
+        );
 }
 
-function surpriseExceeded(input: EvaluateMarketIssueInput): boolean {
+function surpriseExceeded(
+    input: EvaluateMarketIssueInput,
+    thresholds: MarketIssueThresholds
+): boolean {
     const { surprise } = input;
     if (input.topic !== 'macro_surprise' || surprise === undefined) {
         return false;
@@ -80,13 +122,14 @@ function surpriseExceeded(input: EvaluateMarketIssueInput): boolean {
     return (
         Number.isFinite(surprise.diff) &&
         Math.abs(surprise.diff) + EPSILON >=
-            MARKET_ISSUE_THRESHOLDS.surprise[surprise.indicator]
+            thresholds.surprise[surprise.indicator]
     );
 }
 
 function reactionGate(
     input: EvaluateMarketIssueInput,
-    strength: number
+    strength: number,
+    thresholds: MarketIssueThresholds
 ): ReactionGate {
     if (input.previous !== undefined && input.previous.stage !== 'end') {
         return { kind: 'pass', reason: 'continuing_issue' };
@@ -97,13 +140,13 @@ function reactionGate(
     if (input.topic === 'market_structure' && input.officialSource) {
         return { kind: 'pass', reason: 'official_source' };
     }
-    if (surpriseExceeded(input)) {
+    if (surpriseExceeded(input, thresholds)) {
         return { kind: 'pass', reason: 'surprise_over_threshold' };
     }
     if (strength + EPSILON >= 1) {
         return { kind: 'pass', reason: 'reaction_over_threshold' };
     }
-    return input.marketsClosed ? { kind: 'wait' } : { kind: 'fail' };
+    return effectiveMarketsClosed(input) ? { kind: 'wait' } : { kind: 'fail' };
 }
 
 interface StageStep {
@@ -121,7 +164,8 @@ interface StageStep {
  */
 function nextStage(
     input: EvaluateMarketIssueInput,
-    strength: number
+    strength: number,
+    thresholds: MarketIssueThresholds
 ): StageStep {
     const { previous } = input;
     if (previous === undefined || previous.stage === 'end') {
@@ -130,12 +174,12 @@ function nextStage(
     const { peak } = previous;
     const escalating =
         peak > 0
-            ? strength + EPSILON >= peak * MARKET_ISSUE_THRESHOLDS.escalateRatio
+            ? strength + EPSILON >= peak * thresholds.escalateRatio
             : strength + EPSILON >= 1;
     const easing =
-        !input.marketsClosed &&
+        !effectiveMarketsClosed(input) &&
         peak > 0 &&
-        strength < peak * MARKET_ISSUE_THRESHOLDS.easeRatio;
+        strength < peak * thresholds.easeRatio;
     const stage: MarketIssueStage = escalating
         ? 'escalate'
         : easing
@@ -153,15 +197,25 @@ function nextStage(
  * which stage it is in. Pure: the caller measures the reactions and passes them in.
  *
  * Gates, all of which must pass:
- * 1. Topic: one of the eight market-wide categories, never `other`.
+ * 1. Topic: one of the nine market-wide categories, never `other`.
  * 2. Confirmation: at least `MARKET_ISSUE_THRESHOLDS.minOutlets` distinct outlets
- *    within `outletWindowHours` of the first article.
+ *    within a sliding window of the last `outletWindowHours` ending at `now`
+ *    (not the window after the first article: a cluster that opened with one
+ *    outlet's preview a day ahead must still be able to confirm).
  * 3. Reaction: any one of the `MARKET_ISSUE_THRESHOLDS.reaction` moves, which the
  *    following replace: a scheduled event, an `officialSource` for
  *    `market_structure`, a `macro_surprise` whose `surprise` is over its
  *    threshold, or the cluster already being an issue (`previous` set
  *    and not at stage `end`: an ended issue needs a reaction again). The
  *    outlet gate still applies to all of them.
+ *
+ * `reject` on a cluster that already is an issue (`previous` set) means a
+ * coverage lull (too few outlets in the window, or no reaction left), not that
+ * the event ended: the verdict holds the previous stage, and only the caller's
+ * 48-hours-without-articles rule retires the issue.
+ *
+ * A `crypto` topic reads only `btc`, against `cryptoBtcReaction`, and is never
+ * held back by `marketsClosed` (BTC trades around the clock).
  *
  * With `marketsClosed` only `btc` is read; without a passing `btc` and with no
  * replacement for the reaction, the verdict is `candidate`, not `reject`: the
@@ -173,12 +227,16 @@ function nextStage(
  * without new articles. The caller stores `strength` as the new `peak` when it is higher.
  *
  * @param input - The cluster, its measured reactions and its previous state.
+ * @param thresholdOverrides - Optional override of `MARKET_ISSUE_THRESHOLDS`
+ *   (`reaction` and `surprise` may be partial), for replays and tests.
  * @returns The verdict, stage, whether the stage changed, strength and reason codes.
  */
 export function evaluateMarketIssue(
-    input: EvaluateMarketIssueInput
+    input: EvaluateMarketIssueInput,
+    thresholdOverrides?: MarketIssueThresholdOverrides
 ): MarketIssueEvaluation {
-    const strength = strongestReaction(input.reactions, input.marketsClosed);
+    const thresholds = resolveMarketIssueThresholds(thresholdOverrides);
+    const strength = strongestReaction(input, thresholds);
     const reasons: string[] = [];
     const held = (verdict: MarketIssueVerdict): MarketIssueEvaluation => ({
         verdict,
@@ -195,15 +253,16 @@ export function evaluateMarketIssue(
     const nowMs = Date.parse(input.now);
     const outlets = confirmingOutlets(
         input.articles,
-        Number.isFinite(nowMs) ? nowMs : Infinity
+        Number.isFinite(nowMs) ? nowMs : Infinity,
+        thresholds
     );
-    if (outlets < MARKET_ISSUE_THRESHOLDS.minOutlets) {
+    if (outlets < thresholds.minOutlets) {
         reasons.push(`outlets_below_minimum:${outlets}`);
         return held('reject');
     }
     reasons.push(`outlets_confirmed:${outlets}`);
 
-    const gate = reactionGate(input, strength);
+    const gate = reactionGate(input, strength, thresholds);
     if (gate.kind === 'fail') {
         reasons.push('reaction_below_threshold');
         return held('reject');
@@ -214,7 +273,7 @@ export function evaluateMarketIssue(
     }
     reasons.push(gate.reason);
 
-    const step = nextStage(input, strength);
+    const step = nextStage(input, strength, thresholds);
     if (step.reason !== null) reasons.push(step.reason);
     return {
         verdict: 'pass',

@@ -344,6 +344,7 @@ describe('NEWS_CARD_RESPONSE_SCHEMA drift guard', () => {
             'single',
         ]);
         expect(enumValues(NEWS_CARD_RESPONSE_SCHEMA, 'topic')).toEqual([
+            'crypto',
             'financial_system',
             'fiscal',
             'macro_surprise',
