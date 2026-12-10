@@ -175,21 +175,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * a provider that does not enforce the schema (DeepSeek) does this for a key the
  * prompt never asks for, or that the prompt says to omit — so it is accepted as
  * absent and the normalizer reads it as `null`. A reply cut off mid-stream does
- * not close its top-level object; it reaches the `jsonrepair` path, where the flag is off
- * and every required key, nullable or not, must be present. Non-nullable keys
- * fail on every path, and the lost-keys check below covers nullable keys too.
+ * not close its top-level object; it reaches the `jsonrepair` path, where the
+ * flag is off and every required key, nullable or not, must be present.
+ * `defaultableKeys` are treated like nullable ones: the caller guarantees its
+ * normalizer reads the absent key as a safe default. Other non-nullable keys fail
+ * on every path, and the lost-keys check below covers nullable keys too.
  */
 function assertComplete(
     parsed: unknown,
     schema: ResponseSchemaKeys,
     discardedTail: string,
-    acceptAbsentNullable: boolean
+    acceptAbsentNullable: boolean,
+    defaultableKeys: readonly string[]
 ): void {
     if (!isPlainObject(parsed)) return;
     const missing = schema.required.filter(
         key =>
             !(key in parsed) &&
-            !(acceptAbsentNullable && schema.nullable.includes(key))
+            !(
+                acceptAbsentNullable &&
+                (schema.nullable.includes(key) || defaultableKeys.includes(key))
+            )
     );
     if (missing.length > 0) {
         throw new IncompleteJsonResponseError(
@@ -222,7 +228,8 @@ function assertComplete(
  */
 export function normalizeJsonResponse(
     raw: string,
-    responseSchema?: unknown
+    responseSchema?: unknown,
+    defaultableKeys: readonly string[] = []
 ): string {
     const schema = responseSchemaKeys(responseSchema);
     const trimmed = raw.trim();
@@ -239,7 +246,7 @@ export function normalizeJsonResponse(
 
     const direct = attempt(() => JSON.parse(jsonText));
     if (direct.ok) {
-        assertComplete(direct.value, schema, '', true);
+        assertComplete(direct.value, schema, '', true, defaultableKeys);
         return JSON.stringify(direct.value);
     }
 
@@ -251,7 +258,8 @@ export function normalizeJsonResponse(
                 head.value,
                 schema,
                 jsonText.slice(firstObject.length),
-                true
+                true,
+                defaultableKeys
             );
             return JSON.stringify(head.value);
         }
@@ -262,6 +270,6 @@ export function normalizeJsonResponse(
     if (!repaired.ok) {
         throw direct.error; // rethrow the original SyntaxError for backward compatibility
     }
-    assertComplete(repaired.value, schema, '', false);
+    assertComplete(repaired.value, schema, '', false, defaultableKeys);
     return JSON.stringify(repaired.value);
 }

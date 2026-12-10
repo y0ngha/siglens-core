@@ -646,3 +646,47 @@ export const TECHNICAL_RESPONSE_SCHEMA = {
     ],
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;
+
+/**
+ * @internal
+ * Required keys of each schema whose absence from an otherwise complete reply is
+ * not a reason to discard it: the normalizer for that analysis already reads an
+ * absent key as a safe default (`[]` for a list, `neutral` for the news overall
+ * sentiment, no overlay ids). The schema sent to the provider is unchanged, so
+ * strict-structured providers still emit every key; only the completeness check in
+ * `normalizeJsonResponse` stops treating these as fatal when a provider that does
+ * not enforce the schema leaves one out.
+ *
+ * Deliberately absent: every key whose default would be a made-up answer
+ * (summaries, headlines, conclusions, the news-card fields, technical levels and
+ * targets, `currentDriverKo`). Those still fail the check and regenerate.
+ *
+ * Keyed by schema object identity: a copied or spread schema finds no entry and
+ * falls back to strict (every required key enforced).
+ */
+const DEFAULTABLE_KEYS: ReadonlyMap<object, readonly string[]> = new Map<
+    object,
+    readonly string[]
+>([
+    [
+        NEWS_RESPONSE_SCHEMA,
+        ['keyEventsKo', 'upcomingEventsKo', 'overallSentiment'],
+    ],
+    [FUNDAMENTAL_RESPONSE_SCHEMA, ['riskFactorsKo']],
+    [FINANCIALS_RESPONSE_SCHEMA, ['riskFactorsKo']],
+    [INVESTOR_FLOWS_RESPONSE_SCHEMA, ['dataNotesKo']],
+    [OVERALL_RESPONSE_SCHEMA, ['riskFactorsKo']],
+    [OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA, ['riskFactorsKo']],
+    [TECHNICAL_RESPONSE_SCHEMA, ['trendlineIds']],
+]);
+
+/**
+ * @internal
+ * The {@link DEFAULTABLE_KEYS} of a canonical response schema; empty for any other
+ * schema object (an unknown schema keeps every required key strict).
+ */
+export function defaultableResponseKeys(schema: unknown): readonly string[] {
+    return typeof schema === 'object' && schema !== null
+        ? (DEFAULTABLE_KEYS.get(schema) ?? [])
+        : [];
+}
