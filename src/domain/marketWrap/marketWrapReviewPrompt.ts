@@ -10,7 +10,7 @@ import type {
  * Bump whenever the reviewer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_REVIEW_PROMPT_VERSION = '2026-12-11.5';
+export const MARKET_WRAP_REVIEW_PROMPT_VERSION = '2026-12-11.6';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the session data an article was written from and the draft article (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -29,6 +29,9 @@ Report one issue per problem, with one of these kinds:
 - Do report a direction word that contradicts the printed sign (for example 올랐어요 for a "-0.45%" move) as unsupported_fact.
 - The "Market expectations" section is part of the data. Its probabilities are legitimate numbers: check them like any printed number, and check that the sentence uses the right line, the right as-of and the right source kind. It has no article, so an expectations paragraph with empty sourceIds is correct, and it is not an unsourced_cause.
 - A name that the data prints with a middle dot or em dash may appear in the draft with a space or comma instead; that is not an issue.
+
+# Writing quality of this article type
+Report these as writing (soft), only in clear cases: a summary sentence that repeats a paragraph sentence (the summary should be the gist, not a copy); a sectors_stocks paragraph that goes through all or nearly all sector rows instead of naming the 2 or 3 biggest gainers and losers; an index level or other table number repeated across the summary and paragraphs without a reason.
 
 ${ARTICLE_REVIEWER_WRITING_RULES}
 

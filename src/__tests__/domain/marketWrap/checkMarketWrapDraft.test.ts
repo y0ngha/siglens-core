@@ -526,4 +526,226 @@ describe('checkMarketWrapDraft', () => {
         expect(kinds).toEqual(['number', 'tone', 'tone']);
         expect(result.ok).toBe(false);
     });
+
+    describe('summary repeating a paragraph', () => {
+        const DRIVERS =
+            '반도체 관련주가 올랐어요. 로이터는 반도체 수요 전망이 좋아졌기 때문이라고 전했어요.';
+
+        it('reports a summary copied word for word from a paragraph', () => {
+            const result = checkMarketWrapDraft(
+                withSummary(DRIVERS),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 'summary',
+                    kind: 'writing',
+                    reason: expect.stringContaining('repeats paragraph 0'),
+                }),
+            ]);
+        });
+
+        it('reports a near copy that differs by punctuation and one word', () => {
+            const result = checkMarketWrapDraft(
+                withSummary(
+                    '로이터는, 반도체 수요 전망이 좋아졌기 때문이라고 전했어요!'
+                ),
+                WRAP_INPUT
+            );
+            expect(result.issues.filter(i => i.kind === 'writing')).toEqual([
+                expect.objectContaining({
+                    where: 'summary',
+                    reason: expect.stringContaining('repeats paragraph 0'),
+                }),
+            ]);
+        });
+
+        it('reports containment of a longer paragraph sentence', () => {
+            const result = checkMarketWrapDraft(
+                withSummary('기술 업종이 올랐고 에너지 업종은 내렸어요.'),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    kind: 'writing',
+                    reason: expect.stringContaining('repeats paragraph 1'),
+                }),
+            ]);
+        });
+
+        it('accepts a gist that shares only a few words with a paragraph', () => {
+            const result = checkMarketWrapDraft(
+                withSummary(
+                    '12월 9일 미국 증시는 엇갈렸고 반도체 관련주가 강했어요.'
+                ),
+                WRAP_INPUT
+            );
+            expect(result).toEqual({ ok: true, issues: [] });
+        });
+
+        it('reports a copied sentence that contains a decimal number', () => {
+            const sentence = '나스닥은 0.45% 올랐어요.';
+            const result = checkMarketWrapDraft(
+                {
+                    ...withParagraph(0, { body: sentence }),
+                    summary: sentence,
+                },
+                WRAP_INPUT
+            );
+            expect(result.issues).toContainEqual(
+                expect.objectContaining({
+                    where: 'summary',
+                    kind: 'writing',
+                    reason: expect.stringContaining('repeats paragraph 0'),
+                })
+            );
+        });
+
+        it('does not call a short generic sentence inside a long one a repeat', () => {
+            const result = checkMarketWrapDraft(
+                {
+                    ...withParagraph(0, {
+                        body: '미국 증시는 크게 올랐고 나스닥과 다우도 함께 올랐어요.',
+                    }),
+                    summary: '미국 증시는 크게 올랐어요.',
+                },
+                WRAP_INPUT
+            );
+            expect(
+                result.issues.filter(i => i.reason.includes('repeats'))
+            ).toEqual([]);
+        });
+
+        it('reports containment at exactly the 10-character minimum, not at 9', () => {
+            const at10 = checkMarketWrapDraft(
+                {
+                    ...withParagraph(0, {
+                        body: '나스닥이 크게 올랐어요 다우도.',
+                    }),
+                    summary: '나스닥이 크게 올랐어요.',
+                },
+                WRAP_INPUT
+            );
+            const at9 = checkMarketWrapDraft(
+                {
+                    ...withParagraph(0, { body: '나스닥이 올랐어요 다우도.' }),
+                    summary: '나스닥이 올랐어요.',
+                },
+                WRAP_INPUT
+            );
+            expect(
+                at10.issues.filter(i =>
+                    i.reason.includes('repeats paragraph 0')
+                )
+            ).toHaveLength(1);
+            expect(
+                at9.issues.filter(i => i.reason.includes('repeats'))
+            ).toEqual([]);
+        });
+
+        it('ignores short generic sentences', () => {
+            const result = checkMarketWrapDraft(
+                withSummary('올랐어요.'),
+                WRAP_INPUT
+            );
+            expect(result).toEqual({ ok: true, issues: [] });
+        });
+    });
+
+    describe('sectors paragraph listing the table', () => {
+        const labels = [
+            '기술',
+            '에너지',
+            '금융',
+            '헬스케어',
+            '산업재',
+            '소재',
+            '유틸리티',
+        ];
+        const input: MarketWrapInput = {
+            ...WRAP_INPUT,
+            sectors: labels.map(label => ({
+                label,
+                value: '100.00',
+                changePct: '+0.10%',
+                note: null,
+            })),
+        };
+
+        it('reports a sectors_stocks paragraph naming more than 6 sectors', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '기술, 에너지, 금융, 헬스케어, 산업재, 소재, 유틸리티가 모두 올랐어요.',
+                }),
+                input
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({
+                    where: 1,
+                    kind: 'writing',
+                    reason: expect.stringContaining('names 7 sectors'),
+                }),
+            ]);
+        });
+
+        it('does not count a label inside a longer matched label', () => {
+            const nested: MarketWrapInput = {
+                ...input,
+                sectors: [
+                    '기술',
+                    '정보기술',
+                    '에너지',
+                    '금융',
+                    '헬스케어',
+                    '산업재',
+                    '소재',
+                ].map(label => ({
+                    label,
+                    value: '100.00',
+                    changePct: '+0.10%',
+                    note: null,
+                })),
+            };
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '정보기술, 에너지, 금융, 헬스케어, 산업재, 소재가 올랐어요.',
+                }),
+                nested
+            );
+            expect(result).toEqual({ ok: true, issues: [] });
+        });
+
+        it('does not count a label that starts another word', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '기술주, 금융시장, 기술적 흐름, 에너지, 헬스케어, 산업재, 소재, 유틸리티가 올랐어요.',
+                }),
+                input
+            );
+            expect(
+                result.issues.filter(i => i.reason.includes('names'))
+            ).toEqual([]);
+        });
+
+        it('accepts exactly 6 sectors', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '기술, 에너지, 금융, 헬스케어, 산업재, 소재가 올랐어요.',
+                }),
+                input
+            );
+            expect(result).toEqual({ ok: true, issues: [] });
+        });
+
+        it('does not apply to other topics', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(0, {
+                    body: '기술, 에너지, 금융, 헬스케어, 산업재, 소재, 유틸리티가 올랐어요.',
+                    sourceIds: [],
+                }),
+                input
+            );
+            expect(result).toEqual({ ok: true, issues: [] });
+        });
+    });
 });
