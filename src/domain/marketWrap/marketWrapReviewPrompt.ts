@@ -2,7 +2,7 @@ import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingR
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import type {
     MarketWrapInput,
-    MarketWrapNarrative,
+    MarketWrapAnyNarrative,
     MarketWrapPrompt,
 } from '@/domain/marketWrap/types';
 
@@ -57,7 +57,7 @@ ${ARTICLE_REVIEWER_WRITING_RULES}
  */
 export function buildMarketWrapReviewPrompt(
     input: MarketWrapInput,
-    narrative: MarketWrapNarrative
+    narrative: MarketWrapAnyNarrative
 ): MarketWrapPrompt {
     const draft = [
         `summary: ${narrative.summary}`,

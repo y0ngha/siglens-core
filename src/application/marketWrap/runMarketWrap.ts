@@ -2,11 +2,20 @@ import { DEEPSEEK_V4_1_PRO_MODEL } from '@/application/chat/constants';
 import { callAndNormalize } from '@/application/marketWrap/callWrapModel';
 import type {
     MarketWrapAttempt,
+    MarketWrapPromptVersions,
     RunMarketWrapOptions,
     RunMarketWrapResult,
 } from '@/application/marketWrap/types';
 import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
 import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
+import {
+    buildMarketPreopenPrompt,
+    MARKET_PREOPEN_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketPreopenPrompt';
+import {
+    buildMarketPreopenReviewPrompt,
+    MARKET_PREOPEN_REVIEW_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketPreopenReviewPrompt';
 import {
     buildMarketWrapPrompt,
     MARKET_WRAP_PROMPT_VERSION,
@@ -16,6 +25,7 @@ import {
     MARKET_WRAP_REVIEW_PROMPT_VERSION,
 } from '@/domain/marketWrap/marketWrapReviewPrompt';
 import {
+    MARKET_PREOPEN_RESPONSE_SCHEMA,
     MARKET_WRAP_RESPONSE_SCHEMA,
     MARKET_WRAP_REVIEW_RESPONSE_SCHEMA,
 } from '@/domain/marketWrap/marketWrapSchemas';
@@ -24,8 +34,12 @@ import { normalizeMarketWrapReview } from '@/domain/marketWrap/normalizeMarketWr
 import type {
     MarketWrapInput,
     MarketWrapIssue,
-    MarketWrapNarrative,
+    MarketWrapAnyNarrative,
+    MarketWrapPreopenInput,
+    MarketWrapPrompt,
     MarketWrapReview,
+    MarketWrapSession,
+    MarketWrapSessionInput,
 } from '@/domain/marketWrap/types';
 
 const LOG_TAG = '[RunMarketWrap]' as const;
@@ -35,6 +49,8 @@ const MAX_ATTEMPTS = 2;
 
 const WRITE_CORRELATION_ID = 'market:wrap';
 const REVIEW_CORRELATION_ID = 'market:wrap-review';
+const PREOPEN_WRITE_CORRELATION_ID = 'market:preopen';
+const PREOPEN_REVIEW_CORRELATION_ID = 'market:preopen-review';
 
 /** Fed back to the writer when its reply held no usable article. */
 const UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
@@ -44,30 +60,91 @@ const UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
     reason: 'The reply had no usable article. Return a summary and 3 to 6 paragraphs, each with a topic, a body and sourceIds.',
 };
 
+const PREOPEN_UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
+    ...UNUSABLE_DRAFT_ISSUE,
+    reason: 'The reply had no usable article. Return a summary and 2 to 4 paragraphs, each with a topic, a body and sourceIds.',
+};
+
+/** What differs between the two articles: prompts, schema, topics, versions, ids. */
+interface SessionRoute {
+    readonly session: MarketWrapSession;
+    readonly writePrompt: (
+        previousIssues: readonly MarketWrapIssue[] | undefined,
+        previousDraft: MarketWrapAnyNarrative | undefined
+    ) => MarketWrapPrompt;
+    readonly reviewPrompt: (
+        narrative: MarketWrapAnyNarrative
+    ) => MarketWrapPrompt;
+    readonly writeSchema: unknown;
+    readonly writeCorrelationId: string;
+    readonly reviewCorrelationId: string;
+    readonly unusableDraftIssue: MarketWrapIssue;
+    readonly promptVersions: MarketWrapPromptVersions;
+}
+
+function closeRoute(input: MarketWrapInput): SessionRoute {
+    return {
+        session: 'close',
+        writePrompt: (issues, draft) =>
+            buildMarketWrapPrompt(input, issues, draft),
+        reviewPrompt: narrative =>
+            buildMarketWrapReviewPrompt(input, narrative),
+        writeSchema: MARKET_WRAP_RESPONSE_SCHEMA,
+        writeCorrelationId: WRITE_CORRELATION_ID,
+        reviewCorrelationId: REVIEW_CORRELATION_ID,
+        unusableDraftIssue: UNUSABLE_DRAFT_ISSUE,
+        promptVersions: {
+            write: MARKET_WRAP_PROMPT_VERSION,
+            review: MARKET_WRAP_REVIEW_PROMPT_VERSION,
+        },
+    };
+}
+
+function preopenRoute(input: MarketWrapPreopenInput): SessionRoute {
+    return {
+        session: 'preopen',
+        writePrompt: (issues, draft) =>
+            buildMarketPreopenPrompt(input, issues, draft),
+        reviewPrompt: narrative =>
+            buildMarketPreopenReviewPrompt(input, narrative),
+        writeSchema: MARKET_PREOPEN_RESPONSE_SCHEMA,
+        writeCorrelationId: PREOPEN_WRITE_CORRELATION_ID,
+        reviewCorrelationId: PREOPEN_REVIEW_CORRELATION_ID,
+        unusableDraftIssue: PREOPEN_UNUSABLE_DRAFT_ISSUE,
+        promptVersions: {
+            write: MARKET_PREOPEN_PROMPT_VERSION,
+            review: MARKET_PREOPEN_REVIEW_PROMPT_VERSION,
+        },
+    };
+}
+
+function routeOf(input: MarketWrapSessionInput): SessionRoute {
+    return input.session === 'preopen'
+        ? preopenRoute(input)
+        : closeRoute(input);
+}
+
 async function runAttempt(
-    input: MarketWrapInput,
+    input: MarketWrapSessionInput,
+    route: SessionRoute,
     previousIssues: readonly MarketWrapIssue[] | undefined,
-    previousDraft: MarketWrapNarrative | null,
+    previousDraft: MarketWrapAnyNarrative | null,
     signal: AbortSignal | undefined
-): Promise<MarketWrapAttempt> {
-    const narrative: MarketWrapNarrative | null = await callAndNormalize(
-        buildMarketWrapPrompt(
-            input,
-            previousIssues,
-            previousDraft ?? undefined
-        ),
-        MARKET_WRAP_RESPONSE_SCHEMA,
-        WRITE_CORRELATION_ID,
+): Promise<MarketWrapAttempt<MarketWrapSession>> {
+    const narrative: MarketWrapAnyNarrative | null = await callAndNormalize(
+        route.writePrompt(previousIssues, previousDraft ?? undefined),
+        route.writeSchema,
+        route.writeCorrelationId,
         signal,
-        normalizeMarketWrap,
+        raw => normalizeMarketWrap(raw, route.session),
         LOG_TAG
     );
     if (narrative === null) return { narrative, check: null, review: null };
     const check = checkMarketWrapDraft(narrative, input);
     const review: MarketWrapReview = await callAndNormalize(
-        buildMarketWrapReviewPrompt(input, narrative),
+        route.reviewPrompt(narrative),
         MARKET_WRAP_REVIEW_RESPONSE_SCHEMA,
-        REVIEW_CORRELATION_ID,
+        route.reviewCorrelationId,
         signal,
         normalizeMarketWrapReview,
         LOG_TAG
@@ -76,7 +153,8 @@ async function runAttempt(
 }
 
 /**
- * Writes the after-the-close wrap-up of one session: compose, deterministic
+ * Writes the after-the-close wrap-up of one session, or the short pre-open note
+ * when `input.session` is `'preopen'`: compose, deterministic
  * check, review, and at most one rewrite with the found issues fed back.
  *
  * Both model calls use `deepseek-v4.1-pro` with reasoning on, the server key and
@@ -92,31 +170,52 @@ async function runAttempt(
  * null`) when no draft passed both the check and the review within two attempts.
  * A draft that cannot be parsed counts as a failed attempt.
  *
+ * The pre-open note has its own writer and reviewer prompts and versions (
+ * `MARKET_PREOPEN_PROMPT_VERSION`, `MARKET_PREOPEN_REVIEW_PROMPT_VERSION`), 2 to
+ * 4 paragraphs of the topics `overnight_futures`, `premarket`, `today_schedule`
+ * and `expectations`, and the same call shape, check, review and rewrite loop.
+ * Without `session` (or `'close'`) the behaviour is the after-the-close one.
+ *
  * @param input - The session data, display-ready. Every number the narrative may
- * contain must be printed in it.
+ * contain must be printed in it. `session: 'preopen'` selects the pre-open note.
  * @param options - `signal` aborts the in-flight call.
- * @returns The status, narrative, per-attempt verification, model and prompt
+ * @returns The session, status, narrative, per-attempt verification, model and prompt
  * versions.
  * @throws If the AI provider call fails (network, 5xx, abort, missing server key).
  */
 export async function runMarketWrap(
     input: MarketWrapInput,
+    options?: RunMarketWrapOptions
+): Promise<RunMarketWrapResult<'close'>>;
+export async function runMarketWrap(
+    input: MarketWrapPreopenInput,
+    options?: RunMarketWrapOptions
+): Promise<RunMarketWrapResult<'preopen'>>;
+export async function runMarketWrap(
+    input: MarketWrapSessionInput,
+    options?: RunMarketWrapOptions
+): Promise<RunMarketWrapResult<'close'> | RunMarketWrapResult<'preopen'>>;
+export async function runMarketWrap(
+    input: MarketWrapSessionInput,
     options: RunMarketWrapOptions = {}
-): Promise<RunMarketWrapResult> {
-    const attempts: MarketWrapAttempt[] = [];
+): Promise<RunMarketWrapResult<MarketWrapSession>> {
+    const attempts: MarketWrapAttempt<MarketWrapSession>[] = [];
     let previousIssues: readonly MarketWrapIssue[] | undefined;
-    let previousDraft: MarketWrapNarrative | null = null;
-    const meta: Pick<RunMarketWrapResult, 'model' | 'promptVersions'> = {
+    let previousDraft: MarketWrapAnyNarrative | null = null;
+    const route = routeOf(input);
+    const meta: Pick<
+        RunMarketWrapResult<MarketWrapSession>,
+        'session' | 'model' | 'promptVersions'
+    > = {
+        session: route.session,
         model: DEEPSEEK_V4_1_PRO_MODEL,
-        promptVersions: {
-            write: MARKET_WRAP_PROMPT_VERSION,
-            review: MARKET_WRAP_REVIEW_PROMPT_VERSION,
-        },
+        promptVersions: route.promptVersions,
     };
 
     for (let round = 0; round < MAX_ATTEMPTS; round++) {
         const attempt = await runAttempt(
             input,
+            route,
             previousIssues,
             previousDraft,
             options.signal
@@ -127,7 +226,7 @@ export async function runMarketWrap(
             attempt.check === null ||
             attempt.review === null
         ) {
-            previousIssues = [UNUSABLE_DRAFT_ISSUE];
+            previousIssues = [route.unusableDraftIssue];
             previousDraft = null;
             continue;
         }

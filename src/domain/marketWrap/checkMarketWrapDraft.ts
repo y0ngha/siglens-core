@@ -3,13 +3,20 @@ import {
     writingIssues,
 } from '@/domain/articleWriting/writingRules';
 import { findUngroundedNumbers } from '@/domain/agent/groundedNumbers';
-import { MARKET_WRAP_MIN_PARAGRAPHS } from '@/domain/marketWrap/constants';
+import {
+    MARKET_PREOPEN_MIN_PARAGRAPHS,
+    MARKET_PREOPEN_TOPICS,
+    MARKET_WRAP_MIN_PARAGRAPHS,
+    MARKET_WRAP_TOPICS,
+} from '@/domain/marketWrap/constants';
 import type {
     MarketWrapCheck,
     MarketWrapInput,
     MarketWrapIssue,
     MarketWrapIssueKind,
-    MarketWrapNarrative,
+    MarketWrapAnyNarrative,
+    MarketWrapPreopenInput,
+    MarketWrapSessionInput,
 } from '@/domain/marketWrap/types';
 
 /** Longest excerpt a check issue carries, in characters. */
@@ -124,7 +131,7 @@ function excerptAt(text: string, index: number, length: number): string {
  * blocks the last attempt.
  */
 function duplicateTopicIssues(
-    narrative: MarketWrapNarrative
+    narrative: MarketWrapAnyNarrative
 ): MarketWrapIssue[] {
     const seen = new Set<string>();
     return narrative.paragraphs.flatMap(
@@ -214,7 +221,7 @@ function normalizedSentences(text: string): string[] {
  * summary. Soft (`writing`).
  */
 function summaryRepeatIssues(
-    narrative: MarketWrapNarrative
+    narrative: MarketWrapAnyNarrative
 ): MarketWrapIssue[] {
     const summarySentences = normalizedSentences(narrative.summary);
     return narrative.paragraphs.flatMap((paragraph, index) => {
@@ -289,7 +296,7 @@ function namedSectorLabels(text: string, labels: string[]): string[] {
  * table. Soft (`writing`).
  */
 function sectorListIssues(
-    narrative: MarketWrapNarrative,
+    narrative: MarketWrapAnyNarrative,
     input: MarketWrapInput
 ): MarketWrapIssue[] {
     const labels = [...new Set(input.sectors.map(sector => sector.label))];
@@ -309,8 +316,97 @@ function sectorListIssues(
     });
 }
 
+/**
+ * A paragraph whose topic the session does not allow (a close topic in a
+ * pre-open note or the reverse). The normalizer drops such a paragraph from a
+ * model reply; this catches a narrative that reaches the check another way.
+ */
+function foreignTopicIssues(
+    narrative: MarketWrapAnyNarrative,
+    allowed: readonly string[]
+): MarketWrapIssue[] {
+    return narrative.paragraphs.flatMap((paragraph, index) =>
+        allowed.includes(paragraph.topic)
+            ? []
+            : [
+                  {
+                      where: index,
+                      kind: 'other',
+                      excerpt: paragraph.topic,
+                      reason: `The topic ${paragraph.topic} is not allowed in this article. Use only: ${allowed.join(', ')}.`,
+                  } satisfies MarketWrapIssue,
+              ]
+    );
+}
+
+/** Most active issues an article may name by title. */
+const MAX_NAMED_ACTIVE_ISSUES = 2;
+
+/**
+ * Title and text in the form the writer rules leave them: a middle dot, em dash
+ * or comma becomes a space (the writer may rewrite a name that way), quotation
+ * characters go, and runs of spaces collapse. Both sides of a title match go
+ * through it so a rewritten name still counts as naming the issue.
+ */
+function foldForTitleMatch(text: string): string {
+    return text
+        .replace(QUOTE_CHARACTERS_RE, '')
+        .replace(/[·ㆍ—―,，]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/**
+ * An article that names more than {@link MAX_NAMED_ACTIVE_ISSUES} of the input's
+ * active issues by title, counted over the summary and every paragraph. A title
+ * that is a substring of another title of the set is not counted (naming the
+ * longer one names it too). Reported once, on the unit that crosses the limit.
+ */
+function activeIssueIssues(
+    narrative: MarketWrapAnyNarrative,
+    input: MarketWrapSessionInput
+): MarketWrapIssue[] {
+    const all = [
+        ...new Set(
+            (input.activeIssues ?? []).map(issue =>
+                foldForTitleMatch(issue.title)
+            )
+        ),
+    ].filter(title => title !== '');
+    const titles = all.filter(
+        title => !all.some(other => other !== title && other.includes(title))
+    );
+    if (titles.length <= MAX_NAMED_ACTIVE_ISSUES) return [];
+    const named = new Set<string>();
+    const units: { where: 'summary' | number; text: string }[] = [
+        { where: 'summary', text: narrative.summary },
+        ...narrative.paragraphs.map((paragraph, index) => ({
+            where: index,
+            text: paragraph.body,
+        })),
+    ];
+    return units.flatMap(unit => {
+        const before = named.size;
+        const folded = foldForTitleMatch(unit.text);
+        for (const title of titles) {
+            if (folded.includes(title)) named.add(title);
+        }
+        return before <= MAX_NAMED_ACTIVE_ISSUES &&
+            named.size > MAX_NAMED_ACTIVE_ISSUES
+            ? [
+                  {
+                      where: unit.where,
+                      kind: 'other',
+                      excerpt: unit.text.slice(0, EXCERPT_MAX_CHARS),
+                      reason: `The article names more than ${MAX_NAMED_ACTIVE_ISSUES} active issues by title. Name at most ${MAX_NAMED_ACTIVE_ISSUES}.`,
+                  } satisfies MarketWrapIssue,
+              ]
+            : [];
+    });
+}
+
 function toUnits(
-    narrative: MarketWrapNarrative
+    narrative: MarketWrapAnyNarrative
 ): TextUnit<'summary' | number>[] {
     return [
         { where: 'summary', text: narrative.summary, sourceIds: null },
@@ -425,6 +521,20 @@ export function sourceIssues<W>(
 }
 
 /**
+ * The recap link is for the consumer and is never shown to the writer, so digits
+ * in it must not ground a number of the draft.
+ */
+function withoutPreviousCloseUrl(
+    input: MarketWrapPreopenInput
+): MarketWrapPreopenInput {
+    if (input.previousClose === undefined) return input;
+    return {
+        ...input,
+        previousClose: { summary: input.previousClose.summary },
+    };
+}
+
+/**
  * Deterministic checks over a draft, before the reviewer sees it.
  *
  * Reports, per summary and paragraph:
@@ -451,34 +561,55 @@ export function sourceIssues<W>(
  * It does not judge whether a cause is true or an article supports a sentence;
  * that is the reviewer's job.
  *
+ * For a pre-open input (`session: 'preopen'`) the minimum is
+ * {@link MARKET_PREOPEN_MIN_PARAGRAPHS} paragraphs, only the pre-open topics are
+ * allowed (any other topic is an `other` issue, as is a pre-open topic in a
+ * close article), the sector-list check does not apply, and `previousClose.url`
+ * grounds no number.
+ *
  * @param narrative - The draft under check.
  * @param input - The session data the draft was written from.
  * @returns `ok` and the issues, each with its location and offending words.
  */
 export function checkMarketWrapDraft(
-    narrative: MarketWrapNarrative,
-    input: MarketWrapInput
+    narrative: MarketWrapAnyNarrative,
+    input: MarketWrapSessionInput
 ): MarketWrapCheck {
-    const inputJson = JSON.stringify(input);
+    const preopen = input.session === 'preopen';
+    const inputJson = JSON.stringify(
+        preopen ? withoutPreviousCloseUrl(input) : input
+    );
     const groundTruth = [inputJson, negativeMagnitudes(inputJson)];
-    const knownSourceIds = new Set(input.articles.map(article => article.id));
+    const knownSourceIds = new Set(
+        (input.articles ?? []).map(article => article.id)
+    );
+    const minParagraphs = preopen
+        ? MARKET_PREOPEN_MIN_PARAGRAPHS
+        : MARKET_WRAP_MIN_PARAGRAPHS;
     const structure: MarketWrapIssue[] =
-        narrative.paragraphs.length < MARKET_WRAP_MIN_PARAGRAPHS
+        narrative.paragraphs.length < minParagraphs
             ? [
                   {
                       where: 'summary',
                       kind: 'other',
                       excerpt: '',
-                      reason: `The article has ${narrative.paragraphs.length} paragraphs; it needs at least ${MARKET_WRAP_MIN_PARAGRAPHS}.`,
+                      reason: `The article has ${narrative.paragraphs.length} paragraphs; it needs at least ${minParagraphs}.`,
                   },
               ]
             : [];
     const duplicateTopics = duplicateTopicIssues(narrative);
     const issues = [
         ...structure,
+        ...foreignTopicIssues(
+            narrative,
+            preopen ? MARKET_PREOPEN_TOPICS : MARKET_WRAP_TOPICS
+        ),
         ...duplicateTopics,
+        ...activeIssueIssues(narrative, input),
         ...summaryRepeatIssues(narrative),
-        ...sectorListIssues(narrative, input),
+        ...(input.session === 'preopen'
+            ? []
+            : sectorListIssues(narrative, input)),
         ...toUnits(narrative).flatMap(unit => [
             ...numberIssues(unit, groundTruth),
             ...quoteIssues(unit),
