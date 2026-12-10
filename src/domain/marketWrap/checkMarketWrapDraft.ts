@@ -1,3 +1,4 @@
+import { writingIssues } from '@/domain/articleWriting/writingRules';
 import { findUngroundedNumbers } from '@/domain/agent/groundedNumbers';
 import { MARKET_WRAP_MIN_PARAGRAPHS } from '@/domain/marketWrap/constants';
 import type {
@@ -112,6 +113,33 @@ export interface TextIssue<W> {
 function excerptAt(text: string, index: number, length: number): string {
     const start = Math.max(0, index - 8);
     return text.slice(start, start + Math.max(length + 8, EXCERPT_MAX_CHARS));
+}
+
+/**
+ * Each topic may appear in only one paragraph; a repeat is reported at its index.
+ * Soft (`writing`): a repeated topic is a style fault, not a fact error, so it never
+ * blocks the last attempt.
+ */
+function duplicateTopicIssues(
+    narrative: MarketWrapNarrative
+): MarketWrapIssue[] {
+    const seen = new Set<string>();
+    return narrative.paragraphs.flatMap(
+        (paragraph, index): MarketWrapIssue[] => {
+            if (!seen.has(paragraph.topic)) {
+                seen.add(paragraph.topic);
+                return [];
+            }
+            return [
+                {
+                    where: index,
+                    kind: 'writing',
+                    excerpt: paragraph.topic,
+                    reason: `The topic ${paragraph.topic} already has a paragraph. Merge this paragraph into the earlier paragraph (use a new line when the subject shifts) so each topic appears once.`,
+                },
+            ];
+        }
+    );
 }
 
 function toUnits(
@@ -245,7 +273,10 @@ export function sourceIssues<W>(
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
  * - 합니다체 sentence endings;
- * and, for the whole draft, fewer paragraphs than the minimum.
+ * - writing rules (`writingIssues`): more than 3 sentences in a text, a sentence
+ *   over 140 characters, a sentence with more than 2 clause connectives, inflated, filler or hedging words;
+ * and, for the whole draft, fewer paragraphs than the minimum and a topic that
+ * has more than one paragraph.
  *
  * It does not judge whether a cause is true or an article supports a sentence;
  * that is the reviewer's job.
@@ -272,14 +303,17 @@ export function checkMarketWrapDraft(
                   },
               ]
             : [];
+    const duplicateTopics = duplicateTopicIssues(narrative);
     const issues = [
         ...structure,
+        ...duplicateTopics,
         ...toUnits(narrative).flatMap(unit => [
             ...numberIssues(unit, groundTruth),
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
             ...phraseIssues(unit),
             ...formalEndingIssues(unit),
+            ...writingIssues(unit),
         ]),
     ];
     return { ok: issues.length === 0, issues };

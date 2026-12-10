@@ -1,3 +1,7 @@
+import {
+    ARTICLE_REVIEWER_WRITING_RULES,
+    ARTICLE_WRITER_WRITING_RULES,
+} from '@/domain/articleWriting/writingRules';
 import { describe, expect, it } from 'vitest';
 import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import {
@@ -94,8 +98,8 @@ describe('buildMarketWrapPrompt', () => {
             'Predictions or promises',
             'no exclamation marks, no em dash, no middle dot',
             '3 to 6 paragraphs',
-            '2 to 4 short sentences',
-            '2 to 3 short sentences',
+            '1 to 2 sentences (3 at most',
+            'Writing rules (Korean)',
             'drivers',
             'sectors_stocks',
             'macro',
@@ -198,6 +202,7 @@ describe('buildMarketWrapReviewPrompt', () => {
             'number',
             'advice_or_prediction',
             'tone',
+            'writing',
             'other',
         ]) {
             expect(system).toContain(`- ${kind}:`);
@@ -298,10 +303,20 @@ describe('market expectations', () => {
         expect(unsupported).toContain('not futures described as priced in');
     });
 
+    it('tells the writer each topic appears once', () => {
+        expect(writer.system).toContain('Each topic appears once');
+        expect(writer.system).not.toContain('a topic may take two paragraphs');
+    });
+
+    it('both prompts carry the shared writing rules', () => {
+        expect(writer.system).toContain(ARTICLE_WRITER_WRITING_RULES);
+        expect(reviewer.system).toContain(ARTICLE_REVIEWER_WRITING_RULES);
+    });
+
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.1');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.1');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.4');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.4');
     });
 });
 
@@ -336,6 +351,7 @@ describe('response schemas', () => {
             'number',
             'advice_or_prediction',
             'tone',
+            'writing',
             'other',
         ]);
         expect(item.properties.where.enum).toEqual([
@@ -347,5 +363,91 @@ describe('response schemas', () => {
             '4',
             '5',
         ]);
+    });
+});
+
+describe('missing data channel', () => {
+    const plain = buildMarketWrapPrompt(WRAP_INPUT).dynamic;
+    const withMissing = buildMarketWrapPrompt({
+        ...WRAP_INPUT,
+        missing: ['earnings', 'ex_dividend'],
+    }).dynamic;
+
+    it('renders an input without missing, or with an empty list, byte-identical to before', () => {
+        expect(plain).not.toContain('Unavailable data');
+        expect(
+            buildMarketWrapPrompt({ ...WRAP_INPUT, missing: [] }).dynamic
+        ).toBe(plain);
+        expect(
+            buildMarketWrapReviewPrompt(
+                { ...WRAP_INPUT, missing: [] },
+                GOOD_NARRATIVE
+            ).dynamic
+        ).toBe(buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).dynamic);
+    });
+
+    it('prints an Unavailable data line with the names, for writer and reviewer', () => {
+        expect(withMissing).toContain(
+            '## Unavailable data (could not be loaded: unknown, not none)\nearnings, ex_dividend\n'
+        );
+        expect(
+            buildMarketWrapReviewPrompt(
+                { ...WRAP_INPUT, missing: ['treasury'] },
+                GOOD_NARRATIVE
+            ).dynamic
+        ).toContain('Unavailable data');
+    });
+
+    it('tells the writer never to claim nothing is scheduled for an unavailable source', () => {
+        const { system } = buildMarketWrapPrompt(WRAP_INPUT);
+        expect(system).toContain('"Unavailable data" section');
+        expect(system).toContain('unknown, not none');
+        expect(system).toContain('Never write that something is not scheduled');
+    });
+
+    it('tells the reviewer to flag a none-scheduled claim as unsupported_fact', () => {
+        const { system } = buildMarketWrapReviewPrompt(
+            WRAP_INPUT,
+            GOOD_NARRATIVE
+        );
+        const unsupported = system
+            .split('\n')
+            .find(line => line.startsWith('- unsupported_fact:'));
+        expect(unsupported).toContain('Unavailable data');
+        expect(unsupported).toContain('"none scheduled"');
+    });
+});
+
+describe('rewrite instruction', () => {
+    const issues = [
+        {
+            where: 1 as const,
+            kind: 'writing' as const,
+            excerpt: '가',
+            reason: 'r',
+        },
+    ];
+
+    it('tells the writer to fix only the flagged spots and keep every other fact', () => {
+        const { system, dynamic } = buildMarketWrapPrompt(
+            WRAP_INPUT,
+            issues,
+            GOOD_NARRATIVE
+        );
+        expect(system).toContain('change only the flagged spots');
+        expect(system).toContain(
+            'Keep every other fact, figure and source of the previous draft'
+        );
+        expect(dynamic).toContain('Previous draft:');
+        expect(dynamic).toContain(`summary: ${GOOD_NARRATIVE.summary}`);
+        expect(dynamic.indexOf('Previous draft:')).toBeLessThan(
+            dynamic.indexOf('Problems found')
+        );
+    });
+
+    it('states the contrast rule in the writer system prompt', () => {
+        expect(buildMarketWrapPrompt(WRAP_INPUT).system).toContain(
+            'Up versus down is not a kind'
+        );
     });
 });

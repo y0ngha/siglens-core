@@ -1,3 +1,4 @@
+import { writingIssues } from '@/domain/articleWriting/writingRules';
 import type {
     MarketIssueBrief,
     MarketIssueBriefCheck,
@@ -18,12 +19,6 @@ import {
 /** Longest title, in characters. */
 export const MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH = 40;
 
-/** Sentences the summary has. */
-export const MARKET_ISSUE_BRIEF_SUMMARY_SENTENCES = 3;
-
-/** A sentence end followed by the next sentence. */
-const SENTENCE_BREAK_RE = /(?<=[.?])\s+/;
-
 function structureIssues(brief: MarketIssueBrief): MarketIssueBriefIssue[] {
     const issues: MarketIssueBriefIssue[] = [];
     if (brief.title.length > MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH) {
@@ -32,17 +27,6 @@ function structureIssues(brief: MarketIssueBrief): MarketIssueBriefIssue[] {
             kind: 'other',
             excerpt: brief.title.slice(0, 40),
             reason: `The title has ${brief.title.length} characters; it may have at most ${MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH}.`,
-        });
-    }
-    const sentences = brief.summary
-        .split(SENTENCE_BREAK_RE)
-        .filter(sentence => sentence.trim() !== '').length;
-    if (sentences !== MARKET_ISSUE_BRIEF_SUMMARY_SENTENCES) {
-        issues.push({
-            where: 'summary',
-            kind: 'other',
-            excerpt: '',
-            reason: `The summary has ${sentences} sentences; it must have exactly ${MARKET_ISSUE_BRIEF_SUMMARY_SENTENCES}.`,
         });
     }
     if (brief.sourceIds.length === 0) {
@@ -68,9 +52,10 @@ function structureIssues(brief: MarketIssueBrief): MarketIssueBriefIssue[] {
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
  * - 합니다체 sentence endings;
+ * - writing rules (`writingIssues`): more than 3 sentences in the summary, a
+ *   sentence over 140 characters, a sentence with more than 2 clause connectives, inflated, filler or hedging words;
  * and, for the brief as a whole, a title over
- * {@link MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH} characters, a summary that is not
- * exactly {@link MARKET_ISSUE_BRIEF_SUMMARY_SENTENCES} sentences, and an empty
+ * {@link MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH} characters and an empty
  * `sourceIds`.
  *
  * It does not judge whether a cause is true or an article supports a sentence;
@@ -99,6 +84,7 @@ export function checkMarketIssueBrief(
             ...sourceIssues(unit, knownSourceIds),
             ...phraseIssues(unit),
             ...formalEndingIssues(unit),
+            ...writingIssues(unit),
         ]),
     ];
     return { ok: issues.length === 0, issues };

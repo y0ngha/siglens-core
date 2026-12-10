@@ -1,7 +1,9 @@
+import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import type {
     MarketWrapInput,
     MarketWrapIssue,
+    MarketWrapNarrative,
     MarketWrapPrompt,
 } from '@/domain/marketWrap/types';
 
@@ -9,7 +11,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.1';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.4';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -18,8 +20,8 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
 - All text is Korean. The title is written elsewhere; do not write one.
 
 # Structure
-- summary: 2 to 3 short sentences. How the market closed and, only when an article supports it, the main reported reason.
-- paragraphs: 3 to 6 paragraphs, each 2 to 4 short sentences. Each paragraph has one topic. Keep this order; a topic may take two paragraphs.
+- summary: 1 to 2 sentences (3 at most). How the market closed and, only when an article supports it, the main reported reason.
+- paragraphs: 3 to 6 paragraphs, each 1 to 2 sentences (3 at most, see the writing rules). Each paragraph has one topic. Keep this order. Each topic appears once: never write two paragraphs with the same topic; put everything on that topic into one paragraph and use a new line inside it when the subject shifts.
   - drivers: what moved the market that day, from the index table and the articles.
   - sectors_stocks: which sectors and stocks stood out, from the sector table and the articles.
   - macro: economic releases of the session, Treasury yields and other assets.
@@ -27,13 +29,16 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
   - next_session: what is scheduled for the next trading day (economic releases, earnings, ex-dividend dates).
 - When the input says the session ended early, say so once in plain words.
 - A section of the input that says (none) gives you nothing to write about. Do not mention that it is empty, and do not apologize for missing data.
+- The "Unavailable data" section, when present, names sources that could not be loaded. For those, an empty section means unknown, not none. Never write that something is not scheduled, does not exist or "없어요" for an unavailable source. Leave that topic out; mention that the data could not be loaded only when it matters to the reader.
 
 # Style (Korean)
 - 해요체. Every sentence ends politely in 요, for example "올랐어요", "내렸어요", "예정돼 있어요", "보도됐어요". Never write 합니다체 (-ㅂ니다, -습니다) or plain 한다체.
-- Short sentences, one fact each. Plain words an ordinary investor knows. No internal field names, no English labels where a Korean word exists, no jargon. Keep names the way the input writes them (S&P 500, 나스닥), except that a name containing a middle dot or an em dash is written with a space or a comma in its place.
+- Plain words an ordinary investor knows. No internal field names, no English labels where a Korean word exists, no jargon. Keep names the way the input writes them (S&P 500, 나스닥), except that a name containing a middle dot or an em dash is written with a space or a comma in its place.
 - Calm tone. No hype words, no exclamation marks, no em dash, no middle dot (·). Use commas and periods.
 - No quotation marks of any kind (" “ ” ‘ 「 」 『 』). Tell what a source reported in your own words.
 - Never mention "the input", the data, JSON, or that you are an AI.
+
+${ARTICLE_WRITER_WRITING_RULES}
 
 # Numbers
 - Copy numbers exactly as the input prints them. They are already rounded for display. Do not round them again, convert them, or change their unit.
@@ -62,7 +67,21 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
 - A scheduled event is not a prediction. Say that it is scheduled and, when printed, its forecast, without guessing the result.
 
 # Fixing a draft
-When the data section is preceded by a list of problems found in a previous draft, write the whole article again and fix each one. Keep what was correct. Fix a number problem by using only a number the input prints, or by leaving the number out.`;
+When the data section is preceded by the previous draft and a list of problems found in it, write the whole article again, but change only the flagged spots. Keep every other fact, figure and source of the previous draft exactly as it was; do not drop a correct fact, a number or a cited source, and do not add new claims. Fix a number problem by using only a number the input prints, or by leaving the number out.`;
+
+function renderDraft(draft: MarketWrapNarrative): string[] {
+    return [
+        `summary: ${draft.summary}`,
+        ...draft.paragraphs.map(
+            (paragraph, index) =>
+                `paragraphs[${index}] (topic: ${paragraph.topic}, sourceIds: ${
+                    paragraph.sourceIds.length === 0
+                        ? 'none'
+                        : paragraph.sourceIds.join(', ')
+                }): ${paragraph.body}`
+        ),
+    ];
+}
 
 function renderIssue(issue: MarketWrapIssue): string {
     const where =
@@ -80,16 +99,22 @@ function renderIssue(issue: MarketWrapIssue): string {
  *
  * @param input - The session data, display-ready.
  * @param previousIssues - Problems found in the previous draft, when rewriting.
+ * @param previousDraft - The previous draft, shown with the problems so the
+ * rewrite can keep everything that was correct.
  * @returns The system and dynamic halves of the prompt.
  */
 export function buildMarketWrapPrompt(
     input: MarketWrapInput,
-    previousIssues?: readonly MarketWrapIssue[]
+    previousIssues?: readonly MarketWrapIssue[],
+    previousDraft?: MarketWrapNarrative
 ): MarketWrapPrompt {
     const lines = ['Write the wrap-up for the session below.', ''];
     if (previousIssues !== undefined && previousIssues.length > 0) {
+        if (previousDraft !== undefined) {
+            lines.push('Previous draft:', ...renderDraft(previousDraft), '');
+        }
         lines.push(
-            'Problems found in the previous draft (location (kind): words | reason). Fix every one:',
+            'Problems found in the previous draft (location (kind): words | reason). Fix only these and keep everything else:',
             ...previousIssues.map(renderIssue),
             ''
         );

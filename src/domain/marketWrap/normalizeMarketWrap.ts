@@ -4,6 +4,7 @@ import {
     asOptionalEnum,
     asString,
 } from '@/domain/analysis/normalizePrimitives';
+import { normalizeArticleText } from '@/domain/articleWriting/writingRules';
 import { parseLlmPayload } from '@/domain/analysis/promptFormat';
 import {
     MARKET_WRAP_MAX_PARAGRAPHS,
@@ -25,7 +26,7 @@ function normalizeParagraph(raw: unknown): MarketWrapParagraph | null {
     const o = asObject(raw);
     if (o === null) return null;
     const topic = asOptionalEnum(o.topic, MARKET_WRAP_TOPICS);
-    const body = asString(o.body).trim();
+    const body = normalizeArticleText(asString(o.body));
     if (topic === undefined || body === '') return null;
     return { topic, body, sourceIds: normalizeSourceIds(o.sourceIds) };
 }
@@ -34,7 +35,9 @@ function normalizeParagraph(raw: unknown): MarketWrapParagraph | null {
  * @internal
  * Normalizes a raw model reply into a {@link MarketWrapNarrative}.
  *
- * Trims every string, drops paragraphs with an unknown topic or an empty body,
+ * Trims every string and cleans the text (`normalizeArticleText`: a single newline
+ * is kept, spaces around it are trimmed, three or more newlines become a blank
+ * line), drops paragraphs with an unknown topic or an empty body,
  * keeps at most {@link MARKET_WRAP_MAX_PARAGRAPHS} paragraphs, and de-duplicates
  * `sourceIds`. Source ids are NOT filtered against the input here: an id the input
  * does not have means the model invented an attribution, which
@@ -48,7 +51,7 @@ export function normalizeMarketWrap(raw: unknown): MarketWrapNarrative | null {
     try {
         const o = asObject(parseLlmPayload(raw));
         if (o === null) return null;
-        const summary = asString(o.summary).trim();
+        const summary = normalizeArticleText(asString(o.summary));
         const paragraphs = asArray(o.paragraphs)
             .map(normalizeParagraph)
             .filter((p): p is MarketWrapParagraph => p !== null)

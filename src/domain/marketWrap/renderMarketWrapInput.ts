@@ -58,6 +58,17 @@ function renderExpectations(input: MarketWrapInput): string[] {
     ];
 }
 
+/** Left out when nothing is missing, so an input without `missing` renders as it always did. */
+function renderMissing(input: MarketWrapInput): string[] {
+    const missing = input.missing ?? [];
+    if (missing.length === 0) return [];
+    return [
+        '## Unavailable data (could not be loaded: unknown, not none)',
+        missing.join(', '),
+        '',
+    ];
+}
+
 function renderEarlierSummaries(input: MarketWrapInput): string[] {
     const lines: string[] = [];
     if (input.briefingSummary !== null) {
@@ -125,6 +136,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         ...renderSchedule(input.nextSession.exDividends),
         '',
         ...renderExpectations(input),
+        ...renderMissing(input),
         '## Earlier summaries (not sources for a cause)',
         ...renderEarlierSummaries(input),
         '',

@@ -55,3 +55,81 @@ describe('decideMarketWrapOutcome', () => {
         ).toBe('rewrite');
     });
 });
+
+describe('decideMarketWrapOutcome with writing (soft) issues', () => {
+    const WRITING: MarketWrapIssue = {
+        where: 0,
+        kind: 'writing',
+        excerpt: '가 올랐어요.',
+        reason: 'too many sentences',
+    };
+    const writingCheck: MarketWrapCheck = { ok: false, issues: [WRITING] };
+    const writingReview: MarketWrapReview = {
+        verdict: 'fail',
+        issues: [WRITING],
+    };
+    const TONE: MarketWrapIssue = { ...WRITING, kind: 'tone' };
+
+    it.each([
+        ['writing from the check, review pass', writingCheck, REVIEW_PASS],
+        ['writing from the review, check ok', CHECK_OK, writingReview],
+        ['writing from both', writingCheck, writingReview],
+    ] as const)('%s: rewrite on a non-final attempt', (_n, check, review) => {
+        expect(decideMarketWrapOutcome(check, review)).toBe('rewrite');
+        expect(
+            decideMarketWrapOutcome(check, review, { finalAttempt: false })
+        ).toBe('rewrite');
+    });
+
+    it.each([
+        ['writing from the check, review pass', writingCheck, REVIEW_PASS],
+        ['writing from the review, check ok', CHECK_OK, writingReview],
+        ['writing from both', writingCheck, writingReview],
+    ] as const)('%s: publish on the final attempt', (_n, check, review) => {
+        expect(
+            decideMarketWrapOutcome(check, review, { finalAttempt: true })
+        ).toBe('publish');
+    });
+
+    it.each([
+        [
+            'a blocking kind in the check',
+            { ok: false, issues: [WRITING, ISSUE] },
+            REVIEW_PASS,
+        ],
+        [
+            'a blocking kind in the review',
+            writingCheck,
+            { verdict: 'fail', issues: [WRITING, TONE] },
+        ],
+        ['a number issue alone', CHECK_OK, REVIEW_FAIL],
+    ] as const)('%s still blocks the final attempt', (_n, check, review) => {
+        expect(
+            decideMarketWrapOutcome(check, review, { finalAttempt: true })
+        ).toBe('rewrite');
+    });
+
+    it('never publishes on an unreadable review, even with only writing issues', () => {
+        expect(
+            decideMarketWrapOutcome(writingCheck, REVIEW_FAIL_EMPTY, {
+                finalAttempt: true,
+            })
+        ).toBe('rewrite');
+    });
+
+    it('keeps data_only for an unreadable review with a clean check on the final attempt', () => {
+        expect(
+            decideMarketWrapOutcome(CHECK_OK, REVIEW_FAIL_EMPTY, {
+                finalAttempt: true,
+            })
+        ).toBe('data_only');
+    });
+
+    it('publishes a clean draft on the final attempt', () => {
+        expect(
+            decideMarketWrapOutcome(CHECK_OK, REVIEW_PASS, {
+                finalAttempt: true,
+            })
+        ).toBe('publish');
+    });
+});
