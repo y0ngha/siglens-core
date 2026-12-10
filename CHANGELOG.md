@@ -1,5 +1,22 @@
 # Changelog
 
+# [3.7.0](https://github.com/y0ngha/siglens-core/compare/v3.6.0...v3.7.0) (2026-12-10)
+
+### Bug Fixes
+
+* 기본값이 있는 응답 키가 빠졌다고 분석 전체를 버리지 않는다 ([#436](https://github.com/y0ngha/siglens-core/issues/436)) ([f429cdd](https://github.com/y0ngha/siglens-core/commit/f429cdd59bebe4535b26ff08b1cf67abaa6da862))
+* 문체 문장 수 제한을 줄 단위로 바꾸고 검수가 문장 수로 글을 막지 않게 한다 ([#441](https://github.com/y0ngha/siglens-core/issues/441)) ([6b17deb](https://github.com/y0ngha/siglens-core/commit/6b17deb175349cd2fe1d4919993ce76e9931c7b7))
+* 장 마감 글 요약이 본문을 베끼지 않고 업종은 두드러진 것만 쓰게 한다 ([#442](https://github.com/y0ngha/siglens-core/issues/442)) ([df8831e](https://github.com/y0ngha/siglens-core/commit/df8831ef703b232637cc1525994709cd50c823e5))
+* 주요 이슈가 같은 사건 기사를 한 묶음으로 세게 한다 ([#444](https://github.com/y0ngha/siglens-core/issues/444)) ([58687d0](https://github.com/y0ngha/siglens-core/commit/58687d0320a51be3e3d138191a71f58b6c87d00a))
+
+### Features
+
+* 금리 선물로 회의별 금리 확률을 계산하고 시장 글에 시장 기대를 싣는다 ([#438](https://github.com/y0ngha/siglens-core/issues/438)) ([9e701b6](https://github.com/y0ngha/siglens-core/commit/9e701b6503b800e80e579a051705a1fa76d58999))
+* 뉴스 카드에 범위·주제·사건 키를 더하고 시장 주요 이슈 판정과 요약을 만든다 ([#439](https://github.com/y0ngha/siglens-core/issues/439)) ([8d9e792](https://github.com/y0ngha/siglens-core/commit/8d9e7921c3cb419e643f4deb88831f44a6b571cf))
+* 매일 미국 장 마감 글을 쓰고 검수하는 runMarketWrap을 더한다 ([#437](https://github.com/y0ngha/siglens-core/issues/437)) ([23e44d4](https://github.com/y0ngha/siglens-core/commit/23e44d4d10ac70b6316f85e2f73dbe906d7cf31b))
+* 자동 시장 글에 읽기 쉬운 문체 규칙을 넣고 검수도 문체를 본다 ([#440](https://github.com/y0ngha/siglens-core/issues/440)) ([a959adc](https://github.com/y0ngha/siglens-core/commit/a959adc87ede15597386a1f6e6fb8715df93789e))
+* 종목·뉴스 분석 프롬프트에 시장 기대 블록을 선택 입력으로 더한다 ([#443](https://github.com/y0ngha/siglens-core/issues/443)) ([4fab07e](https://github.com/y0ngha/siglens-core/commit/4fab07e12bcc12504a63bc0ade9777ea099d3f06))
+
 # [3.6.0](https://github.com/y0ngha/siglens-core/compare/v3.5.0...v3.6.0) (2026-12-05)
 
 ### Features
