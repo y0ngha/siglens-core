@@ -303,6 +303,22 @@ describe('market expectations', () => {
         expect(unsupported).toContain('not futures described as priced in');
     });
 
+    it('tells the writer the summary is a gist and the sectors paragraph is selective', () => {
+        expect(writer.system).toContain('It is a gist, not a copy');
+        expect(writer.system).toContain(
+            'Name at most 3 rising and 3 falling sectors'
+        );
+        expect(writer.system).toContain(
+            'Do not restate every number of the tables'
+        );
+        expect(reviewer.system).toContain(
+            'a summary sentence that repeats a paragraph sentence'
+        );
+        expect(reviewer.system).toContain(
+            'instead of naming the 2 or 3 biggest gainers and losers'
+        );
+    });
+
     it('tells the writer each topic appears once', () => {
         expect(writer.system).toContain('Each topic appears once');
         expect(writer.system).not.toContain('a topic may take two paragraphs');
@@ -315,8 +331,8 @@ describe('market expectations', () => {
 
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.5');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.5');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.6');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.6');
     });
 });
 

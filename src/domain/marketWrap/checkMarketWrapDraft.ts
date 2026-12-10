@@ -1,4 +1,7 @@
-import { writingIssues } from '@/domain/articleWriting/writingRules';
+import {
+    splitSentences,
+    writingIssues,
+} from '@/domain/articleWriting/writingRules';
 import { findUngroundedNumbers } from '@/domain/agent/groundedNumbers';
 import { MARKET_WRAP_MIN_PARAGRAPHS } from '@/domain/marketWrap/constants';
 import type {
@@ -142,6 +145,170 @@ function duplicateTopicIssues(
     );
 }
 
+/** Everything that is not a letter or digit is dropped before comparing. */
+const NON_WORD_RE = /[^\p{L}\p{N}]+/gu;
+/** Sentences shorter than this (normalized) are too generic to call a repeat. */
+const REPEAT_MIN_CHARS = 10;
+const REPEAT_NGRAM = 3;
+const REPEAT_JACCARD_MIN = 0.8;
+/** A contained sentence must be at least this share of the longer one to count as a copy. */
+const REPEAT_CONTAINMENT_MIN_RATIO = 0.6;
+/** Korean particles that may directly follow a sector label. */
+const LABEL_PARTICLES = new Set([
+    '은',
+    '는',
+    '이',
+    '가',
+    '을',
+    '를',
+    '과',
+    '와',
+    '도',
+    '만',
+    '의',
+    '에',
+]);
+const LABEL_SUFFIXES = ['업종', '섹터'];
+const HANGUL_SYLLABLE_RE = /[가-힣]/;
+/** A sectors_stocks paragraph naming more sector labels than this lists the table. */
+const MAX_SECTOR_LABELS = 6;
+
+function normalizeSentence(sentence: string): string {
+    return sentence.replace(NON_WORD_RE, '');
+}
+
+function ngrams(text: string): Set<string> {
+    const grams = new Set<string>();
+    for (let i = 0; i + REPEAT_NGRAM <= text.length; i += 1) {
+        grams.add(text.slice(i, i + REPEAT_NGRAM));
+    }
+    return grams;
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+    const shared = [...a].filter(gram => b.has(gram)).length;
+    const union = a.size + b.size - shared;
+    return union === 0 ? 0 : shared / union;
+}
+
+function isNearDuplicate(a: string, b: string): boolean {
+    const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+    if (
+        longer.includes(shorter) &&
+        shorter.length / longer.length >= REPEAT_CONTAINMENT_MIN_RATIO
+    ) {
+        return true;
+    }
+    return jaccard(ngrams(a), ngrams(b)) >= REPEAT_JACCARD_MIN;
+}
+
+function normalizedSentences(text: string): string[] {
+    return splitSentences(text)
+        .map(normalizeSentence)
+        .filter(sentence => sentence.length >= REPEAT_MIN_CHARS);
+}
+
+/**
+ * The summary gives the day's gist; it must not copy a paragraph sentence.
+ * Reports once per paragraph that shares a near-duplicate sentence with the
+ * summary. Soft (`writing`).
+ */
+function summaryRepeatIssues(
+    narrative: MarketWrapNarrative
+): MarketWrapIssue[] {
+    const summarySentences = normalizedSentences(narrative.summary);
+    return narrative.paragraphs.flatMap((paragraph, index) => {
+        const paragraphSentences = normalizedSentences(paragraph.body);
+        const repeated = summarySentences.some(summarySentence =>
+            paragraphSentences.some(sentence =>
+                isNearDuplicate(summarySentence, sentence)
+            )
+        );
+        return repeated
+            ? [
+                  {
+                      where: 'summary',
+                      kind: 'writing',
+                      excerpt: narrative.summary.slice(0, EXCERPT_MAX_CHARS),
+                      reason: `The summary repeats paragraph ${index}. Write the summary as the day's gist in your own words, without a sentence that a paragraph also says.`,
+                  } satisfies MarketWrapIssue,
+              ]
+            : [];
+    });
+}
+
+function occurrences(text: string, label: string): number[] {
+    const found: number[] = [];
+    for (
+        let at = text.indexOf(label);
+        at !== -1;
+        at = text.indexOf(label, at + 1)
+    ) {
+        found.push(at);
+    }
+    return found;
+}
+
+/** The label stands alone: followed by a non-Hangul char, the end, a particle or 업종/섹터. */
+function endsAsWord(text: string, end: number): boolean {
+    const next = text.charAt(end);
+    if (next === '' || !HANGUL_SYLLABLE_RE.test(next)) return true;
+    if (LABEL_PARTICLES.has(next)) return true;
+    return LABEL_SUFFIXES.some(suffix => text.startsWith(suffix, end));
+}
+
+/**
+ * Sector labels the text names as words. A label inside a longer matched label
+ * (기술 in 정보기술) and a label that starts another word (기술주, 금융시장,
+ * 기술적) are not counted.
+ */
+function namedSectorLabels(text: string, labels: string[]): string[] {
+    const spans = labels.flatMap(label =>
+        occurrences(text, label).map(start => ({
+            label,
+            start,
+            end: start + label.length,
+        }))
+    );
+    const counted = spans.filter(
+        span =>
+            endsAsWord(text, span.end) &&
+            !spans.some(
+                other =>
+                    other.label.length > span.label.length &&
+                    other.start <= span.start &&
+                    span.end <= other.end
+            )
+    );
+    return [...new Set(counted.map(span => span.label))];
+}
+
+/**
+ * A sectors_stocks paragraph that names more than {@link MAX_SECTOR_LABELS}
+ * distinct sectors of the input is a table read aloud; the page already shows the
+ * table. Soft (`writing`).
+ */
+function sectorListIssues(
+    narrative: MarketWrapNarrative,
+    input: MarketWrapInput
+): MarketWrapIssue[] {
+    const labels = [...new Set(input.sectors.map(sector => sector.label))];
+    return narrative.paragraphs.flatMap((paragraph, index) => {
+        if (paragraph.topic !== 'sectors_stocks') return [];
+        const named = namedSectorLabels(paragraph.body, labels);
+        return named.length > MAX_SECTOR_LABELS
+            ? [
+                  {
+                      where: index,
+                      kind: 'writing',
+                      excerpt: paragraph.body.slice(0, EXCERPT_MAX_CHARS),
+                      reason: `The paragraph names ${named.length} sectors. Name only the 2 or 3 biggest gainers and losers (or the leading theme), at most ${MAX_SECTOR_LABELS} sectors; the page shows the full table.`,
+                  } satisfies MarketWrapIssue,
+              ]
+            : [];
+    });
+}
+
 function toUnits(
     narrative: MarketWrapNarrative
 ): TextUnit<'summary' | number>[] {
@@ -275,8 +442,11 @@ export function sourceIssues<W>(
  * - 합니다체 sentence endings;
  * - writing rules (`writingIssues`): more than 2 sentences in a line or 5 in a text, a sentence
  *   over 140 characters, a sentence with more than 2 clause connectives, inflated, filler or hedging words;
- * and, for the whole draft, fewer paragraphs than the minimum and a topic that
- * has more than one paragraph.
+ * and, for the whole draft, fewer paragraphs than the minimum, a topic that
+ * has more than one paragraph, a summary sentence that near-duplicates a
+ * paragraph sentence (sentences of 10+ normalized characters; character 3-gram Jaccard of 0.8 or more,
+ * or containment where the shorter sentence is at least 60% of the longer),
+ * and a sectors_stocks paragraph naming more than 6 sectors of the input.
  *
  * It does not judge whether a cause is true or an article supports a sentence;
  * that is the reviewer's job.
@@ -307,6 +477,8 @@ export function checkMarketWrapDraft(
     const issues = [
         ...structure,
         ...duplicateTopics,
+        ...summaryRepeatIssues(narrative),
+        ...sectorListIssues(narrative, input),
         ...toUnits(narrative).flatMap(unit => [
             ...numberIssues(unit, groundTruth),
             ...quoteIssues(unit),
