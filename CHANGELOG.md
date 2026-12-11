@@ -1,5 +1,12 @@
 # Changelog
 
+# [3.10.0](https://github.com/y0ngha/siglens-core/compare/v3.9.0...v3.10.0) (2026-12-11)
+
+### Features
+
+* 거시 해설이 원문 용어를 지키고 이슈 해설을 쓰며 브리핑에 시장 기대를 싣는다 ([#451](https://github.com/y0ngha/siglens-core/issues/451)) ([b804d9c](https://github.com/y0ngha/siglens-core/commit/b804d9c11da7e657faa2d139354e4872455ac468)), closes [#450](https://github.com/y0ngha/siglens-core/issues/450)
+* 한국 시장 장 마감·장 시작 전 글과 한국 이슈 기준을 더하고 글에 예상치·적중 기록을 싣는다 ([#453](https://github.com/y0ngha/siglens-core/issues/453)) ([2229f41](https://github.com/y0ngha/siglens-core/commit/2229f41b1931446e198d0c7512407d92548deb0f))
+
 # [3.9.0](https://github.com/y0ngha/siglens-core/compare/v3.8.0...v3.9.0) (2026-12-11)
 
 ### Features
