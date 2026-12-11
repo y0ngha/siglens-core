@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.9.0](https://github.com/y0ngha/siglens-core/compare/v3.8.0...v3.9.0) (2026-12-11)
+
+### Features
+
+* 이슈 요약에 한국 투자자에게 주는 의미를 더하고 숫자 근거 검사 오탐을 고친다 ([#449](https://github.com/y0ngha/siglens-core/issues/449)) ([b787665](https://github.com/y0ngha/siglens-core/commit/b787665a4e96782c17a93a09cdc685167777180e))
+
 # [3.8.0](https://github.com/y0ngha/siglens-core/compare/v3.7.1...v3.8.0) (2026-12-10)
 
 ### Features
