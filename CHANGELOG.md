@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.11.0](https://github.com/y0ngha/siglens-core/compare/v3.10.0...v3.11.0) (2026-12-11)
+
+### Bug Fixes
+
+* 시장 이슈 묶기가 같은 사건을 나누거나 여러 날을 삼키지 않게 한다 ([#455](https://github.com/y0ngha/siglens-core/issues/455)) ([d2c8be0](https://github.com/y0ngha/siglens-core/commit/d2c8be06c2ef4ffe988400f90b5f618a7cc391d7)), closes [#454](https://github.com/y0ngha/siglens-core/issues/454)
+
 # [3.10.0](https://github.com/y0ngha/siglens-core/compare/v3.9.0...v3.10.0) (2026-12-11)
 
 ### Features
