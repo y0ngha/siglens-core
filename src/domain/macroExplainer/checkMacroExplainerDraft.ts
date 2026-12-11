@@ -53,6 +53,56 @@ const FORECAST_RULES: readonly { pattern: RegExp; reason: string }[] = [
     },
 ];
 
+const MONTH_EN =
+    'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+
+const STALE_REASON =
+    'A term article must stay true over time; do not state a specific date, a latest reading, an update or next-release date, or a preliminary/revised flag.';
+
+/**
+ * Wording that ties a term (glossary) article to one moment. A term article is
+ * evergreen: it explains what the indicator is, how it is made and how to read
+ * it, never its latest value or a calendar. A four-digit year with no month
+ * ("2000년대 초부터", "2004년부터 발표해요") is allowed, since a start year of a
+ * series does not go stale; a year with a month or day, a full date, an English
+ * month with a year, a quarter of a year, the e-나라지표 update fields, the
+ * `(p)` / `(r)` preliminary and revised flags and raw English amounts are not.
+ * Issue articles are not checked with these rules.
+ */
+const STALE_RULES: readonly RegExp[] = [
+    /\d{4}년\s?\d{1,2}월(?:\s?\d{1,2}일)?/g,
+    /\d{4}년\s?(?:[1-4]분기|[1-4]\/4분기)/g,
+    /\d{4}-\d{2}-\d{2}/g,
+    /\d{1,2}\/\d{1,2}\/\d{4}/g,
+    new RegExp(`\\b(?:${MONTH_EN})\\.?\\s+(?:\\d{1,2},?\\s+)?\\d{4}\\b`, 'g'),
+    /최근\s?갱신일|입력\s?예정일|다음\s?발표(?:일|\s?예정)/g,
+    /\((?:p|r)\)/gi,
+    /\$\s?[\d,.]+\s?(?:billion|million|trillion)\b/gi,
+];
+
+/**
+ * A bare English unit word outside parentheses. Text in parentheses is an
+ * official English name kept at first mention ("(Percent Change from Preceding
+ * Period)", "(Million Dollars)"), which the prompt allows, so it is stripped
+ * before this match. A `$N billion` amount is blocked wherever it stands.
+ */
+const BARE_UNIT_WORD = /\b(?:billion|million|trillion|percent)\b/gi;
+const PARENTHETICAL = /\([^)]*\)/g;
+
+function staleIssues(unit: SectionUnit): MacroExplainerIssue[] {
+    const outsideParentheses = unit.text.replace(PARENTHETICAL, ' ');
+    return [
+        ...STALE_RULES.flatMap(pattern => [...unit.text.matchAll(pattern)]),
+        ...outsideParentheses.matchAll(BARE_UNIT_WORD),
+    ].map(match => ({
+        where: unit.where,
+        sectionIndex: unit.sectionIndex,
+        kind: 'other' as const,
+        excerpt: match[0],
+        reason: STALE_REASON,
+    }));
+}
+
 const KIND_MAP: Readonly<Record<MarketWrapIssueKind, MacroExplainerIssueKind>> =
     {
         unsupported_fact: 'unsupported_sentence',
@@ -113,7 +163,8 @@ function unitIssues(
     unit: SectionUnit,
     groundTruth: readonly string[],
     knownSourceIds: ReadonlySet<string>,
-    withWriting: boolean
+    withWriting: boolean,
+    evergreen: boolean
 ): MacroExplainerIssue[] {
     const shared: TextIssue<MacroExplainerLocation>[] = [
         ...numberIssues(unit, groundTruth),
@@ -125,6 +176,7 @@ function unitIssues(
     return [
         ...shared.map(issue => toIssue(unit, issue)),
         ...forecastIssues(unit),
+        ...(evergreen ? staleIssues(unit) : []),
         ...(withWriting
             ? writingIssues(unit).map(issue => toIssue(unit, issue))
             : []),
@@ -210,6 +262,10 @@ function structureIssues(draft: MacroExplainerDraft): MacroExplainerIssue[] {
  *   `sourcesUsed`), a section with no source id (so every sentence has at least
  *   one source id in its section), and an attribution (`밝혔`, `에 따르면`) in a
  *   section with no source id;
+ * - for a term article only: wording tied to one moment (a date with a month
+ *   or day, `YYYY-MM-DD`, an English month with a year, `최근 갱신일`,
+ *   `입력예정일`, `다음 발표일` / `다음 발표 예정`, `(p)` / `(r)`, English amounts); a bare year is
+ *   allowed;
  * - the shared writing rules on the title, summary and each body (soft kind
  *   `writing`, except the inflated words, which block as `tone`);
  * - a title or heading over its length limit and a section count outside
@@ -227,6 +283,7 @@ export function checkMacroExplainerDraft(
 ): MacroExplainerCheck {
     const groundTruth = [macroExplainerGroundTruth(input)];
     const knownSourceIds = new Set(input.sources.map(source => source.id));
+    const evergreen = input.kind === 'term';
     const lead: SectionUnit[] = [
         {
             where: 'title',
@@ -268,13 +325,13 @@ export function checkMacroExplainerDraft(
         ...structureIssues(draft),
         ...unknownUsed,
         ...lead.flatMap(unit =>
-            unitIssues(unit, groundTruth, knownSourceIds, true)
+            unitIssues(unit, groundTruth, knownSourceIds, true, evergreen)
         ),
         ...headings.flatMap(unit =>
-            unitIssues(unit, groundTruth, knownSourceIds, false)
+            unitIssues(unit, groundTruth, knownSourceIds, false, evergreen)
         ),
         ...bodies.flatMap(unit =>
-            unitIssues(unit, groundTruth, knownSourceIds, true)
+            unitIssues(unit, groundTruth, knownSourceIds, true, evergreen)
         ),
     ];
     return { ok: issues.every(issue => issue.kind === 'writing'), issues };

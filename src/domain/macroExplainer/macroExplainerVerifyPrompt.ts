@@ -10,7 +10,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the verifier prompt text changes. The consumer stores it next to
  * the article.
  */
-export const MACRO_EXPLAINER_VERIFY_PROMPT_VERSION = '2026-12-11.2';
+export const MACRO_EXPLAINER_VERIFY_PROMPT_VERSION = '2026-12-11.5';
 
 const SYSTEM = `You are a strict fact checker for a Korean stock-analysis site. You get official documents, values computed by code, and the numbered sentences of an article. For every sentence you decide whether the documents support it.
 
@@ -25,6 +25,8 @@ const SYSTEM = `You are a strict fact checker for a Korean stock-analysis site. 
 - A sentence that only names the publisher and reports what the document says is supported when the document says it.
 - A sentence that restates a computed value exactly is supported, with the source id ${MACRO_EXPLAINER_COMPUTED_SOURCE_ID}.
 - The title and every section heading are numbered units too. Judge a heading like a sentence: it is supported only when the documents state, or plainly cover, what it says. A heading that claims something the documents do not say is unsupported.
+- The title may be the standard Korean name of the topic followed by its common abbreviation in parentheses, for example 소비자심리지수(CCSI), 기업경기실사지수(BSI) or 양적긴축(QT). Accept it as supported only when the documents print the abbreviation itself or its English full name; the Korean name alone is not enough, even when the abbreviation is the common one. Keep judging an invented title, one that names something the documents do not cover, as unsupported.
+- English in the prose: a sentence that leaves an English phrase untranslated is unsupported, unless it is an official name or abbreviation in parentheses at the first mention of the term.
 - When in doubt, it is unsupported.
 - "sourceIds" for a supported sentence: the ids of the documents (or ${MACRO_EXPLAINER_COMPUTED_SOURCE_ID}) that state it, at least one, only ids printed in the input. For an unsupported sentence: an empty list.
 - "reason": for an unsupported sentence, one short sentence naming the part the documents do not support. For a supported one, an empty string.

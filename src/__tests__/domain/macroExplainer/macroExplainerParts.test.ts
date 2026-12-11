@@ -31,7 +31,8 @@ import { splitDraftSentences } from '@/domain/macroExplainer/splitDraftSentences
 
 describe('prompt versions', () => {
     it('are dated version strings', () => {
-        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.3');
+        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.5');
+        expect(MACRO_EXPLAINER_VERIFY_PROMPT_VERSION).toBe('2026-12-11.5');
         expect(MACRO_EXPLAINER_PROMPT_VERSION).toMatch(
             /^\d{4}-\d{2}-\d{2}\.\d+$/
         );
@@ -522,6 +523,61 @@ describe('writer prompt rules (fidelity)', () => {
     it('forbids claims beyond the documents, and no longer orders a why-it-matters section', () => {
         expect(system).toContain('Claim nothing beyond the documents');
         expect(system).not.toContain('Why it matters to market watchers');
+    });
+});
+
+describe('term article is evergreen (prompts)', () => {
+    const { system, dynamic } = buildMacroExplainerPrompt(EXPLAINER_INPUT);
+
+    it('plans definition, collection, publisher and cadence, and how to read, with no next date', () => {
+        expect(dynamic).toContain('evergreen');
+        expect(dynamic).toContain('How it is calculated or collected');
+        expect(dynamic).toContain('Who publishes it and how often');
+        expect(dynamic).toContain('매월 초 or 매주 목요일');
+        expect(dynamic).toContain('How to read it');
+        expect(dynamic).toContain('Never write the latest reading');
+        expect(dynamic).toContain('a next-release date');
+        expect(dynamic).toContain('write 2015년부터, never 2015년 1월부터');
+        expect(dynamic).not.toContain('The next date, only when');
+    });
+
+    it('keeps the next-date guidance in the issue plan', () => {
+        const issue = buildMacroExplainerPrompt({
+            ...EXPLAINER_INPUT,
+            kind: 'issue',
+        });
+
+        expect(issue.dynamic).toContain('When it takes effect');
+        expect(issue.dynamic).not.toContain('evergreen');
+    });
+
+    it('lets a term explain a reading rule the documents state, without forecasts', () => {
+        expect(system).toContain('Exception, term articles only');
+        expect(system).toContain('a threshold like 50 or 100');
+        expect(system).toContain('preliminary against revised');
+        expect(system).toContain('no forecast, no advice');
+    });
+
+    it('bans untranslated English except official names in parentheses at first mention', () => {
+        expect(system).toContain('No untranslated English in the prose');
+        expect(system).toContain('소비자심리지수(CCSI)');
+    });
+
+    it('lets the verifier accept a standard Korean name with its abbreviation, and still reject invented titles', () => {
+        const verify = buildMacroExplainerVerifyPrompt(
+            EXPLAINER_INPUT,
+            goodSentences()
+        ).system;
+
+        expect(verify).toContain('소비자심리지수(CCSI)');
+        expect(verify).toContain('기업경기실사지수(BSI)');
+        expect(verify).toContain('양적긴축(QT)');
+        expect(verify).toContain(
+            'print the abbreviation itself or its English full name'
+        );
+        expect(verify).toContain('the Korean name alone is not enough');
+        expect(verify).toContain('invented title');
+        expect(verify).toContain('untranslated');
     });
 });
 
