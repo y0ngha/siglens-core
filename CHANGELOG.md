@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.12.2](https://github.com/y0ngha/siglens-core/compare/v3.12.1...v3.12.2) (2026-12-11)
+
+### Bug Fixes
+
+* 용어 해설을 최신 수치·날짜 없이 정의와 읽는 법으로 쓰게 한다 ([#463](https://github.com/y0ngha/siglens-core/issues/463)) ([3fb3f5a](https://github.com/y0ngha/siglens-core/commit/3fb3f5ae601e93fc232323e64077a212ba487698)), closes [#462](https://github.com/y0ngha/siglens-core/issues/462)
+
 ## [3.12.1](https://github.com/y0ngha/siglens-core/compare/v3.12.0...v3.12.1) (2026-12-11)
 
 ### Bug Fixes
