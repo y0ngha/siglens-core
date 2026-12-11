@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.12.1](https://github.com/y0ngha/siglens-core/compare/v3.12.0...v3.12.1) (2026-12-11)
+
+### Bug Fixes
+
+* 시장 글 프롬프트에서 내부 상태 문장과 근거 없는 이슈 주장을 막는다 ([#461](https://github.com/y0ngha/siglens-core/issues/461)) ([6341963](https://github.com/y0ngha/siglens-core/commit/634196305cbf7bd3b7eeb5c49ce2b90222496dec)), closes [#460](https://github.com/y0ngha/siglens-core/issues/460)
+
 # [3.12.0](https://github.com/y0ngha/siglens-core/compare/v3.11.1...v3.12.0) (2026-12-11)
 
 ### Features
