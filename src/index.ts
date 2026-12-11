@@ -758,6 +758,23 @@ export { findUngroundedNumbers } from './domain/agent/groundedNumbers';
 // Market wrap-up: the deterministic draft check and the prompt versions a consumer stores with an article
 export { checkMarketWrapDraft } from './domain/marketWrap/checkMarketWrapDraft';
 export { MARKET_PREOPEN_PROMPT_VERSION } from './domain/marketWrap/marketPreopenPrompt';
+export { MARKET_PREOPEN_KR_PROMPT_VERSION } from './domain/marketWrap/marketPreopenKrPrompt';
+export { MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketPreopenKrReviewPrompt';
+export { MARKET_WRAP_KR_PROMPT_VERSION } from './domain/marketWrap/marketWrapKrPrompt';
+export { MARKET_WRAP_KR_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketWrapKrReviewPrompt';
+export { validateMarketWrapInput } from './domain/marketWrap/validateMarketWrapInput';
+export { getMarketWrapSessionGate } from './domain/marketWrap/sessionGate';
+export type {
+    MarketWrapGateReason,
+    MarketWrapSessionGate,
+} from './domain/marketWrap/sessionGate';
+export {
+    KR_MARKET_TIME_ZONE,
+    KR_REGULAR_CLOSE_MINUTE,
+    KR_REGULAR_OPEN_MINUTE,
+    MARKET_WRAP_TIMING,
+} from './domain/marketWrap/constants';
+export type { MarketWrapTiming } from './domain/marketWrap/constants';
 export { MARKET_PREOPEN_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketPreopenReviewPrompt';
 export { MARKET_WRAP_PROMPT_VERSION } from './domain/marketWrap/marketWrapPrompt';
 export { MARKET_WRAP_REVIEW_PROMPT_VERSION } from './domain/marketWrap/marketWrapReviewPrompt';
@@ -769,7 +786,9 @@ export type {
     MarketWrapIssue,
     MarketWrapExpectation,
     MarketWrapExpectationSourceKind,
+    MarketWrapInputProblem,
     MarketWrapIssueKind,
+    MarketWrapMarket,
     MarketWrapNarrative,
     MarketWrapNewsDigest,
     MarketWrapNextSession,
@@ -785,11 +804,15 @@ export type {
     MarketWrapTopicOf,
     MarketWrapSessionInput,
     MarketWrapTopic,
+    MarketWrapUsOvernight,
 } from './domain/marketWrap/types';
 // Major market issues: the pass/stage rule, cluster matching, the gate constants, the brief check and prompt versions
 export { evaluateMarketIssue } from './domain/marketIssue/evaluateMarketIssue';
 export { matchIssueCluster } from './domain/marketIssue/matchIssueCluster';
+export { isScheduledMarketEvent } from './domain/marketIssue/isScheduledMarketEvent';
 export {
+    MARKET_ISSUE_KR_REACTION_THRESHOLDS,
+    MARKET_ISSUE_SCHEDULED_EVENT_NAMES,
     MARKET_ISSUE_THRESHOLDS,
     MARKET_ISSUE_TOPICS,
 } from './domain/marketIssue/constants';

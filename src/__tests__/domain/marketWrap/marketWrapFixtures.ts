@@ -267,3 +267,193 @@ export const ACTIVE_ISSUES = [
         firstSeenAt: '12월 7일',
     },
 ] as const;
+
+/** A Korean (KRX) close input with every Korean section filled. */
+export const KR_WRAP_INPUT: MarketWrapInput = {
+    market: 'kr',
+    dateLabel: '12월 11일',
+    earlyClose: false,
+    indices: [
+        { label: '코스피', value: '2,712.45', changePct: '+0.62%', note: null },
+        { label: '코스닥', value: '812.33', changePct: '-0.41%', note: null },
+        {
+            label: '코스피 200',
+            value: '361.20',
+            changePct: '+0.58%',
+            note: null,
+        },
+    ],
+    futures: [
+        {
+            label: '코스피 200 선물',
+            value: '362.10',
+            changePct: '+0.66%',
+            note: null,
+        },
+    ],
+    sectors: [
+        { label: '반도체', value: '1,420.10', changePct: '+1.85%', note: null },
+        { label: '바이오', value: '902.40', changePct: '-1.20%', note: null },
+    ],
+    investorFlows: [
+        { label: '외국인', value: '+2,150억원', changePct: null, note: null },
+        { label: '기관', value: '-980억원', changePct: null, note: null },
+        { label: '개인', value: '-1,170억원', changePct: null, note: null },
+    ],
+    fx: [
+        {
+            label: '원/달러 환율',
+            value: '1,462.50원',
+            changePct: '+0.31%',
+            note: null,
+        },
+    ],
+    assets: [],
+    treasury: [
+        {
+            label: '국고채 3년 금리',
+            value: '2.85%',
+            changePct: null,
+            note: '12월 10일 기준',
+        },
+    ],
+    releasedEvents: [
+        {
+            name: '실업률',
+            actual: '2.7%',
+            estimate: '2.8%',
+            previous: '2.9%',
+            interpretation: null,
+        },
+    ],
+    nextSession: {
+        dateLabel: '12월 12일',
+        economic: [{ label: '수출입물가지수', detail: '오전 6시 (한국 시간)' }],
+        earnings: [],
+        exDividends: [],
+    },
+    briefingSummary: null,
+    newsDigest: null,
+    articles: [
+        {
+            id: 'k1',
+            publisher: '연합뉴스',
+            title: '반도체 대형주 강세',
+            summary:
+                '연합뉴스는 외국인 매수세가 반도체 대형주로 몰렸다고 전했어요.',
+        },
+    ],
+    usOvernight: {
+        summary: '미국 증시는 전날 나스닥이 0.16% 오른 채 마감했어요.',
+        rows: [
+            {
+                label: '나스닥',
+                value: '19,812.40',
+                changePct: '+0.16%',
+                note: null,
+            },
+        ],
+    },
+};
+
+/** A narrative that passes the deterministic check against {@link KR_WRAP_INPUT}. */
+export const GOOD_KR_NARRATIVE: MarketWrapNarrative = {
+    summary:
+        '12월 11일 코스피는 올랐고 코스닥은 내렸어요.\n반도체 업종이 크게 올랐어요.',
+    paragraphs: [
+        {
+            topic: 'drivers',
+            body: '코스피는 0.62% 올랐고 코스닥은 0.41% 내렸어요. 연합뉴스는 외국인 매수세가 반도체 대형주로 몰렸다고 전했어요.\n외국인은 2,150억원 순매수했고, 기관은 980억원 순매도했어요.',
+            sourceIds: ['k1'],
+        },
+        {
+            topic: 'sectors_stocks',
+            body: '반도체 업종은 1.85% 올랐고, 바이오 업종은 1.20% 내렸어요.',
+            sourceIds: [],
+        },
+        {
+            topic: 'macro',
+            body: '원/달러 환율은 0.31% 올랐어요. 미국 나스닥은 전날 0.16% 올랐어요.',
+            sourceIds: [],
+        },
+    ],
+};
+
+/** A Korean pre-open input. */
+export const KR_PREOPEN_INPUT: MarketWrapPreopenInput = {
+    session: 'preopen',
+    market: 'kr',
+    dateLabel: '12월 11일',
+    earlyClose: false,
+    futures: [
+        {
+            label: '코스피 200 야간 선물',
+            value: '361.80',
+            changePct: '+0.17%',
+            note: null,
+        },
+    ],
+    today: {
+        dateLabel: '12월 11일',
+        economic: [{ label: '실업률', detail: '오전 8시 (한국 시간)' }],
+        earnings: [],
+        exDividends: [],
+    },
+    previousClose: {
+        summary: '12월 10일 코스피는 0.62% 올랐고 코스닥은 0.41% 내렸어요.',
+        url: 'https://example.com/market/daily/kr/2026-12-10',
+    },
+    usOvernight: {
+        summary: null,
+        rows: [
+            {
+                label: 'S&P 500',
+                value: '6,021.63',
+                changePct: '+0.02%',
+                note: null,
+            },
+        ],
+    },
+    fx: [
+        {
+            label: '원/달러 환율',
+            value: '1,462.50원',
+            changePct: '-0.12%',
+            note: null,
+        },
+    ],
+    investorFlows: [
+        { label: '외국인', value: '-410억원', changePct: null, note: null },
+    ],
+    articles: [],
+};
+
+/** A Korean pre-open narrative that passes the deterministic check against {@link KR_PREOPEN_INPUT}. */
+export const GOOD_KR_PREOPEN_NARRATIVE: MarketWrapNarrative<MarketWrapPreopenTopic> =
+    {
+        summary:
+            '장이 열리기 전 코스피 200 야간 선물은 전 거래일 종가보다 높게 거래되고 있어요.',
+        paragraphs: [
+            {
+                topic: 'overnight_futures',
+                body: '코스피 200 야간 선물은 전 거래일 종가보다 0.17% 높게 거래되고 있어요. 미국 S&P 500은 0.02% 올랐어요.',
+                sourceIds: [],
+            },
+            {
+                topic: 'today_schedule',
+                body: '오전 8시에 실업률이 발표될 예정이에요. 원/달러 환율은 0.12% 내렸어요.',
+                sourceIds: [],
+            },
+        ],
+    };
+
+/** One macro expectation line carrying a calendar consensus and a track record. */
+export const EXPECTATION_WITH_FIGURES = {
+    label: '12월 소비자물가지수',
+    sourceKind: 'prediction_market',
+    outcomes: '0.2% 이하 20%, 0.3% 55%, 0.4% 이상 25%',
+    asOf: '12월 10일',
+    reflection: null,
+    estimate: '0.3%',
+    trackRecord: '지난 6번 중 4번 가장 높은 구간이 맞았어요',
+} as const;

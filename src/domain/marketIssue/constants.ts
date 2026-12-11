@@ -1,4 +1,6 @@
+import type { MarketWrapMarket } from '@/domain/marketWrap/types';
 import type {
+    MarketIssueReactionMetric,
     MarketIssueThresholds,
     MarketIssueTopic,
 } from '@/domain/marketIssue/types';
@@ -52,6 +54,9 @@ export const MARKET_ISSUE_THRESHOLDS: MarketIssueThresholds = {
         gold: 1.5,
         btc: 4,
         usdkrw: 0.7,
+        // Read for `market: 'kr'` only; a U.S. evaluation ignores them.
+        kospi: 1.5,
+        kosdaq: 2,
     },
     cryptoBtcReaction: 5,
     surprise: {
@@ -64,4 +69,57 @@ export const MARKET_ISSUE_THRESHOLDS: MarketIssueThresholds = {
     clusterTitleJaccard: 0.5,
     eventKeyTokenJaccard: 0.34,
     eventKeyMaxAgeHours: 24,
+};
+
+/**
+ * The reaction values a `market: 'kr'` evaluation lays over
+ * {@link MARKET_ISSUE_THRESHOLDS}.`reaction` (percent). Starting values like the
+ * rest, to be tuned against past Korean news:
+ *
+ * - `kospi` 1.0 and `kosdaq` 1.5: the move of the index within the hour of the
+ *   first report. A KOSPI day is usually inside 1%, so 1% in an hour is a shock;
+ *   KOSDAQ runs about half as volatile again.
+ * - `index_futures` 0.8: KOSPI 200 futures, read when the cash market is shut
+ *   (the night session) or as a cross-check of `kospi`.
+ * - `usdkrw` 0.5: a Korean evaluation weighs the won harder than the U.S. one
+ *   (0.7); a 0.5% move in an hour is an FX spike.
+ *
+ * Every other metric (VIX, 10-year yield, dollar index, oil, gold, BTC) keeps the
+ * U.S. value: a global shock moves them the same way for a Korean issue.
+ */
+export const MARKET_ISSUE_KR_REACTION_THRESHOLDS: Readonly<
+    Partial<Record<MarketIssueReactionMetric, number>>
+> = {
+    kospi: 1,
+    kosdaq: 1.5,
+    index_futures: 0.8,
+    usdkrw: 0.5,
+};
+
+/**
+ * Metrics a U.S. evaluation does not read: they measure the Korean cash market,
+ * so a stray `kospi` reaction cannot confirm a U.S. issue.
+ */
+export const MARKET_ISSUE_KR_ONLY_METRICS: readonly MarketIssueReactionMetric[] =
+    ['kospi', 'kosdaq'];
+
+/**
+ * Names of the calendar events that make a scheduled-event issue per market, matched
+ * case-insensitively as substrings of the calendar's event name by
+ * `isScheduledMarketEvent`. U.S.: FOMC, CPI and the jobs report. Korean: the Bank of
+ * Korea rate decision (금통위) and FOMC, which moves Korea as much as the U.S.
+ * A consumer whose calendar names events differently passes its own `scheduled` flag.
+ */
+export const MARKET_ISSUE_SCHEDULED_EVENT_NAMES: Readonly<
+    Record<MarketWrapMarket, readonly string[]>
+> = {
+    us: ['fomc', 'fed interest rate', 'cpi', 'nonfarm payrolls'],
+    kr: [
+        '금융통화위원회',
+        '금통위',
+        '한국은행 기준금리',
+        'bok interest rate',
+        'fomc',
+        'fed interest rate',
+    ],
 };

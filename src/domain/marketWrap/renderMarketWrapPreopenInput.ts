@@ -4,8 +4,10 @@ import {
     renderArticles,
     renderExpectations,
     renderMissing,
+    renderOptionalRows,
     renderRows,
     renderSchedule,
+    renderUsOvernight,
 } from '@/domain/marketWrap/renderMarketWrapInput';
 import type { MarketWrapPreopenInput } from '@/domain/marketWrap/types';
 
@@ -23,9 +25,10 @@ import type { MarketWrapPreopenInput } from '@/domain/marketWrap/types';
 export function renderMarketWrapPreopenInput(
     input: MarketWrapPreopenInput
 ): string {
+    const venue = input.market === 'kr' ? ' (KRX)' : '';
     const sessionLine = input.earlyClose
-        ? `Session: ${input.dateLabel}, the regular session has not opened yet and will end early today.`
-        : `Session: ${input.dateLabel}, the regular session has not opened yet.`;
+        ? `Session: ${input.dateLabel}${venue}, the regular session has not opened yet and will end early today.`
+        : `Session: ${input.dateLabel}${venue}, the regular session has not opened yet.`;
     const previousClose =
         input.previousClose === undefined
             ? [NONE_LINE]
@@ -36,12 +39,20 @@ export function renderMarketWrapPreopenInput(
         '## Previous session (one-line recap)',
         ...previousClose,
         '',
-        '## Index futures, change against the previous close',
+        input.market === 'kr'
+            ? '## KOSPI 200 futures, change against the previous close'
+            : '## Index futures, change against the previous close',
         ...renderRows(input.futures),
         '',
         '## Pre-market movers',
         ...renderRows(input.premarketMovers ?? []),
         '',
+        ...renderUsOvernight(input.usOvernight),
+        ...renderOptionalRows('## Exchange rates', input.fx),
+        ...renderOptionalRows(
+            '## Net buying of the previous session by investor group (negative: net selling)',
+            input.investorFlows
+        ),
         `## Today: ${input.today.dateLabel}`,
         'Economic releases (Korean time):',
         ...renderSchedule(input.today.economic),

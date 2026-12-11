@@ -1,4 +1,5 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
+import { buildMarketWrapKrPrompt } from '@/domain/marketWrap/marketWrapKrPrompt';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import { renderDraft, renderIssue } from '@/domain/marketWrap/renderWrapDraft';
 import type {
@@ -90,6 +91,9 @@ export function buildMarketWrapPrompt(
     previousIssues?: readonly MarketWrapIssue[],
     previousDraft?: MarketWrapAnyNarrative
 ): MarketWrapPrompt {
+    if (input.market === 'kr') {
+        return buildMarketWrapKrPrompt(input, previousIssues, previousDraft);
+    }
     const lines = ['Write the wrap-up for the session below.', ''];
     if (previousIssues !== undefined && previousIssues.length > 0) {
         if (previousDraft !== undefined) {

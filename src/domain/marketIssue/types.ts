@@ -1,3 +1,4 @@
+import type { MarketWrapMarket } from '@/domain/marketWrap/types';
 import type { NewsCardTopic } from '@/domain/types';
 
 /** Reaction instruments of a market issue. */
@@ -9,7 +10,9 @@ export type MarketIssueReactionMetric =
     | 'wti'
     | 'gold'
     | 'btc'
-    | 'usdkrw';
+    | 'usdkrw'
+    | 'kospi'
+    | 'kosdaq';
 
 /** Indicators whose released value is compared with the consensus. */
 export type MarketIssueSurpriseIndicator = 'cpi_mom' | 'nfp' | 'unemployment';
@@ -34,6 +37,9 @@ export interface MarketIssueReaction {
     /**
      * The move over the window. A percent change for every metric but `us10y`,
      * which is in basis points (8 = +8bp). Signed: a fall is negative.
+     * `index_futures` is the market's own index future (S&P 500 or Nasdaq futures
+     * for `'us'`, KOSPI 200 futures for `'kr'`); `kospi` and `kosdaq` are read for
+     * `'kr'` only and ignored for `'us'`.
      */
     readonly value: number;
 }
@@ -60,9 +66,15 @@ export interface MarketIssuePrevious {
 
 /** Input of `evaluateMarketIssue`. */
 export interface EvaluateMarketIssueInput {
+    /**
+     * Whose thresholds apply. Absent or `'us'`: `MARKET_ISSUE_THRESHOLDS`.
+     * `'kr'`: the same with the Korean reaction values (`MARKET_ISSUE_KR_REACTION_THRESHOLDS`
+     * laid over them).
+     */
+    readonly market?: MarketWrapMarket;
     /** Card topic of the cluster; `other` never qualifies. */
     readonly topic: NewsCardTopic;
-    /** A major scheduled event (FOMC, CPI, jobs report, BOK meeting): passes without a reaction. */
+    /** A major scheduled event (FOMC, CPI, jobs report, BOK meeting): passes without a reaction. `isScheduledMarketEvent` names the calendar events that count. */
     readonly scheduled: boolean;
     /** An exchange or regulator confirmed it (only `market_structure` uses it). */
     readonly officialSource: boolean;
