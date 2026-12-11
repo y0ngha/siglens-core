@@ -21,7 +21,8 @@ function sha256(text: string): string {
  * variant is additive, so nothing here may change unless the close prompt
  * version is bumped on purpose. The hashes were taken from the 3.7.1 prompts
  * (MARKET_WRAP_PROMPT_VERSION 2026-12-11.6); the writer and review system
- * hashes were retaken at 2026-12-11.7 (pipeline wording, active issues, outlets).
+ * hashes were retaken at 2026-12-11.7 (pipeline wording, active issues, outlets)
+ * and the writer system hash again at 2026-12-11.8 (raw unit letters).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -37,7 +38,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer system',
             () => buildMarketWrapPrompt(WRAP_INPUT).system,
-            'cdb3194fe05c22280a40e7ae6817733b65061e2041145c55ae0a8743f2bb39e9',
+            'd09e92219175c19a8d9bb2d96eb277c0fcb1698eb9531feb71a65e2ead628087',
         ],
         [
             'writer dynamic',

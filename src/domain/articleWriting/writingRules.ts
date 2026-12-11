@@ -26,6 +26,14 @@ export const ARTICLE_MAX_SENTENCE_LENGTH = 140;
 export const ARTICLE_MAX_CONNECTIVES_PER_SENTENCE = 2;
 
 /**
+ * Most English glosses (a parenthetical of lowercase English words such as
+ * `(federal funds rate)`) one article may carry. The English original is for an
+ * official name a reader may search for, so one is the ceiling; an all-caps
+ * abbreviation such as `(FOMC)` is not a gloss.
+ */
+export const ARTICLE_MAX_ENGLISH_GLOSSES = 1;
+
+/**
  * Writer prompt block. Describes patterns and lists banned words; it holds no
  * sentence the model could copy.
  */
@@ -374,4 +382,32 @@ export function writingIssues<W>(unit: WritingUnit<W>): WritingIssue<W>[] {
         }
     }
     return issues;
+}
+
+/** A parenthetical made of ASCII words, e.g. `(federal funds rate)`. */
+const ENGLISH_PARENTHETICAL_RE = /\(([A-Za-z][A-Za-z0-9 ,'’&.\-/]*)\)/g;
+
+/**
+ * Soft check (`writing`): more than {@link ARTICLE_MAX_ENGLISH_GLOSSES} English
+ * glosses across the units of one article. A gloss is a parenthetical of ASCII
+ * words with a lowercase word of two letters or more; an all-caps abbreviation
+ * (`(FOMC)`, `(CCSI)`) and a one-letter flag (`(p)`) are not counted. Every gloss
+ * after the allowed ones is reported at its own unit.
+ *
+ * @internal
+ */
+export function englishGlossIssues<W>(
+    units: readonly WritingUnit<W>[]
+): WritingIssue<W>[] {
+    const glosses = units.flatMap(unit =>
+        [...unit.text.matchAll(ENGLISH_PARENTHETICAL_RE)]
+            .filter(match => /[a-z]{2,}/.test(match[1]))
+            .map(match => ({ where: unit.where, excerpt: match[0] }))
+    );
+    return glosses.slice(ARTICLE_MAX_ENGLISH_GLOSSES).map(gloss => ({
+        where: gloss.where,
+        kind: 'writing',
+        excerpt: gloss.excerpt.slice(0, 40),
+        reason: `English originals in parentheses are allowed at most ${ARTICLE_MAX_ENGLISH_GLOSSES} time per article, and only for an official name or abbreviation. Write plain terms in Korean only.`,
+    }));
 }

@@ -10,7 +10,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the verifier prompt text changes. The consumer stores it next to
  * the article.
  */
-export const MACRO_EXPLAINER_VERIFY_PROMPT_VERSION = '2026-12-11.5';
+export const MACRO_EXPLAINER_VERIFY_PROMPT_VERSION = '2026-12-11.6';
 
 const SYSTEM = `You are a strict fact checker for a Korean stock-analysis site. You get official documents, values computed by code, and the numbered sentences of an article. For every sentence you decide whether the documents support it.
 

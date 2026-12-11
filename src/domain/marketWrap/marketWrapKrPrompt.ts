@@ -3,6 +3,7 @@ import {
     KR_WRITER_SCHEDULE,
     WRITER_ACTIVE_ISSUES,
     WRITER_NO_PIPELINE,
+    WRITER_NO_RAW_UNITS,
     WRITER_OUTLETS,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import {
@@ -27,7 +28,7 @@ import type {
  * convention as `MARKET_WRAP_PROMPT_VERSION`, which versions the U.S. prompt).
  * The consumer stores it next to the article.
  */
-export const MARKET_WRAP_KR_PROMPT_VERSION = '2026-12-11.2';
+export const MARKET_WRAP_KR_PROMPT_VERSION = '2026-12-11.3';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of the Korean stock market (KRX: 코스피 and 코스닥) for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -56,6 +57,8 @@ ${WRITER_NO_PIPELINE}
 ${WRITER_ACTIVE_ISSUES}
 
 ${WRITER_OUTLETS}
+
+${WRITER_NO_RAW_UNITS}
 
 ${KR_WRITER_SCHEDULE}
 

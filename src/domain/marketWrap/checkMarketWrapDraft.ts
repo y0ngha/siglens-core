@@ -118,6 +118,11 @@ const WRAP_PHRASE_RULES: readonly PhraseRule[] = [
         kind: 'unsourced_cause',
         reason: 'An aggregator is not the outlet; write 보도에 따르면 without a name.',
     },
+    {
+        pattern: /(?<![\w.])(?!3M\b)\d[\d,]*(?:\.\d+)?[KMB]\b/g,
+        kind: 'other',
+        reason: 'Never write a raw unit letter after a number (193K, 183B); leave the figure out or write it in Korean units.',
+    },
 ];
 
 /** A reported-cause marker: the paragraph claims a source. */

@@ -31,8 +31,8 @@ import { splitDraftSentences } from '@/domain/macroExplainer/splitDraftSentences
 
 describe('prompt versions', () => {
     it('are dated version strings', () => {
-        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.5');
-        expect(MACRO_EXPLAINER_VERIFY_PROMPT_VERSION).toBe('2026-12-11.5');
+        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.6');
+        expect(MACRO_EXPLAINER_VERIFY_PROMPT_VERSION).toBe('2026-12-11.6');
         expect(MACRO_EXPLAINER_PROMPT_VERSION).toMatch(
             /^\d{4}-\d{2}-\d{2}\.\d+$/
         );
@@ -494,10 +494,14 @@ describe('truncateExplainerSources', () => {
 describe('writer prompt rules (fidelity)', () => {
     const { system } = buildMacroExplainerPrompt(EXPLAINER_INPUT);
 
-    it('keeps the documents defined terms, with the English original in parentheses on first use', () => {
+    it('keeps the documents defined terms and gives the English original at most once, only for official names', () => {
         expect(system).toContain('# Defined terms');
-        expect(system).toContain('with the English original in parentheses');
-        expect(system).toContain('예금취급기관(depository institutions)');
+        expect(system).toContain('at most once in the whole article');
+        expect(system).toContain('only for an official name or abbreviation');
+        expect(system).toContain(
+            'A plain term (연방기금금리, 지급준비금, 공개시장운영, 통화정책) stays Korean only'
+        );
+        expect(system).not.toContain('예금취급기관(depository institutions)');
         expect(system).toContain('Never swap it for a broader');
     });
 

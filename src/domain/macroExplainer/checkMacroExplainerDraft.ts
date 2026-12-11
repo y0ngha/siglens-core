@@ -1,4 +1,7 @@
-import { writingIssues } from '@/domain/articleWriting/writingRules';
+import {
+    englishGlossIssues,
+    writingIssues,
+} from '@/domain/articleWriting/writingRules';
 import {
     MACRO_EXPLAINER_MAX_HEADING_LENGTH,
     MACRO_EXPLAINER_MAX_SECTIONS,
@@ -183,6 +186,26 @@ function unitIssues(
     ];
 }
 
+/** English glosses across the whole article (title, summary and bodies), soft. */
+function glossIssues(
+    lead: readonly SectionUnit[],
+    bodies: readonly SectionUnit[]
+): MacroExplainerIssue[] {
+    const units = [...lead, ...bodies];
+    return englishGlossIssues(units).map(issue => ({
+        where: issue.where,
+        sectionIndex:
+            units.find(
+                unit =>
+                    unit.where === issue.where &&
+                    unit.text.includes(issue.excerpt)
+            )?.sectionIndex ?? null,
+        kind: issue.kind,
+        excerpt: issue.excerpt,
+        reason: issue.reason,
+    }));
+}
+
 function structureIssue(
     where: MacroExplainerLocation,
     sectionIndex: number | null,
@@ -266,6 +289,9 @@ function structureIssues(draft: MacroExplainerDraft): MacroExplainerIssue[] {
  *   or day, `YYYY-MM-DD`, an English month with a year, `최근 갱신일`,
  *   `입력예정일`, `다음 발표일` / `다음 발표 예정`, `(p)` / `(r)`, English amounts); a bare year is
  *   allowed;
+ * - more than one English gloss in parentheses across the article, such as
+ *   `연방기금금리(federal funds rate)` (soft kind `writing`; an all-caps
+ *   abbreviation is not a gloss);
  * - the shared writing rules on the title, summary and each body (soft kind
  *   `writing`, except the inflated words, which block as `tone`);
  * - a title or heading over its length limit and a section count outside
@@ -333,6 +359,7 @@ export function checkMacroExplainerDraft(
         ...bodies.flatMap(unit =>
             unitIssues(unit, groundTruth, knownSourceIds, true, evergreen)
         ),
+        ...glossIssues(lead, bodies),
     ];
     return { ok: issues.every(issue => issue.kind === 'writing'), issues };
 }
