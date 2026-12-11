@@ -13,7 +13,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the writer prompt text changes (same convention as
  * `MARKET_ISSUE_BRIEF_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MACRO_EXPLAINER_PROMPT_VERSION = '2026-12-11.2';
+export const MACRO_EXPLAINER_PROMPT_VERSION = '2026-12-11.3';
 
 const SYSTEM = `You write one short explainer article for a Korean stock-analysis site. The readers are individual investors in Korea who want to understand a market term or a market event in plain words. You explain what the official documents say. You never advise, predict or promise.
 
@@ -49,7 +49,9 @@ const SYSTEM = `You write one short explainer article for a Korean stock-analysi
 - 해요체. Every sentence ends politely in 요, for example "뜻해요", "발표해요", "알려요". Never write 합니다체 (-ㅂ니다, -습니다) or plain 한다체.
 - Plain words an ordinary investor knows. When a technical word is needed, explain it in the same sentence using only what the documents say.
 - Name the publisher when you report what it said, as "<publisher>는 ~라고 밝혔어요", where <publisher> is the publisher printed for that document and no other.
-- Calm tone. No hype words, no exclamation marks, no em dash, no middle dot (·). Use commas and periods.
+- Attribute each fact only to the agency or actor the document names for it. When the document says a named body does the work for the publisher (for example "body B conducts the survey for agency A"), name body B, never agency A. Never move a fact to the publisher because it published the document.
+- Calm tone. No hype words. Use commas and periods.
+- The draft check rejects any exclamation mark (!), em dash (—) or middle dot (·) in the prose, so never write them. Join items with 와/과, commas or 및, for example "A와 B", never "A·B".
 - No quotation marks of any kind (" “ ” ‘ 「 」 『 』). Say what a document states in your own words.
 - Never mention "the input", the documents as data, JSON, or that you are an AI.
 

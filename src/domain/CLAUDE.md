@@ -515,6 +515,12 @@ search versus do not search) is checked against that rule so the two agree.
 // ✅ 'Use latest.rsiZone when present; otherwise treat 30-70 as neutral.'
 ```
 
+<a id="DOM-16"></a>
+#### DOM-16 — Prompt examples carry no copyable concrete values
+
+The model copies an example's wording, language and facts into its answer, even when the prompt forbids outside knowledge. Write examples with abstract placeholders, and make each example match the output locale so a Korean-only term never leaks into an English answer. Verify on a real-LLM run (`src/domain/CLAUDE.md#DOM-7`).
+❌ `e.g. "Census Bureau staff conduct the survey"` ✅ `e.g. "<agency> conducts <survey>"`
+
 ## Overall axis weighting (`analysis/overallScore.ts`)
 
 The overall prompt hands five axis reports to one model and asks it to synthesize. The only
