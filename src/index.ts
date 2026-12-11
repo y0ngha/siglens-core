@@ -809,8 +809,10 @@ export type {
 // Major market issues: the pass/stage rule, cluster matching, the gate constants, the brief check and prompt versions
 export { evaluateMarketIssue } from './domain/marketIssue/evaluateMarketIssue';
 export { matchIssueCluster } from './domain/marketIssue/matchIssueCluster';
+export { mergeIssueClusters } from './domain/marketIssue/mergeIssueClusters';
 export { isScheduledMarketEvent } from './domain/marketIssue/isScheduledMarketEvent';
 export {
+    MARKET_ISSUE_GENERIC_TITLE_WORDS,
     MARKET_ISSUE_KR_REACTION_THRESHOLDS,
     MARKET_ISSUE_SCHEDULED_EVENT_NAMES,
     MARKET_ISSUE_THRESHOLDS,
@@ -846,6 +848,8 @@ export type {
     MarketIssueThresholds,
     MarketIssueTopic,
     MarketIssueVerdict,
+    MergeableIssueArticle,
+    MergeableIssueCluster,
     OpenMarketIssue,
 } from './domain/marketIssue/types';
 // Macro explainers: deterministic check, prompt versions and types

@@ -1,4 +1,19 @@
+import {
+    EVENT_KEY_REGIONS,
+    regionsConflict,
+    regionsOf,
+} from '@/domain/marketIssue/eventKeyRegion';
+import {
+    directionsOppose,
+    directionWords,
+    eventGrams,
+    GRAM_SIZE,
+    hasGenericWord,
+    jaccard,
+    NON_WORD_RE,
+} from '@/domain/marketIssue/titleGrams';
 import { resolveMarketIssueThresholds } from '@/domain/marketIssue/resolveThresholds';
+import type { MarketWrapMarket } from '@/domain/marketWrap/types';
 import type {
     IssueClusterCandidate,
     MarketIssueThresholdOverrides,
@@ -46,11 +61,6 @@ const EVENT_KEY_NOISE: ReadonlySet<string> = new Set([
     'global',
 ]);
 
-const GRAM_SIZE = 3;
-
-/** Letters and digits of any script; spaces, punctuation and symbols drop out. */
-const NON_WORD_RE = /[^\p{L}\p{N}]+/gu;
-
 /** Character 3-grams of a title; a title shorter than three characters is one gram. */
 function trigrams(title: string): Set<string> {
     const chars = [...title.toLowerCase().replace(NON_WORD_RE, '')];
@@ -62,24 +72,6 @@ function trigrams(title: string): Set<string> {
         )
     );
 }
-
-function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
-    if (a.size === 0 || b.size === 0) return 0;
-    const shared = [...a].filter(gram => b.has(gram)).length;
-    return shared / (a.size + b.size - shared);
-}
-
-/** The region vocabulary of the card prompt; only a leading one counts as a region. */
-const EVENT_KEY_REGIONS: ReadonlySet<string> = new Set([
-    'us',
-    'kr',
-    'eu',
-    'jp',
-    'cn',
-    'uk',
-    'global',
-    'crypto',
-]);
 
 interface ParsedEventKey {
     /** The leading region token, or `null` when the key does not start with one. */
@@ -134,6 +126,86 @@ function bestKeyWordScore(
         }
         return Math.max(best, jaccard(candidate.words, other.words));
     }, 0);
+}
+
+/**
+ * Whether the issue may take the candidate: not when the issue's first article
+ * is more than `clusterMaxJoinHours` older. Unknown times never block, so a
+ * caller that passes none keeps the old behaviour.
+ */
+function isJoinable(
+    candidate: IssueClusterCandidate,
+    issue: OpenMarketIssue,
+    thresholds: MarketIssueThresholds
+): boolean {
+    const at = Date.parse(candidate.publishedAt ?? '');
+    const firstSeen = Date.parse(issue.firstSeenAt ?? '');
+    if (!Number.isFinite(at) || !Number.isFinite(firstSeen)) return true;
+    return at - firstSeen <= thresholds.clusterMaxJoinHours * HOUR_MS;
+}
+
+/**
+ * Step 3's guard: two titles that carry a generic word join only through an
+ * event word they share. Titles without any generic word are compared as before.
+ */
+function sharesEventWord(
+    candidateTitle: string,
+    candidateWords: ReadonlySet<string>,
+    issue: OpenMarketIssue,
+    market: MarketWrapMarket
+): boolean {
+    if (
+        !hasGenericWord(candidateTitle, market) &&
+        !hasGenericWord(issue.titleKo, market)
+    ) {
+        return true;
+    }
+    const other = eventGrams(issue.titleKo, market);
+    return [...candidateWords].some(gram => other.has(gram));
+}
+
+/** Step 4 of {@link matchIssueCluster}: the same event headlined in other words. */
+function matchByEventTitle(
+    candidate: IssueClusterCandidate,
+    market: MarketWrapMarket,
+    open: readonly OpenMarketIssue[],
+    thresholds: MarketIssueThresholds
+): string | null {
+    const { topic, publishedAt } = candidate;
+    const at = Date.parse(publishedAt ?? '');
+    if (topic === undefined || !Number.isFinite(at)) return null;
+    const grams = eventGrams(candidate.titleKo, market);
+    if (grams.size === 0) return null;
+    const regions = regionsOf([candidate.eventKey]);
+    const direction = directionWords(candidate.titleKo);
+    let bestId: string | null = null;
+    let best = 0;
+    for (const issue of open) {
+        if (issue.topic !== topic) continue;
+        const latest = Date.parse(issue.lastSeenAt ?? issue.firstSeenAt ?? '');
+        if (
+            !Number.isFinite(latest) ||
+            Math.abs(at - latest) >
+                thresholds.clusterMergeOverlapHours * HOUR_MS
+        ) {
+            continue;
+        }
+        if (
+            regionsConflict(
+                regions,
+                regionsOf([issue.eventKey, ...(issue.eventKeys ?? [])])
+            ) ||
+            directionsOppose(direction, directionWords(issue.titleKo))
+        ) {
+            continue;
+        }
+        const score = jaccard(grams, eventGrams(issue.titleKo, market));
+        if (score >= thresholds.clusterMergeTitleJaccard && score > best) {
+            best = score;
+            bestId = issue.id;
+        }
+    }
+    return bestId;
 }
 
 /** Step 2 of {@link matchIssueCluster}: the same event named in other words. */
@@ -191,11 +263,30 @@ function matchByKeyWords(
  * 3. Otherwise the open issue whose Korean title has the highest character
  *    3-gram Jaccard similarity with the cluster's, at or above
  *    `thresholds.clusterTitleJaccard`.
+ * 4. Otherwise (`market` given only) an issue of the same topic whose latest
+ *    article (`lastSeenAt`, else `firstSeenAt`) is at most
+ *    `clusterMergeOverlapHours` (24) from the candidate and whose title shares at
+ *    least `clusterMergeTitleJaccard` (0.3) of the character 2/3-grams of the
+ *    candidate's, bracket tags and the market's generic words
+ *    (`MARKET_ISSUE_GENERIC_TITLE_WORDS`) removed. It needs `topic` and
+ *    `publishedAt` on the candidate. Never across regions (the leading region of
+ *    the candidate's event key against those of the issue's keys: `kr-cpi` and
+ *    `us-cpi` are two events; a key without a region conflicts with none) and
+ *    never across opposite directions (one title only 매수, the other only 매도;
+ *    likewise 급등/급락, 상승/하락, 인상/인하).
+ *
+ * When `candidate.market` is given (`'kr'` or `'us'`) three rules are added; a
+ * caller that leaves it out keeps the behaviour described above, unchanged:
+ * an issue whose `firstSeenAt` is more than `clusterMaxJoinHours` (48) before
+ * `candidate.publishedAt` takes no article in any step (skipped when either
+ * time is missing); step 3 joins two titles that carry a generic word only when
+ * they also share an event word, so "뉴욕증시 급락" alone never joins; step 4
+ * runs.
  *
  * Spaces and punctuation are ignored in titles; a tie goes to the earlier issue
  * in `open` in every step.
  *
- * @param candidate - The cluster's event key, Korean title, topic and publish time.
+ * @param candidate - The cluster's event key, Korean title, topic, publish time and market.
  * @param open - The issues already open.
  * @param thresholdOverrides - Optional override of `MARKET_ISSUE_THRESHOLDS`.
  * @returns The matching issue's id, or `null` when none matches.
@@ -206,26 +297,45 @@ export function matchIssueCluster(
     thresholdOverrides?: MarketIssueThresholdOverrides
 ): string | null {
     const thresholds = resolveMarketIssueThresholds(thresholdOverrides);
-    const { eventKey } = candidate;
+    const { market, eventKey } = candidate;
+    const joinable =
+        market === undefined
+            ? open
+            : open.filter(issue => isJoinable(candidate, issue, thresholds));
     if (eventKey !== null && eventKey !== '') {
-        const byKey = open.find(
+        const byKey = joinable.find(
             issue =>
                 issue.eventKey === eventKey ||
                 (issue.eventKeys ?? []).includes(eventKey)
         );
         if (byKey !== undefined) return byKey.id;
-        const byWords = matchByKeyWords(candidate, eventKey, open, thresholds);
+        const byWords = matchByKeyWords(
+            candidate,
+            eventKey,
+            joinable,
+            thresholds
+        );
         if (byWords !== null) return byWords;
     }
     const grams = trigrams(candidate.titleKo);
+    const eventWords =
+        market === undefined
+            ? new Set<string>()
+            : eventGrams(candidate.titleKo, market);
     let bestId: string | null = null;
     let best = 0;
-    for (const issue of open) {
+    for (const issue of joinable) {
         const score = jaccard(grams, trigrams(issue.titleKo));
-        if (score >= thresholds.clusterTitleJaccard && score > best) {
+        if (
+            score >= thresholds.clusterTitleJaccard &&
+            score > best &&
+            (market === undefined ||
+                sharesEventWord(candidate.titleKo, eventWords, issue, market))
+        ) {
             best = score;
             bestId = issue.id;
         }
     }
-    return bestId;
+    if (bestId !== null || market === undefined) return bestId;
+    return matchByEventTitle(candidate, market, joinable, thresholds);
 }

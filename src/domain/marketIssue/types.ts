@@ -121,8 +121,39 @@ export interface OpenMarketIssue {
     readonly eventKeys?: readonly string[];
     /** Majority topic of the issue's articles. Event-key word matching needs it. */
     readonly topic?: NewsCardTopic;
-    /** ISO 8601 time of the issue's first article. Event-key word matching needs it. */
+    /**
+     * ISO 8601 time of the issue's first article. Event-key word matching and
+     * the join-age limit need it: an issue first seen more than
+     * `clusterMaxJoinHours` before the candidate takes no new article.
+     */
     readonly firstSeenAt?: string;
+    /**
+     * ISO 8601 time of the issue's latest article. The title-similarity merge
+     * step measures its time overlap from here; without it `firstSeenAt` is used.
+     */
+    readonly lastSeenAt?: string;
+}
+
+/** One article of a cluster, for `mergeIssueClusters`. */
+export interface MergeableIssueArticle {
+    readonly titleKo: string;
+    readonly topic: NewsCardTopic;
+}
+
+/** A finished cluster, for `mergeIssueClusters`. */
+export interface MergeableIssueCluster {
+    readonly id: string;
+    readonly articles: readonly MergeableIssueArticle[];
+    /** ISO 8601 time of the cluster's first article. */
+    readonly firstSeenAt: string;
+    /** ISO 8601 time of the cluster's latest article. */
+    readonly lastSeenAt: string;
+    /**
+     * The event keys of the cluster's articles. Their leading regions gate the
+     * merge: clusters whose regions differ (`kr-cpi`, `us-cpi`) never merge.
+     * Absent or without a region, the cluster merges with any region.
+     */
+    readonly eventKeys?: readonly string[];
 }
 
 /** The cluster to place, for `matchIssueCluster`. */
@@ -131,8 +162,15 @@ export interface IssueClusterCandidate {
     readonly titleKo: string;
     /** Card topic of the article. Event-key word matching needs it. */
     readonly topic?: NewsCardTopic;
-    /** ISO 8601 publish time of the article. Event-key word matching needs it. */
+    /** ISO 8601 publish time of the article. Event-key word matching and the join-age limit need it. */
     readonly publishedAt?: string;
+    /**
+     * The market of the article. Giving it turns on the join-age limit, the
+     * generic-word guard and the title-similarity merge step of `matchIssueCluster`,
+     * and picks whose generic words are removed from titles. Absent: the matching
+     * behaves as before these rules existed.
+     */
+    readonly market?: MarketWrapMarket;
 }
 
 /** The tunable gate values of the major-issue rules (`MARKET_ISSUE_THRESHOLDS`). */
@@ -150,6 +188,12 @@ export interface MarketIssueThresholds {
     readonly eventKeyTokenJaccard: number;
     /** An event-key word match only joins an issue whose first article is at most this old. */
     readonly eventKeyMaxAgeHours: number;
+    /** An issue whose first article is more than this many hours older than the candidate takes no new article, by any matching step. */
+    readonly clusterMaxJoinHours: number;
+    /** The title-similarity merge joins an issue whose latest article is at most this many hours from the candidate. */
+    readonly clusterMergeOverlapHours: number;
+    /** Jaccard of the character 2/3-grams of two titles, generic market words removed, at which they are one event. */
+    readonly clusterMergeTitleJaccard: number;
 }
 
 /** A partial override of {@link MarketIssueThresholds}; `reaction` and `surprise` may be partial too. */
