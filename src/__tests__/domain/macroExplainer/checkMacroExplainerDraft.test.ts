@@ -370,6 +370,35 @@ describe('English glosses in parentheses', () => {
         ]);
     });
 
+    it('reports the section of each repeated gloss, not the first section with that text', () => {
+        const gloss = '(Monetary Policy Board)';
+        const draft: MacroExplainerDraft = {
+            ...GOOD_DRAFT,
+            sections: [
+                {
+                    ...GOOD_DRAFT.sections[0],
+                    body: `금융통화위원회${gloss}는 회의를 열어요.`,
+                },
+                GOOD_DRAFT.sections[1],
+                {
+                    ...GOOD_DRAFT.sections[1],
+                    body: `금융통화위원회${gloss}는 연 8회 열려요.`,
+                },
+            ],
+        };
+        const glosses = checkMacroExplainerDraft(
+            draft,
+            EXPLAINER_INPUT
+        ).issues.filter(issue => issue.reason.startsWith('English originals'));
+        expect(glosses).toEqual([
+            expect.objectContaining({
+                where: 'section',
+                sectionIndex: 2,
+                excerpt: gloss,
+            }),
+        ]);
+    });
+
     it('does not count abbreviations', () => {
         expect(
             kindsOf(

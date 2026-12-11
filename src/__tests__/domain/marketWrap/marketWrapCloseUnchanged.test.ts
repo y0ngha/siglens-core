@@ -38,7 +38,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer system',
             () => buildMarketWrapPrompt(WRAP_INPUT).system,
-            'd09e92219175c19a8d9bb2d96eb277c0fcb1698eb9531feb71a65e2ead628087',
+            '6f41660cd54c2d2501c85e4a89c7f8bdde00e959c44e4e96620bd7167e0c02ae',
         ],
         [
             'writer dynamic',

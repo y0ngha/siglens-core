@@ -191,15 +191,13 @@ function glossIssues(
     lead: readonly SectionUnit[],
     bodies: readonly SectionUnit[]
 ): MacroExplainerIssue[] {
-    const units = [...lead, ...bodies];
+    const units = [...lead, ...bodies].map(unit => ({
+        where: { where: unit.where, sectionIndex: unit.sectionIndex },
+        text: unit.text,
+    }));
     return englishGlossIssues(units).map(issue => ({
-        where: issue.where,
-        sectionIndex:
-            units.find(
-                unit =>
-                    unit.where === issue.where &&
-                    unit.text.includes(issue.excerpt)
-            )?.sectionIndex ?? null,
+        where: issue.where.where,
+        sectionIndex: issue.where.sectionIndex,
         kind: issue.kind,
         excerpt: issue.excerpt,
         reason: issue.reason,

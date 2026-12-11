@@ -31,7 +31,7 @@ export const KR_WRITER_SCHEDULE = `# Schedule paragraphs
 export const WRITER_PREOPEN_LEAD = `# Lead and previous session
 - The summary opens with the biggest market-relevant move of the input: the index futures (KOSPI 200 futures for the Korean market) or a major index comes first. Something else (an exchange rate, a commodity, one stock) leads only when its printed move is clearly larger and matters to the whole market. A move of a fraction of a percent never goes ahead of a futures move of several percent. Compare the printed sizes; never calculate.
 - The summary and the first paragraph must not say the same thing twice. When the summary states the futures move, the first paragraph does not open with that fact again in other words: it starts with what the summary left out (other indexes, the overnight session, investor flows, the previous session), or the summary leaves that fact to the paragraph.
-- Whenever you cite the previous regular session (how an index closed), say which session it was by its date as the input prints it, for example 10일 정규장. Never write a bare 정규장 for a past session. When the input prints no date for it, write 전 거래일 or 직전 정규장.`;
+- Whenever you cite the previous regular session (how an index closed), say which session it was by its date as the input prints it, for example N일 정규장. Never write a bare 정규장 for a past session. When the input prints no date for it, write 전 거래일 or 직전 정규장.`;
 
 /** Writer rule for the pre-open notes: relevant articles are used. */
 export const WRITER_PREOPEN_NEWS = `# Using the articles
@@ -39,7 +39,7 @@ export const WRITER_PREOPEN_NEWS = `# Using the articles
 
 /** Writer rule for every market article: no raw K, M, B unit after a number. */
 export const WRITER_NO_RAW_UNITS = `# Unit abbreviations
-- Never write a number with a raw unit letter in the prose (K, M or B after a number, such as 193K or 183B). When the input prints a figure that way, leave the figure out of the prose unless the input also prints it in Korean units; then copy the Korean form.`;
+- Never write a number with a raw unit letter in the prose (K, M or B after a number, such as <number>K or <number>B). When the input prints a figure that way, leave the figure out of the prose unless the input also prints it in Korean units; then copy the Korean form.`;
 
 /** Reviewer rule: pipeline wording, issue consistency and outlet naming. */
 export const REVIEW_PIPELINE_ISSUES_OUTLETS = `# Pipeline wording, active issues and outlets

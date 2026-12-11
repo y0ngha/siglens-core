@@ -427,7 +427,7 @@ describe('the pre-open lead, news and schedule rules', () => {
                 'A move of a fraction of a percent never goes ahead of a futures move of several percent'
             );
             expect(system).toContain('must not say the same thing twice');
-            expect(system).toContain('10일 정규장');
+            expect(system).toContain('N일 정규장');
             expect(system).toContain('Never write a bare 정규장');
             expect(system).toContain('# Using the articles');
             expect(system).toContain('use the relevant ones');
@@ -442,7 +442,7 @@ describe('the pre-open lead, news and schedule rules', () => {
         ['Korean pre-open', kr],
     ])('the %s writer forbids raw K, M, B unit letters', (_name, system) => {
         expect(system).toContain('# Unit abbreviations');
-        expect(system).toContain('193K or 183B');
+        expect(system).toContain('<number>K or <number>B');
     });
 
     it('the Korean pre-open schedule paragraph never holds the exchange rate and says briefly when nothing is scheduled', () => {

@@ -100,6 +100,19 @@ const PHRASE_RULES: readonly PhraseRule[] = [
 ];
 
 /**
+ * Proper nouns that are a digit plus K, M or B and are not an amount: the
+ * company 3M and the US retirement plan 401K. Without this list the raw unit
+ * letter rule below would reject them as an amount like "193K".
+ */
+const RAW_UNIT_PROPER_NOUNS: readonly string[] = ['3M', '401K'];
+
+/** A number followed by K, M or B, except a proper noun in the list above. */
+const RAW_UNIT_LETTER_RE = new RegExp(
+    `(?<![\\w.])(?!(?:${RAW_UNIT_PROPER_NOUNS.join('|')})\\b)\\d[\\d,]*(?:\\.\\d+)?[KMB]\\b`,
+    'g'
+);
+
+/**
  * Market-wrap-only phrase rules (not part of the shared PHRASE_RULES, which the
  * macro explainer and the issue brief also run). Pipeline voice only: a release
  * that was not published or a source that is missing for a stock is a market
@@ -119,9 +132,9 @@ const WRAP_PHRASE_RULES: readonly PhraseRule[] = [
         reason: 'An aggregator is not the outlet; write 보도에 따르면 without a name.',
     },
     {
-        pattern: /(?<![\w.])(?!3M\b)\d[\d,]*(?:\.\d+)?[KMB]\b/g,
+        pattern: RAW_UNIT_LETTER_RE,
         kind: 'other',
-        reason: 'Never write a raw unit letter after a number (193K, 183B); leave the figure out or write it in Korean units.',
+        reason: 'Never write a raw unit letter after a number (<number>K, <number>B); leave the figure out or write it in Korean units.',
     },
 ];
 

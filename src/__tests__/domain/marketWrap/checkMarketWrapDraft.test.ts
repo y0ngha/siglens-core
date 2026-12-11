@@ -431,6 +431,7 @@ describe('checkMarketWrapDraft', () => {
 
         it.each([
             '3M은 실적을 발표했어요.',
+            '401K 가입자가 늘었어요.',
             '신규 실업수당 청구는 19만 3,000건이에요.',
             'FOMC는 3개월마다 열려요.',
             'A1B 상품은 거래돼요.',
@@ -445,6 +446,18 @@ describe('checkMarketWrapDraft', () => {
                 )
             ).toEqual([]);
         });
+    });
+
+    it('still flags an amount right after a proper noun in the allowlist', () => {
+        const result = checkMarketWrapDraft(
+            withParagraph(1, { body: '3M은 193K를 냈어요.' }),
+            WRAP_INPUT
+        );
+        expect(
+            result.issues.filter(issue =>
+                issue.reason.includes('raw unit letter')
+            )
+        ).toHaveLength(1);
     });
 
     describe('names with a middle dot', () => {
