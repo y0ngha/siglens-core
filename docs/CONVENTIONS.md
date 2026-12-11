@@ -861,6 +861,17 @@ without the fix. In-memory stubs honour TTL, or the test cannot see expiry bugs.
 A gate or replay tool scopes pass criteria to the change it gates, and exits non-zero (exit 2) when a result is not computable (null bound, no events, a criterion it cannot compute), never a pass, inputs are incomparable (different dataset or subset), or a job's own generation did not run or has not passed its own reproduction gate. A membership check matches the parsed section it means, not every token. A paid run validates its inputs and refuses before the first billed call. Headline rates use one row per case, never repeats. A check or reference arm recomputes the definition from raw inputs; it never calls the function or reads the field it checks, or a bug in it reads as zero violations. A gate over a population (kinds, families, paired cases) is not computable until it covers all of it, and an identity check strips exactly the registered parts and reports the unnormalized hash beside the normalized one. The gates selected per input or stage must be jointly satisfiable (never mutually exclusive, never permanently uncomputable); record deferrals instead, and treat an unknown status or an unlisted stub input as not computable or a throw, never as finished or served. A frozen golden or digest fixture names the oracle it was proven against, ships a runnable regeneration path (an opt-in test or script, never only a comment saying to regenerate), and asserts its output is finite. A numeric helper throws on a non-finite input (never a plausible wrong number), and its test asserts the refusal's exact exit code and the computed values, not only the output length.
 ❌ A single all-counters pass that prints "pass" across different datasets and exits 0. ✅ A per-change gate that refuses incomparable runs and signals failure through its exit code.
 
+<a id="TE-17"></a>
+#### TE-17 — Test fixtures never borrow real identifiers
+
+A fixture or mock row uses synthetic ids (a made-up model id, a neutral name of market plus shape), never a real production id with a different shape, and never a real ticker or date in a title or comment: the first misleads readers and the second links anonymized data back to its source.
+❌ `it('KRX 2024-03-05 005930 fixture')` ✅ `it('kr large-cap gap-down fixture')`
+
+<a id="TE-18"></a>
+#### TE-18 — A placebo excludes the event's outcome window
+
+Placebo draws and partners exclude any date whose outcome horizon overlaps the real event's, or near-copies bias the edge toward 0. The cluster or block size covers the outcome horizon (a 60-bar outcome cannot use ISO-week clusters), and the wider interval governs any claim. Sibling tables use the same interval rule.
+
 
 ---
 

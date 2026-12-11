@@ -31,7 +31,7 @@ import { splitDraftSentences } from '@/domain/macroExplainer/splitDraftSentences
 
 describe('prompt versions', () => {
     it('are dated version strings', () => {
-        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.2');
+        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.3');
         expect(MACRO_EXPLAINER_PROMPT_VERSION).toMatch(
             /^\d{4}-\d{2}-\d{2}\.\d+$/
         );
@@ -296,6 +296,20 @@ describe('rendering and prompts', () => {
         });
 
         expect(text).toContain('(none)');
+    });
+
+    it('names the banned punctuation with its join words and the attribution rule', () => {
+        const { system } = buildMacroExplainerPrompt(EXPLAINER_INPUT);
+
+        expect(system).toContain(
+            'exclamation mark (!), em dash (—) or middle dot (·)'
+        );
+        expect(system).toContain('Join items with 와/과, commas or 및');
+        expect(system).toContain(
+            'Attribute each fact only to the agency or actor the document names'
+        );
+        expect(system).toContain('name body B, never agency A');
+        expect(system).not.toContain('Census');
     });
 
     it('keeps the system text fixed and puts the evidence last in the writer prompt', () => {
