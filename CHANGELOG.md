@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.11.1](https://github.com/y0ngha/siglens-core/compare/v3.11.0...v3.11.1) (2026-12-11)
+
+### Bug Fixes
+
+* 거시 용어 해설 작성 프롬프트에 금지 문장부호와 기관 귀속 규칙을 명시한다 ([#457](https://github.com/y0ngha/siglens-core/issues/457)) ([69f5dab](https://github.com/y0ngha/siglens-core/commit/69f5dab3f6ce59b9ae0ccfb871e1902a5d7ff4d5)), closes [#456](https://github.com/y0ngha/siglens-core/issues/456)
+
 # [3.11.0](https://github.com/y0ngha/siglens-core/compare/v3.10.0...v3.11.0) (2026-12-11)
 
 ### Bug Fixes
