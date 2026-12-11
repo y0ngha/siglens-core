@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.12.0](https://github.com/y0ngha/siglens-core/compare/v3.11.1...v3.12.0) (2026-12-11)
+
+### Features
+
+* 이슈 요약의 한국 투자자 의미를 미국 시장 제도 변화에만 쓴다 ([#459](https://github.com/y0ngha/siglens-core/issues/459)) ([09f2d35](https://github.com/y0ngha/siglens-core/commit/09f2d354d61ba2c830216ffeab0a8c2065a18785)), closes [#458](https://github.com/y0ngha/siglens-core/issues/458)
+
 ## [3.11.1](https://github.com/y0ngha/siglens-core/compare/v3.11.0...v3.11.1) (2026-12-11)
 
 ### Bug Fixes
