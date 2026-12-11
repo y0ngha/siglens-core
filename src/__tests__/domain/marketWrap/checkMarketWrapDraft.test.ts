@@ -408,6 +408,58 @@ describe('checkMarketWrapDraft', () => {
         );
     });
 
+    describe('raw unit letters after a number', () => {
+        it.each([
+            '신규 실업수당 청구는 193K로 발표됐어요.',
+            '연속 실업수당 청구는 1,661K예요.',
+            '재정수지는 183B 적자예요.',
+            '거래량은 2.5M주예요.',
+        ])('flags %s as other', sentence => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body: sentence }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toContainEqual(
+                expect.objectContaining({
+                    where: 1,
+                    kind: 'other',
+                    reason: expect.stringContaining('raw unit letter'),
+                })
+            );
+            expect(result.ok).toBe(false);
+        });
+
+        it.each([
+            '3M은 실적을 발표했어요.',
+            '401K 가입자가 늘었어요.',
+            '신규 실업수당 청구는 19만 3,000건이에요.',
+            'FOMC는 3개월마다 열려요.',
+            'A1B 상품은 거래돼요.',
+        ])('does not flag %s', sentence => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body: sentence }),
+                WRAP_INPUT
+            );
+            expect(
+                result.issues.filter(issue =>
+                    issue.reason.includes('raw unit letter')
+                )
+            ).toEqual([]);
+        });
+    });
+
+    it('still flags an amount right after a proper noun in the allowlist', () => {
+        const result = checkMarketWrapDraft(
+            withParagraph(1, { body: '3M은 193K를 냈어요.' }),
+            WRAP_INPUT
+        );
+        expect(
+            result.issues.filter(issue =>
+                issue.reason.includes('raw unit letter')
+            )
+        ).toHaveLength(1);
+    });
+
     describe('names with a middle dot', () => {
         it('stays strict: a name copied with a middle dot is flagged', () => {
             const result = checkMarketWrapDraft(

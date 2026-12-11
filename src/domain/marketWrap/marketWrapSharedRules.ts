@@ -25,7 +25,21 @@ export const WRITER_OUTLETS = `# Naming an outlet
 /** Writer rule for the Korean articles: the schedule paragraph and "nothing scheduled". */
 export const KR_WRITER_SCHEDULE = `# Schedule paragraphs
 - Say that nothing notable is scheduled at most once in the whole article, and never in both a sentence of another paragraph and the schedule paragraph.
-- A schedule paragraph (next_session, today_schedule) must hold a real event: an economic release, earnings or an ex-dividend date. An exchange rate is not a schedule item: a paragraph that would consist only of the exchange rate is not written, and the rate goes into the macro or overnight paragraph or stays out. When nothing is scheduled, write no schedule paragraph.`;
+- A schedule paragraph (next_session, today_schedule) must hold a real event: an economic release, earnings or an ex-dividend date. An exchange rate is not a schedule item: a paragraph that would consist only of the exchange rate is not written, and the rate goes into the macro or overnight paragraph or stays out. When nothing is scheduled, the schedule paragraph is one short sentence that says so (for example that no notable release, earnings or ex-dividend date is scheduled) and nothing else; never fill it with other topics, and never say it in a second place.`;
+
+/** Writer rule for the pre-open notes: what the summary leads with, no repeat, and the previous session's date. */
+export const WRITER_PREOPEN_LEAD = `# Lead and previous session
+- The summary opens with the biggest market-relevant move of the input: the index futures (KOSPI 200 futures for the Korean market) or a major index comes first. Something else (an exchange rate, a commodity, one stock) leads only when its printed move is clearly larger and matters to the whole market. A move of a fraction of a percent never goes ahead of a futures move of several percent. Compare the printed sizes; never calculate.
+- The summary and the first paragraph must not say the same thing twice. When the summary states the futures move, the first paragraph does not open with that fact again in other words: it starts with what the summary left out (other indexes, the overnight session, investor flows, the previous session), or the summary leaves that fact to the paragraph.
+- Whenever you cite the previous regular session (how an index closed), say which session it was by its date as the input prints it, for example N일 정규장. Never write a bare 정규장 for a past session. When the input prints no date for it, write 전 거래일 or 직전 정규장.`;
+
+/** Writer rule for the pre-open notes: relevant articles are used. */
+export const WRITER_PREOPEN_NEWS = `# Using the articles
+- When the "Articles" section has articles about the market, its indexes or sectors, or the stocks of the tables, use the relevant ones: report what the most relevant article says in the paragraph it belongs to, naming the outlet and putting its id in "sourceIds" as the Causes rules say. Skip an article that has nothing to do with the data of the day, and never stretch an article beyond what it says. A note that ignores relevant articles leaves the reader without the news they need.`;
+
+/** Writer rule for every market article: no raw K, M, B unit after a number. */
+export const WRITER_NO_RAW_UNITS = `# Unit abbreviations
+- Never write a number with a raw unit letter in the prose (K, M or B after a number, such as <number>K or <number>B). When the input prints a figure that way, leave the figure out of the prose unless the input also prints it in Korean units; then copy the Korean form.`;
 
 /** Reviewer rule: pipeline wording, issue consistency and outlet naming. */
 export const REVIEW_PIPELINE_ISSUES_OUTLETS = `# Pipeline wording, active issues and outlets
@@ -35,4 +49,4 @@ export const REVIEW_PIPELINE_ISSUES_OUTLETS = `# Pipeline wording, active issues
 
 /** Reviewer rule for the Korean articles: duplicated "nothing scheduled" and the FX-only schedule paragraph. */
 export const KR_REVIEW_SCHEDULE = `# Schedule paragraphs
-- Report as writing a "nothing notable is scheduled" statement made twice (in another paragraph and in the schedule paragraph), and as other a next_session or today_schedule paragraph that holds only the exchange rate and no release, earnings or ex-dividend date.`;
+- Report as writing a "nothing notable is scheduled" statement made twice (in another paragraph and in the schedule paragraph), and as other a next_session or today_schedule paragraph that holds only the exchange rate or other unrelated content and no release, earnings or ex-dividend date. A paragraph that is one short sentence saying nothing notable is scheduled is correct.`;

@@ -8,6 +8,7 @@ import {
     ARTICLE_WRITER_WRITING_RULES,
     countClauseConnectives,
     downgradeSentenceCountKind,
+    englishGlossIssues,
     normalizeArticleText,
     splitSentences,
     writingIssues,
@@ -406,5 +407,48 @@ describe('downgradeSentenceCountKind', () => {
         expect(downgradeSentenceCountKind('number', 'has 4 sentences')).toBe(
             'number'
         );
+    });
+});
+
+describe('englishGlossIssues', () => {
+    const gloss = (...texts: string[]) =>
+        englishGlossIssues(
+            texts.map((text, index) => ({ where: index, text }))
+        );
+
+    it('allows one English gloss in the whole article', () => {
+        expect(gloss('연방기금금리(federal funds rate)는 기준이에요.')).toEqual(
+            []
+        );
+    });
+
+    it('reports every gloss after the first, at its own unit, as a soft writing issue', () => {
+        const issues = gloss(
+            '연방기금금리(federal funds rate)는 기준이에요.',
+            '지급준비금(reserve balances)은 예치금이에요.',
+            '공개시장운영(open market operations)을 해요.'
+        );
+        expect(issues).toEqual([
+            expect.objectContaining({
+                where: 1,
+                kind: 'writing',
+                excerpt: '(reserve balances)',
+            }),
+            expect.objectContaining({
+                where: 2,
+                kind: 'writing',
+                excerpt: '(open market operations)',
+            }),
+        ]);
+    });
+
+    it('does not count an all-caps abbreviation, a one-letter flag or a Korean parenthetical', () => {
+        expect(
+            gloss(
+                '연방공개시장위원회(FOMC)가 열려요.',
+                '소비자물가지수(CPI)와 소비자심리지수(CCSI)도 있어요.',
+                '수치(p)는 잠정치예요. 금리(기준금리)는 같아요.'
+            )
+        ).toEqual([]);
     });
 });

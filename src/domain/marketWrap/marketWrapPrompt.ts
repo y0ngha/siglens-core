@@ -2,6 +2,7 @@ import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRul
 import {
     WRITER_ACTIVE_ISSUES,
     WRITER_NO_PIPELINE,
+    WRITER_NO_RAW_UNITS,
     WRITER_OUTLETS,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketWrapKrPrompt } from '@/domain/marketWrap/marketWrapKrPrompt';
@@ -18,7 +19,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.7';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.8';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -52,6 +53,8 @@ ${WRITER_NO_PIPELINE}
 ${WRITER_ACTIVE_ISSUES}
 
 ${WRITER_OUTLETS}
+
+${WRITER_NO_RAW_UNITS}
 
 # Numbers
 - Do not restate every number of the tables; the page shows them. Pick the figures that matter. State an index level once in the whole article, not again in another paragraph or in the summary.

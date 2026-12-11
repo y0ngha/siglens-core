@@ -320,3 +320,93 @@ describe('checkMacroExplainerDraft', () => {
         });
     });
 });
+
+describe('English glosses in parentheses', () => {
+    const glossed = (first: string, second: string): MacroExplainerDraft =>
+        withBody(`${first}\n${second}`);
+
+    it('allows one gloss and does not block on a second', () => {
+        const result = checkMacroExplainerDraft(
+            glossed(
+                '한국은행은 기준금리(base rate)를 연 2.50%로 유지했다고 밝혔어요.',
+                '금융통화위원회(Monetary Policy Board)는 연 8회 회의를 열어요.'
+            ),
+            EXPLAINER_INPUT
+        );
+        const glosses = result.issues.filter(issue =>
+            issue.reason.startsWith('English originals')
+        );
+        expect(glosses).toEqual([
+            expect.objectContaining({
+                where: 'section',
+                sectionIndex: 0,
+                kind: 'writing',
+                excerpt: '(Monetary Policy Board)',
+            }),
+        ]);
+        expect(result.ok).toBe(true);
+    });
+
+    it('counts glosses across the title, summary and sections', () => {
+        const draft: MacroExplainerDraft = {
+            ...GOOD_DRAFT,
+            summaryKo: '기준금리(base rate)는 기준이 되는 금리예요.',
+            sections: GOOD_DRAFT.sections.map((section, i) =>
+                i === 1
+                    ? {
+                          ...section,
+                          body: '다음 금융통화위원회(Monetary Policy Board)는 1월 15일 오전 10시예요.',
+                      }
+                    : section
+            ),
+        };
+        const issues = checkMacroExplainerDraft(draft, EXPLAINER_INPUT).issues;
+        expect(issues).toEqual([
+            expect.objectContaining({
+                where: 'section',
+                sectionIndex: 1,
+                kind: 'writing',
+            }),
+        ]);
+    });
+
+    it('reports the section of each repeated gloss, not the first section with that text', () => {
+        const gloss = '(Monetary Policy Board)';
+        const draft: MacroExplainerDraft = {
+            ...GOOD_DRAFT,
+            sections: [
+                {
+                    ...GOOD_DRAFT.sections[0],
+                    body: `금융통화위원회${gloss}는 회의를 열어요.`,
+                },
+                GOOD_DRAFT.sections[1],
+                {
+                    ...GOOD_DRAFT.sections[1],
+                    body: `금융통화위원회${gloss}는 연 8회 열려요.`,
+                },
+            ],
+        };
+        const glosses = checkMacroExplainerDraft(
+            draft,
+            EXPLAINER_INPUT
+        ).issues.filter(issue => issue.reason.startsWith('English originals'));
+        expect(glosses).toEqual([
+            expect.objectContaining({
+                where: 'section',
+                sectionIndex: 2,
+                excerpt: gloss,
+            }),
+        ]);
+    });
+
+    it('does not count abbreviations', () => {
+        expect(
+            kindsOf(
+                glossed(
+                    '한국은행(BOK)은 기준금리를 연 2.50%로 유지했다고 밝혔어요.',
+                    '금융통화위원회(MPB)는 연 8회 회의를 열어요.'
+                )
+            )
+        ).toEqual([]);
+    });
+});

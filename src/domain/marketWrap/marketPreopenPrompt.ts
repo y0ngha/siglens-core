@@ -2,7 +2,10 @@ import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRul
 import {
     WRITER_ACTIVE_ISSUES,
     WRITER_NO_PIPELINE,
+    WRITER_NO_RAW_UNITS,
     WRITER_OUTLETS,
+    WRITER_PREOPEN_LEAD,
+    WRITER_PREOPEN_NEWS,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketPreopenKrPrompt } from '@/domain/marketWrap/marketPreopenKrPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
@@ -18,7 +21,7 @@ import type {
  * Bump whenever the pre-open writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-11.2';
+export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-11.3';
 
 const SYSTEM = `You write the short pre-open note of one stock market for a Korean stock-analysis site. It is published before the regular session opens. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
@@ -52,6 +55,12 @@ ${WRITER_NO_PIPELINE}
 ${WRITER_ACTIVE_ISSUES}
 
 ${WRITER_OUTLETS}
+
+${WRITER_PREOPEN_LEAD}
+
+${WRITER_PREOPEN_NEWS}
+
+${WRITER_NO_RAW_UNITS}
 
 # Numbers
 - Do not restate every number of the tables; the page shows them. Pick the figures that matter.

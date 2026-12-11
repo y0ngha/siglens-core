@@ -29,6 +29,10 @@ import {
     MARKET_WRAP_PROMPT_VERSION,
 } from '@/domain/marketWrap/marketWrapPrompt';
 import { buildMarketWrapReviewPrompt } from '@/domain/marketWrap/marketWrapReviewPrompt';
+import {
+    KR_REVIEW_SCHEDULE,
+    KR_WRITER_SCHEDULE,
+} from '@/domain/marketWrap/marketWrapSharedRules';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
 import {
@@ -44,12 +48,12 @@ import {
 
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
-        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-11.2');
-        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.2');
-        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-11.2');
-        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.2');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.7');
-        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-11.2');
+        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-11.3');
+        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.3');
+        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-11.3');
+        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.3');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.8');
+        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-11.3');
     });
 });
 
@@ -405,5 +409,54 @@ describe('negativeMagnitudes with a Korean unit', () => {
 
     it('keeps a unit-less negative number as the plain magnitude only', () => {
         expect(negativeMagnitudes('{"v":"-1,234.5"}')).toBe('[1234.5]');
+    });
+});
+
+describe('the pre-open lead, news and schedule rules', () => {
+    const us = buildMarketPreopenPrompt(PREOPEN_INPUT).system;
+    const kr = buildMarketPreopenKrPrompt(KR_PREOPEN_INPUT).system;
+
+    it.each([
+        ['U.S.', us],
+        ['Korean', kr],
+    ])(
+        'the %s pre-open writer leads with the biggest move, dates the previous session and uses the articles',
+        (_name, system) => {
+            expect(system).toContain('# Lead and previous session');
+            expect(system).toContain(
+                'A move of a fraction of a percent never goes ahead of a futures move of several percent'
+            );
+            expect(system).toContain('must not say the same thing twice');
+            expect(system).toContain('N일 정규장');
+            expect(system).toContain('Never write a bare 정규장');
+            expect(system).toContain('# Using the articles');
+            expect(system).toContain('use the relevant ones');
+            expect(system).toContain('"sourceIds"');
+        }
+    );
+
+    it.each([
+        ['U.S. close', buildMarketWrapPrompt(WRAP_INPUT).system],
+        ['Korean close', buildMarketWrapKrPrompt(KR_WRAP_INPUT).system],
+        ['U.S. pre-open', us],
+        ['Korean pre-open', kr],
+    ])('the %s writer forbids raw K, M, B unit letters', (_name, system) => {
+        expect(system).toContain('# Unit abbreviations');
+        expect(system).toContain('<number>K or <number>B');
+    });
+
+    it('the Korean pre-open schedule paragraph never holds the exchange rate and says briefly when nothing is scheduled', () => {
+        expect(kr).not.toContain('and the exchange rate when the input has it');
+        expect(kr).toContain('The exchange rate is not a schedule item');
+        expect(kr).toContain('one short sentence saying so');
+        expect(KR_WRITER_SCHEDULE).toContain('one short sentence that says so');
+        expect(KR_WRITER_SCHEDULE).not.toContain('write no schedule paragraph');
+    });
+
+    it('the Korean reviewers accept the one-sentence form and report unrelated content', () => {
+        expect(KR_REVIEW_SCHEDULE).toContain('other unrelated content');
+        expect(KR_REVIEW_SCHEDULE).toContain(
+            'one short sentence saying nothing notable is scheduled is correct'
+        );
     });
 });
