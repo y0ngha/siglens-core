@@ -36,6 +36,12 @@ export const BRIEF_INPUT: MarketIssueBriefInput = {
     ],
 };
 
+/** The same issue as a US market structure change, the only topic that may carry a koreaImplication. */
+export const STRUCTURE_INPUT: MarketIssueBriefInput = {
+    ...BRIEF_INPUT,
+    topic: 'market_structure',
+};
+
 /** A brief that passes the deterministic check against {@link BRIEF_INPUT}. */
 export const GOOD_BRIEF: MarketIssueBrief = {
     title: '미국 연방정부 셧다운',

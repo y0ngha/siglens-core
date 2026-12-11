@@ -822,6 +822,7 @@ export {
     checkKoreaImplication,
     checkMarketIssueBrief,
 } from './domain/marketIssue/checkMarketIssueBrief';
+export { wantsKoreaImplication } from './domain/marketIssue/wantsKoreaImplication';
 export { MARKET_ISSUE_BRIEF_PROMPT_VERSION } from './domain/marketIssue/marketIssueBriefPrompt';
 export { MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION } from './domain/marketIssue/marketIssueBriefReviewPrompt';
 export type {

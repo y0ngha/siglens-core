@@ -14,6 +14,7 @@ import {
 } from '@/domain/marketIssue/marketIssueBriefSchemas';
 import {
     BRIEF_INPUT,
+    STRUCTURE_INPUT,
     briefReply,
     GOOD_BRIEF,
 } from '@/__tests__/domain/marketIssue/marketIssueBriefFixtures';
@@ -108,7 +109,7 @@ describe('runMarketIssueBrief', () => {
         it('publishes a grounded implication with the brief', async () => {
             script([briefReply(WITH_KOREA)], [PASS]);
 
-            const result = await runMarketIssueBrief(BRIEF_INPUT);
+            const result = await runMarketIssueBrief(STRUCTURE_INPUT);
 
             expect(result.status).toBe('published');
             expect(result.brief).toEqual(WITH_KOREA);
@@ -127,7 +128,7 @@ describe('runMarketIssueBrief', () => {
             };
             script([briefReply(bad)], [PASS]);
 
-            const result = await runMarketIssueBrief(BRIEF_INPUT);
+            const result = await runMarketIssueBrief(STRUCTURE_INPUT);
 
             expect(result.status).toBe('published');
             expect(result.brief).toEqual(GOOD_BRIEF);
@@ -146,7 +147,7 @@ describe('runMarketIssueBrief', () => {
         it('drops only the field when the reviewer rejects it alone', async () => {
             script([briefReply(WITH_KOREA)], [KOREA_FAIL]);
 
-            const result = await runMarketIssueBrief(BRIEF_INPUT);
+            const result = await runMarketIssueBrief(STRUCTURE_INPUT);
 
             expect(result.status).toBe('published');
             expect(result.brief).toEqual(GOOD_BRIEF);
@@ -166,7 +167,7 @@ describe('runMarketIssueBrief', () => {
             });
             script([briefReply(WITH_KOREA), briefReply()], [both, PASS]);
 
-            const result = await runMarketIssueBrief(BRIEF_INPUT);
+            const result = await runMarketIssueBrief(STRUCTURE_INPUT);
 
             expect(result.status).toBe('published');
             expect(callsOf('market:issue-brief')).toHaveLength(2);
@@ -178,7 +179,7 @@ describe('runMarketIssueBrief', () => {
         it('filters a reviewer implication issue on a draft without the field, so it passes without a rewrite', async () => {
             script([briefReply()], [KOREA_FAIL]);
 
-            const result = await runMarketIssueBrief(BRIEF_INPUT);
+            const result = await runMarketIssueBrief(STRUCTURE_INPUT);
 
             expect(result.status).toBe('published');
             expect(callsOf('market:issue-brief')).toHaveLength(1);
@@ -193,10 +194,44 @@ describe('runMarketIssueBrief', () => {
                 [PASS]
             );
 
-            const result = await runMarketIssueBrief(BRIEF_INPUT);
+            const result = await runMarketIssueBrief(STRUCTURE_INPUT);
 
             expect(result.status).toBe('published');
             expect(result.brief).toEqual(GOOD_BRIEF);
+        });
+
+        it.each([
+            ['war_conflict / us', BRIEF_INPUT],
+            [
+                'market_structure / kr',
+                { ...STRUCTURE_INPUT, market: 'kr' as const },
+            ],
+        ])(
+            'drops the model implication for %s, even a clean one',
+            async (_n, input) => {
+                script([briefReply(WITH_KOREA)], [PASS]);
+
+                const result = await runMarketIssueBrief(input);
+
+                expect(result.status).toBe('published');
+                expect(result.brief).toEqual(GOOD_BRIEF);
+                expect(result.brief).not.toHaveProperty('koreaImplication');
+                expect(callsOf('market:issue-brief')[0].prompt).toContain(
+                    'koreaImplication: return null for this issue.'
+                );
+                expect(
+                    callsOf('market:issue-brief-review')[0].prompt
+                ).not.toContain(KOREA);
+            }
+        );
+
+        it('keeps a clean implication for market_structure / us and market_structure with no market', async () => {
+            script([briefReply(WITH_KOREA)], [PASS]);
+            const result = await runMarketIssueBrief({
+                ...STRUCTURE_INPUT,
+                market: 'us',
+            });
+            expect(result.brief).toEqual(WITH_KOREA);
         });
     });
 

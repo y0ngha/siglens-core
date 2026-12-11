@@ -3,6 +3,7 @@ import type {
     MarketIssueBrief,
     MarketIssueBriefInput,
 } from '@/domain/marketIssue/briefTypes';
+import { wantsKoreaImplication } from '@/domain/marketIssue/wantsKoreaImplication';
 import { renderMarketIssueBriefInput } from '@/domain/marketIssue/renderMarketIssueBriefInput';
 import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
 
@@ -10,7 +11,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the brief.
  */
-export const MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION = '2026-12-11.6';
+export const MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION = '2026-12-11.7';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the data a short issue brief was written from (the issue, the measured market reaction and the articles) and the draft brief (a title, a summary of one to three lines and an optional koreaImplication). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -35,7 +36,7 @@ ${ARTICLE_REVIEWER_WRITING_RULES}
 - Judge only against the data. Your own knowledge of the market is not evidence.
 - A sentence the data plainly supports is not an issue. Do not report other style preferences, missing coverage or sentence order.
 - Check the title and every sentence of the summary.
-- koreaImplication (or null) says what the issue means for investors in Korea. Check it like the summary: report it with where "koreaImplication" when it states something the articles and the reaction do not support, including a link to Korea (a sector, the won exchange rate, interest rates) that no reaction row or article in the data mentions (general market knowledge is not evidence), gives advice, a forecast or buy/sell wording, or has a number the data does not print. A null koreaImplication is fine.
+- koreaImplication (or null) says what a US market rule or structure change means in practice for investors in Korea who trade US stocks. Review it only when the draft has one and the "# Korea implication" line below asks for it; otherwise skip it. Check it like the summary: report it with where "koreaImplication" when it states something the articles and the reaction do not support (general market knowledge is not evidence), is about something other than the US market change itself (war, oil, the dollar, macro, a company, crypto, a Korean market issue), gives advice, a forecast or buy/sell wording, or has a number or time the data does not print. A null koreaImplication is fine.
 - verdict is "pass" only when you found no issue. Otherwise "fail" and list every issue.
 - where: "title", "summary" or "koreaImplication".
 - excerpt: the exact words of the draft that are wrong, 60 characters at most.
@@ -58,6 +59,11 @@ export function buildMarketIssueBriefReviewPrompt(
 ): MarketWrapPrompt {
     const dynamic = [
         'Check the draft against the issue data.',
+        '',
+        '# Korea implication',
+        wantsKoreaImplication(input)
+            ? 'koreaImplication is requested for this issue: review it.'
+            : 'koreaImplication is not requested for this issue: do not review it.',
         '',
         '# Issue data',
         renderMarketIssueBriefInput(input),

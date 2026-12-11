@@ -29,6 +29,7 @@ import {
 } from '@/domain/marketIssue/marketIssueBriefSchemas';
 import { normalizeMarketIssueBrief } from '@/domain/marketIssue/normalizeMarketIssueBrief';
 import { normalizeMarketIssueBriefReview } from '@/domain/marketIssue/normalizeMarketIssueBriefReview';
+import { wantsKoreaImplication } from '@/domain/marketIssue/wantsKoreaImplication';
 import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
 
 const LOG_TAG = '[RunMarketIssueBrief]' as const;
@@ -98,6 +99,19 @@ function settleKoreaImplication(
     };
 }
 
+/**
+ * Removes `koreaImplication` from a draft of an issue that may not carry one,
+ * whatever the model wrote, so neither the reviewer nor the consumer sees it.
+ */
+function scopeKoreaImplication(
+    brief: MarketIssueBrief,
+    input: MarketIssueBriefInput
+): MarketIssueBrief {
+    if (wantsKoreaImplication(input)) return brief;
+    const { koreaImplication: _dropped, ...rest } = brief;
+    return rest;
+}
+
 async function runAttempt(
     input: MarketIssueBriefInput,
     previousIssues: readonly MarketIssueBriefIssue[] | undefined,
@@ -117,15 +131,16 @@ async function runAttempt(
         LOG_TAG
     );
     if (brief === null) return { brief, check: null, review: null };
+    const scoped = scopeKoreaImplication(brief, input);
     const review: MarketIssueBriefReview = await callAndNormalize(
-        buildMarketIssueBriefReviewPrompt(input, brief),
+        buildMarketIssueBriefReviewPrompt(input, scoped),
         MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA,
         REVIEW_CORRELATION_ID,
         signal,
         normalizeMarketIssueBriefReview,
         LOG_TAG
     );
-    const settled = settleKoreaImplication(brief, input, review);
+    const settled = settleKoreaImplication(scoped, input, review);
     return {
         brief: settled.brief,
         check: checkMarketIssueBrief(settled.brief, input),

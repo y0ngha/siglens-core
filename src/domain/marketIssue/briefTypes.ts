@@ -23,6 +23,12 @@ export interface MarketIssueBriefArticle {
 
 /** Input of `runMarketIssueBrief`. */
 export interface MarketIssueBriefInput {
+    /**
+     * Market the issue belongs to. Omitted means `'us'` (backward compatible).
+     * Only a US-market `market_structure` issue may carry a `koreaImplication`
+     * (see `wantsKoreaImplication`).
+     */
+    readonly market?: 'us' | 'kr';
     readonly topic: MarketIssueTopic;
     readonly stage: MarketIssueStage;
     /** Working title (the first article's or the previous brief's), or `null`. */
@@ -49,8 +55,11 @@ export interface MarketIssueBrief {
     /** Ids of the input articles the summary relies on. */
     readonly sourceIds: readonly string[];
     /**
-     * What the issue means for investors in Korea: one or two descriptive
-     * sentences in 해요체, grounded in the input. Absent when the input does not
+     * What a US market rule or structure change means in practice for
+     * investors in Korea who trade US stocks: one or two descriptive sentences
+     * in 해요체, grounded in the input. Written only when `wantsKoreaImplication`
+     * is true (a US `market_structure` issue); dropped for every other issue
+     * whatever the model wrote. Absent when the input does not
      * support a grounded sentence, or when the check or the reviewer rejected it
      * (the field is dropped, never the brief). Older consumers ignore it.
      */
