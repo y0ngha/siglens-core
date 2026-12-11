@@ -521,6 +521,24 @@ export interface RunBriefingOptions extends CacheOptions {
      * dropped connection aborts the underlying AI provider request.
      */
     signal?: AbortSignal;
+    /**
+     * What the market expects around the briefing: the next FOMC / CPI odds with
+     * their source labels (futures lines read as 반영, prediction-market lines as
+     * 참가자 전망). Rendered as kind `briefing` (events inside the 10-day window
+     * that carry outcomes). Its digest joins the cache key, so a run with a block
+     * and a run without never share an entry; a context that prints nothing leaves
+     * the prompt and the key as they were. Omitted: nothing changes.
+     */
+    marketContext?: AnalysisMarketContext;
+}
+
+/**
+ * Options of `peekBriefingCache`: the cache injection plus the same
+ * `marketContext` the matching `runBriefing` call used (a mismatch reads a key
+ * nothing wrote).
+ */
+export interface PeekBriefingCacheOptions extends CacheOptions {
+    marketContext?: AnalysisMarketContext;
 }
 
 /**

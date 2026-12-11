@@ -860,3 +860,74 @@ describe('runNewsAnalysis', () => {
         });
     });
 });
+
+describe('runNewsAnalysis overallSentiment 보정', () => {
+    const bearishCard = (id: string): EnrichedNewsItem => ({
+        ...makeEnrichedNewsItem(id),
+        card: {
+            ...makeEnrichedNewsItem(id).card,
+            sentiment: 'bearish',
+            priceImpact: 'high',
+        },
+    });
+    const withoutSentiment = JSON.stringify({
+        currentDriverKo: '요약',
+        keyEventsKo: ['이벤트'],
+        upcomingEventsKo: [],
+    });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCreateCacheProvider.mockReturnValue(mockCacheProvider);
+        mockLoadSkillsCached.mockResolvedValue({
+            skills: [] as Skill[],
+            skillsDegraded: false,
+        });
+        mockCacheGet.mockResolvedValue(null);
+        mockCacheSet.mockResolvedValue(undefined);
+    });
+
+    it('응답에 overallSentiment가 없으면 기사별 판정에서 계산해 채운다', async () => {
+        mockCallAnalysisAi.mockResolvedValue(withoutSentiment);
+        const result = await runNewsAnalysis({
+            ...baseArgs(),
+            news: [singleNewsItem, bearishCard('news-002')],
+        });
+        // medium bullish(3) vs high bearish(4)
+        expect(result).toMatchObject({
+            status: 'done',
+            result: { overallSentiment: 'bearish' },
+        });
+    });
+
+    it('모델이 유효한 overallSentiment를 주면 그대로 둔다', async () => {
+        mockCallAnalysisAi.mockResolvedValue(
+            JSON.stringify({
+                currentDriverKo: '요약',
+                keyEventsKo: [],
+                upcomingEventsKo: [],
+                overallSentiment: 'neutral',
+            })
+        );
+        const result = await runNewsAnalysis({
+            ...baseArgs(),
+            news: [bearishCard('news-002')],
+        });
+        expect(result).toMatchObject({
+            result: { overallSentiment: 'neutral' },
+        });
+    });
+
+    it('채워진 값이 캐시에도 기록된다', async () => {
+        mockCallAnalysisAi.mockResolvedValue(withoutSentiment);
+        await runNewsAnalysis({
+            ...baseArgs(),
+            news: [bearishCard('news-002')],
+        });
+        expect(mockCacheSet).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ overallSentiment: 'bearish' }),
+            NEWS_CACHE_TTL_SECONDS
+        );
+    });
+});

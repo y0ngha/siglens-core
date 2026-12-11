@@ -158,3 +158,18 @@ describe('hashMacroBriefingInput', () => {
         );
     });
 });
+
+describe('hashMacroBriefingInput market-context fingerprint', () => {
+    it('keeps the key it had without a fingerprint', () => {
+        expect(hashMacroBriefingInput(BASE, undefined)).toBe(
+            hashMacroBriefingInput(BASE)
+        );
+    });
+
+    it('splits the key by fingerprint', () => {
+        const a = hashMacroBriefingInput(BASE, 'aaaa');
+        expect(a).not.toBe(hashMacroBriefingInput(BASE));
+        expect(a).not.toBe(hashMacroBriefingInput(BASE, 'bbbb'));
+        expect(a).toBe(hashMacroBriefingInput(BASE, 'aaaa'));
+    });
+});

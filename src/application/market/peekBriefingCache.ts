@@ -1,4 +1,5 @@
-import type { CacheOptions } from '@/application/types';
+import type { PeekBriefingCacheOptions } from '@/application/market/types';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { normalizeMarketBriefing } from '@/domain/analysis/normalizeMarketBriefing';
 import { ISO_DATE_HOUR_PREFIX_LENGTH } from '@/domain/constants/format';
 import type {
@@ -46,13 +47,14 @@ import { hashBriefingInput } from './briefingInputHash';
  * @see peekAnalysisCache
  *
  * @param cacheOptions - Optional `{ cache }` injection; omitted → the Upstash
- *   cache from env, `null` → no cache. See {@link CacheOptions}.
+ *   cache from env, `null` → no cache. See {@link CacheOptions}. Its
+ *   `marketContext` must equal the one `runBriefing` was given.
  */
 export async function peekBriefingCache(
     data: MarketSummaryData,
     context: MarketBriefingContext,
     modelId: string = BRIEFING_MODEL_ID,
-    cacheOptions?: CacheOptions
+    cacheOptions?: PeekBriefingCacheOptions
 ): Promise<MarketBriefingResponse | null> {
     if (!data || !Array.isArray(data.indices) || !Array.isArray(data.sectors)) {
         return null;
@@ -62,7 +64,16 @@ export async function peekBriefingCache(
 
     const now = new Date();
     const dateHour = now.toISOString().slice(0, ISO_DATE_HOUR_PREFIX_LENGTH);
-    const inputHash = hashBriefingInput(data.indices, data.sectors, context);
+    const { fingerprint } = prepareAnalysisMarketContext(
+        cacheOptions?.marketContext,
+        { kind: 'briefing', now }
+    );
+    const inputHash = hashBriefingInput(
+        data.indices,
+        data.sectors,
+        context,
+        fingerprint
+    );
     const cacheKey = buildBriefingCacheKey(dateHour, modelId, inputHash);
 
     const cached = await cache

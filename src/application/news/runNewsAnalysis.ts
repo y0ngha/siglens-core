@@ -17,7 +17,10 @@ import {
     checkAnalysisUsageAllowed,
     recordAnalysisUsageSafely,
 } from '@/application/usage';
-import { normalizeNewsAnalysisResponse } from '@/domain/analysis/normalizeNews';
+import {
+    deriveNewsOverallSentiment,
+    normalizeNewsAnalysisResponse,
+} from '@/domain/analysis/normalizeNews';
 import {
     applyNewsCitations,
     type CitationContext,
@@ -324,7 +327,10 @@ export async function runNewsAnalysis(
             // sorted IDs), so they must receive resolved text, not markers.
             return JSON.stringify(
                 applyNewsCitations(
-                    normalizeNewsAnalysisResponse(generated),
+                    normalizeNewsAnalysisResponse(
+                        generated,
+                        deriveNewsOverallSentiment(news) ?? 'neutral'
+                    ),
                     citations
                 )
             );

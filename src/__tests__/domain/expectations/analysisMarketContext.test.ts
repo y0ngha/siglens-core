@@ -469,6 +469,63 @@ describe('renderAnalysisMarketContext', () => {
         });
     });
 
+    describe('briefing', () => {
+        const briefing = (context: AnalysisMarketContext) =>
+            renderAnalysisMarketContext(context, {
+                kind: 'briefing',
+                now: NOW,
+            });
+
+        it('prints the events inside the window that carry outcomes, with the source kind', () => {
+            const block = briefing({
+                events: [
+                    event(),
+                    event({
+                        label: 'CPI 발표',
+                        at: '2026-12-16T13:30:00Z',
+                        sourceKind: 'prediction_market',
+                        outcomes: outcomesOf('0.3% 상승 60%, 0.2% 상승 40%'),
+                    }),
+                ],
+            });
+            expect(block).toContain(
+                '## Market Expectations For Upcoming Events'
+            );
+            expect(block).toContain('source kind: futures');
+            expect(block).toContain('source kind: prediction_market');
+            expect(block).toContain('동결 25%, 25bp 인하 75%');
+            expect(block.indexOf('CPI 발표')).toBeLessThan(
+                block.indexOf('FOMC 금리 결정')
+            );
+        });
+
+        it('carries the 반영 (futures) versus 참가자 전망 (prediction market) wording rules', () => {
+            const block = briefing({ events: [event()] });
+            expect(block).toContain(
+                'Only a line whose source kind is futures may be described as priced in'
+            );
+            expect(block).toContain('예측시장 참가자들은 ~로 봐요');
+            expect(block).toContain('never changes a figure');
+        });
+
+        it('prints nothing for no context, no outcomes, or an event outside the window', () => {
+            expect(
+                renderAnalysisMarketContext(undefined, {
+                    kind: 'briefing',
+                    now: NOW,
+                })
+            ).toBe('');
+            expect(briefing({ events: [event({ outcomes: [] })] })).toBe('');
+            expect(
+                briefing({ events: [event({ at: '2027-06-01T00:00:00Z' })] })
+            ).toBe('');
+        });
+
+        it('does not print the overall-only slices (implied move, issues, crypto)', () => {
+            expect(briefing(full)).not.toMatch(/±|관세|DVOL/);
+        });
+    });
+
     describe('byte stability', () => {
         it('leaves a figure inside an outcome name exactly as given and buckets only the probabilities', () => {
             const block = renderAnalysisMarketContext(

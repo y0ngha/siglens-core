@@ -13,6 +13,7 @@ import {
     buildBriefingCacheKey,
     MARKET_BRIEFING_CACHE_TTL,
 } from '@/infrastructure/cache/config';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import type { CachedBriefingData } from '@/infrastructure/cache/types';
 import { hashBriefingInput } from './briefingInputHash';
@@ -37,6 +38,10 @@ import { hashBriefingInput } from './briefingInputHash';
  * `dedupeGeneration` (in-process and cross-instance): only one LLM call fires; all waiting callers
  * receive the same result.
  *
+ * `options.marketContext` adds the upcoming-event odds block (kind `briefing`)
+ * to the prompt and its digest to the cache key; omitted, or printing nothing,
+ * the prompt and the key are unchanged. `peekBriefingCache` must get the same.
+ *
  * Pass `options.signal` so a dropped connection aborts the in-flight LLM call.
  *
  * `context` names the market and carries its volatility reading, if any — the
@@ -54,7 +59,17 @@ export async function runBriefing(
 ): Promise<RunBriefingResult> {
     const now = new Date();
     const dateHour = now.toISOString().slice(0, ISO_DATE_HOUR_PREFIX_LENGTH);
-    const inputHash = hashBriefingInput(data.indices, data.sectors, context);
+    const { block: marketContextBlock, fingerprint } =
+        prepareAnalysisMarketContext(options?.marketContext, {
+            kind: 'briefing',
+            now,
+        });
+    const inputHash = hashBriefingInput(
+        data.indices,
+        data.sectors,
+        context,
+        fingerprint
+    );
     const cacheKey = buildBriefingCacheKey(
         dateHour,
         BRIEFING_MODEL_ID,
@@ -82,7 +97,8 @@ export async function runBriefing(
     const { dynamic } = buildMarketBriefingPrompt(
         data.indices,
         data.sectors,
-        context
+        context,
+        marketContextBlock
     );
     const prompt = dynamic;
 

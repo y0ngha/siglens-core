@@ -169,4 +169,5 @@ export interface AnalysisMarketContext {
 }
 
 /** Which analysis a market-context block is written for. */
-export type AnalysisMarketContextKind = 'chart' | 'overall' | 'news';
+export type AnalysisMarketContextKind =
+    'chart' | 'overall' | 'news' | 'briefing';

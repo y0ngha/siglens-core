@@ -274,6 +274,18 @@ function renderNews(events: readonly NormalizedEvent[]): string {
     ].join('\n');
 }
 
+function renderBriefing(events: readonly NormalizedEvent[]): string {
+    const withOutcomes = events.filter(event => event.outcomes !== '');
+    if (withOutcomes.length === 0) return '';
+    return [
+        '## Market Expectations For Upcoming Events (context only)',
+        ...withOutcomes.map(renderEventLine),
+        '- This section is context from outside the data above. It never changes a figure, a ranking, a sector list or the risk verdict that the data supports. Mention it in at most one short clause, attributed to this section, and only for an event printed here.',
+        '- An event whose listed time is already behind the latest data has happened. Describe it as past, never as an upcoming event.',
+        ...EXPECTATION_WORDING_RULES,
+    ].join('\n');
+}
+
 /**
  * Renders the short block a prompt carries at the end of its dynamic part, from
  * the slice of `context` that analysis may use:
@@ -287,6 +299,10 @@ function renderNews(events: readonly NormalizedEvent[]): string {
  *   funding lines.
  * - `news`: the outcomes of the events the caller passes (the caller passes the
  *   event the articles report; there is no window), for that event only.
+ * - `briefing` (market briefing and macro briefing): the events inside the window
+ *   (`timeframe` defaults to the daily window, 10 days) that carry outcomes, with the
+ *   source-kind wording rules (futures: 반영; prediction market: 참가자 전망).
+ *   Events without outcomes print nothing.
  *
  * Every probability prints rounded to 5 points and every figure rounded to a
  * coarse step (implied move 0.5, DVOL 1, funding 0.01), and events and issues
@@ -322,5 +338,7 @@ export function renderAnalysisMarketContext(
             return renderOverall(context, events, assetClass);
         case 'news':
             return renderNews(events);
+        case 'briefing':
+            return renderBriefing(events);
     }
 }

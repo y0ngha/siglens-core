@@ -14,6 +14,7 @@ import {
     buildMacroBriefingDateBucket,
     MACRO_BRIEFING_CACHE_TTL,
 } from '@/infrastructure/cache/config';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import type { CachedMacroBriefingData } from '@/infrastructure/cache/types';
 import { hashMacroBriefingInput } from './macroBriefingInputHash';
@@ -40,6 +41,10 @@ import { hashMacroBriefingInput } from './macroBriefingInputHash';
  * model wrote or from what a cache entry holds. The prose (`summary`,
  * `highlights`) is untouched.
  *
+ * `options.marketContext` adds the upcoming-event odds block (kind `briefing`)
+ * to the prompt and its digest to the cache key; omitted, or printing nothing,
+ * the prompt and the key are unchanged. The peek functions must get the same.
+ *
  * Pass `options.signal` so a dropped connection aborts the in-flight LLM call.
  *
  * @throws If the AI provider call fails (network, 5xx, AbortError).
@@ -50,7 +55,12 @@ export async function runMacroBriefing(
 ): Promise<RunMacroBriefingResult> {
     const now = new Date();
     const dateBucket = buildMacroBriefingDateBucket(now);
-    const inputHash = hashMacroBriefingInput(data);
+    const { block: marketContextBlock, fingerprint } =
+        prepareAnalysisMarketContext(options?.marketContext, {
+            kind: 'briefing',
+            now,
+        });
+    const inputHash = hashMacroBriefingInput(data, fingerprint);
     const cacheKey = buildMacroBriefingCacheKey(
         dateBucket,
         BRIEFING_MODEL_ID,
@@ -81,7 +91,7 @@ export async function runMacroBriefing(
 
     // This builder has no skills catalog and no separate system prompt —
     // `stable` is always '' (Design C), so `prompt` is `dynamic` alone.
-    const { dynamic } = buildMacroBriefingPrompt(data, now);
+    const { dynamic } = buildMacroBriefingPrompt(data, now, marketContextBlock);
     const prompt = dynamic;
 
     const raw = await dedupeGeneration(

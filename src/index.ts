@@ -827,6 +827,7 @@ export type {
 } from './domain/marketIssue/types';
 // Macro explainers: deterministic check, prompt versions and types
 export { checkMacroExplainerDraft } from './domain/macroExplainer/checkMacroExplainerDraft';
+export { truncateExplainerSources } from './domain/macroExplainer/renderMacroExplainerInput';
 export { MACRO_EXPLAINER_PROMPT_VERSION } from './domain/macroExplainer/macroExplainerPrompt';
 export { MACRO_EXPLAINER_VERIFY_PROMPT_VERSION } from './domain/macroExplainer/macroExplainerVerifyPrompt';
 export type {
@@ -1740,9 +1741,13 @@ export type {
     NewsSourceLanguage,
     OverlayCandidate,
 } from './domain/types';
-export type { RunBriefingOptions } from './application/market/types';
+export type {
+    PeekBriefingCacheOptions,
+    RunBriefingOptions,
+} from './application/market/types';
 export type { RunCongressTrendDone } from './application/congress/types';
 export type {
+    PeekMacroBriefingCacheOptions,
     RunEconomicEventAnalysisOptions,
     RunIndicatorTranslationOptions,
     RunMacroBriefingOptions,
