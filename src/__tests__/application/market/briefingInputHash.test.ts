@@ -141,3 +141,20 @@ describe('quantizeForBriefingKey', () => {
         expect(quantizeForBriefingKey(Number.POSITIVE_INFINITY, 1)).toBeNull();
     });
 });
+
+describe('hashBriefingInput market-context fingerprint', () => {
+    const args = [[idx('^GSPC', 1, 0.1)], [sec('XLK', 2, 0.2)], CTX] as const;
+
+    it('keeps the key it had without a fingerprint', () => {
+        expect(hashBriefingInput(...args, undefined)).toBe(
+            hashBriefingInput(...args)
+        );
+    });
+
+    it('splits the key by fingerprint', () => {
+        const a = hashBriefingInput(...args, 'aaaa');
+        expect(a).not.toBe(hashBriefingInput(...args));
+        expect(a).not.toBe(hashBriefingInput(...args, 'bbbb'));
+        expect(a).toBe(hashBriefingInput(...args, 'aaaa'));
+    });
+});

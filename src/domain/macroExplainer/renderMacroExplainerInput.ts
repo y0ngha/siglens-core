@@ -42,9 +42,29 @@ export function truncatedSourceIds(input: MacroExplainerInput): string[] {
         .map(source => source.id);
 }
 
+/**
+ * The documents exactly as the writer and the verifier see them: every text
+ * longer than the length limit is cut by {@link cutSourceText}, the rest is
+ * unchanged. A caller that audits the article (the `audit` hook, another model's
+ * read) should pass these, not the full texts, so the audit judges the sentences
+ * against what the writer actually read. `truncatedSourceIds` of the run lists
+ * the cut ids.
+ *
+ * @param sources - The `sources` of a `MacroExplainerInput`.
+ * @returns New source objects in the same order, with `text` cut where needed.
+ */
+export function truncateExplainerSources(
+    sources: readonly MacroExplainerSource[]
+): MacroExplainerSource[] {
+    return sources.map(source => ({
+        ...source,
+        text: cutSourceText(source.text),
+    }));
+}
+
 function renderSource(source: MacroExplainerSource): string {
     const date = source.publishedAt ? `, ${source.publishedAt}` : '';
-    return `[${source.id}] ${source.publisher}${date}: ${source.title}\n${cutSourceText(source.text)}`;
+    return `[${source.id}] ${source.publisher}${date}: ${source.title}\n${source.text}`;
 }
 
 /**
@@ -63,7 +83,7 @@ export function renderMacroExplainerEvidence(
     const computed = input.computed ?? [];
     return [
         '## Official documents',
-        ...input.sources.map(renderSource),
+        ...truncateExplainerSources(input.sources).map(renderSource),
         '',
         '## Computed values (made by code, id: computed)',
         ...(computed.length === 0
@@ -84,10 +104,10 @@ export function renderMacroExplainerEvidence(
 export function macroExplainerGroundTruth(input: MacroExplainerInput): string {
     return JSON.stringify({
         topic: input.topic.titleKo,
-        sources: input.sources.map(source => ({
+        sources: truncateExplainerSources(input.sources).map(source => ({
             title: source.title,
             publishedAt: source.publishedAt ?? null,
-            text: cutSourceText(source.text),
+            text: source.text,
         })),
         computed: input.computed ?? [],
     });

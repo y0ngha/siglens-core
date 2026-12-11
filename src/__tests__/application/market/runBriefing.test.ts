@@ -5,6 +5,8 @@ vi.mock('@/application/analysis/callBriefingAi');
 vi.mock('@/infrastructure/cache/redis');
 
 import { runBriefing } from '@/application/market/runBriefing';
+import { peekBriefingCache } from '@/application/market/peekBriefingCache';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import { callBriefingAi } from '@/application/analysis/callBriefingAi';
 import { createCacheProvider } from '@/infrastructure/cache/redis';
 import { MARKET_BRIEFING_CACHE_TTL } from '@/infrastructure/cache/config';
@@ -363,5 +365,80 @@ describe('runBriefing', () => {
                 '다른 인스턴스가 만든 브리핑.'
             );
         });
+    });
+});
+
+describe('runBriefing marketContext', () => {
+    const MARKET_CONTEXT: AnalysisMarketContext = {
+        events: [
+            {
+                label: 'FOMC 금리 결정',
+                at: '2026-08-04T18:00:00Z',
+                sourceKind: 'futures',
+                outcomes: [
+                    { name: '동결', prob: 0.25 },
+                    { name: '25bp 인하', prob: 0.75 },
+                ],
+            },
+        ],
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-08-02T10:00:00.000Z'));
+        mockCreateCacheProvider.mockReturnValue(mockCacheProvider);
+        mockCacheGet.mockResolvedValue(null);
+        mockCacheSet.mockResolvedValue(undefined);
+        mockCallBriefingAi.mockResolvedValue(JSON.stringify(mockBriefingRaw));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const promptOf = (): string =>
+        (mockCallBriefingAi.mock.calls.at(-1)![0] as { prompt: string }).prompt;
+
+    it('puts the market-expectations block in the prompt', async () => {
+        await runBriefing(MARKET_DATA, US_CONTEXT, {
+            marketContext: MARKET_CONTEXT,
+        });
+        expect(promptOf()).toContain(
+            '## Market Expectations For Upcoming Events'
+        );
+        expect(promptOf()).toContain('동결 25%, 25bp 인하 75%');
+    });
+
+    it('leaves the prompt and the cache key unchanged without a context or with one that prints nothing', async () => {
+        await runBriefing(MARKET_DATA, US_CONTEXT);
+        const basePrompt = promptOf();
+        const baseKey = mockCacheGet.mock.calls.at(-1)![0] as string;
+
+        await runBriefing(MARKET_DATA, US_CONTEXT, {
+            marketContext: { events: [] },
+        });
+        expect(promptOf()).toBe(basePrompt);
+        expect(mockCacheGet.mock.calls.at(-1)![0]).toBe(baseKey);
+        expect(basePrompt).not.toContain('Market Expectations');
+    });
+
+    it('keys the cache entry by the block, and the peek reads that same key', async () => {
+        await runBriefing(MARKET_DATA, US_CONTEXT);
+        const baseKey = mockCacheGet.mock.calls.at(-1)![0] as string;
+
+        await runBriefing(MARKET_DATA, US_CONTEXT, {
+            marketContext: MARKET_CONTEXT,
+        });
+        const runKey = mockCacheGet.mock.calls.at(-1)![0] as string;
+        expect(runKey).not.toBe(baseKey);
+
+        await peekBriefingCache(MARKET_DATA, US_CONTEXT, undefined, {
+            marketContext: MARKET_CONTEXT,
+        });
+        expect(mockCacheGet.mock.calls.at(-1)![0]).toBe(runKey);
+
+        await peekBriefingCache(MARKET_DATA, US_CONTEXT);
+        expect(mockCacheGet.mock.calls.at(-1)![0]).toBe(baseKey);
     });
 });

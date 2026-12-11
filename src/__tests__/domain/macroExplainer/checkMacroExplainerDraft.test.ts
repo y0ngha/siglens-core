@@ -81,6 +81,31 @@ describe('checkMacroExplainerDraft', () => {
         );
     });
 
+    it('blocks an advice or forecast sentence in the "what it means" section of an issue draft', () => {
+        const input = { ...EXPLAINER_INPUT, kind: 'issue' as const };
+        const draft: MacroExplainerDraft = {
+            ...GOOD_DRAFT,
+            sections: [
+                GOOD_DRAFT.sections[0],
+                {
+                    heading: '시장에 어떤 뜻인가요',
+                    body: '금리가 내릴 것으로 보여 주식 투자에 유리해요.\n다음 회의를 지켜보세요.',
+                    sourceIds: ['s1'],
+                },
+            ],
+        };
+
+        const issues = checkMacroExplainerDraft(draft, input).issues.filter(
+            issue =>
+                issue.sectionIndex === 1 &&
+                issue.kind === 'advice_or_prediction'
+        );
+
+        expect(issues.map(issue => issue.excerpt)).toEqual(
+            expect.arrayContaining(['내릴 것', '유리해요', '지켜보세요'])
+        );
+    });
+
     it('does not flag a scheduled date as a forecast', () => {
         expect(kindsOf(GOOD_DRAFT)).toEqual([]);
     });

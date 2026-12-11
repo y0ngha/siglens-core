@@ -284,6 +284,9 @@ function formatCalendarTime(isoDate: string, now: Date): string {
  * 해요체, 공유 `KOREAN_PROSE_STYLE`)를 강제한다. market-briefing 프롬프트와 동일하게 데이터-경계(anti
  * prompt-injection) 섹션을 둔다.
  *
+ * `marketContextBlock`은 `renderAnalysisMarketContext(..., { kind: 'briefing' })`가 쓴
+ * 블록이다. 없거나 `''`이면 프롬프트는 이 인자가 생기기 전과 바이트가 같다.
+ *
  * @returns `{ stable, dynamic }` — LLM worker로 dispatch할 준비가 된 값.
  * @see normalizeMacroBriefing
  */
@@ -294,7 +297,13 @@ export function buildMacroBriefingPrompt(
      * clock itself; the one caller
      * (`runMacroBriefing.ts`) already passes it.
      */
-    now: Date
+    now: Date,
+    /**
+     * Pre-rendered market-context block (`renderAnalysisMarketContext`, kind
+     * `briefing`): the next FOMC / CPI odds with their source labels. Printed
+     * last. Omitted or `''`: byte-identical to a prompt built without it.
+     */
+    marketContextBlock?: string
 ): AssembledPrompt {
     const indicatorLines = snapshot.indicators
         .map(formatIndicatorRow)
@@ -366,7 +375,7 @@ ${spreadLine}
 ${regimeLine}
 
 ## 임박 경제 이벤트(미국)
-${calendarLines || '(없음)'}`;
+${calendarLines || '(없음)'}${marketContextBlock ? `\n\n${marketContextBlock}` : ''}`;
 
     return { stable, dynamic };
 }

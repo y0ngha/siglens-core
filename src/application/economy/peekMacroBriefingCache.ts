@@ -1,5 +1,8 @@
-import type { CacheOptions } from '@/application/types';
-import type { MacroBriefingCacheEntry } from '@/application/economy/types';
+import type {
+    MacroBriefingCacheEntry,
+    PeekMacroBriefingCacheOptions,
+} from '@/application/economy/types';
+import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { withComputedRegime } from '@/domain/economy/deriveMacroRegime';
 import { normalizeMacroBriefing } from '@/domain/economy/normalizeMacroBriefing';
 import type { EconomySnapshot, MacroBriefingResponse } from '@/domain/types';
@@ -37,7 +40,8 @@ import { hashMacroBriefingInput } from './macroBriefingInputHash';
  * @param modelId - Briefing model id; defaults to BRIEFING_MODEL_ID so an
  *   un-modelled peek reads the same key the writer uses.
  * @param cacheOptions - Optional `{ cache }` injection; omitted → the Upstash
- *   cache from env, `null` → no cache. See {@link CacheOptions}.
+ *   cache from env, `null` → no cache. See {@link CacheOptions}. Its
+ *   `marketContext` must equal the one `runMacroBriefing` was given.
  * @returns Normalized briefing on a hit, or `null` on miss/cold/error.
  *
  * @example
@@ -51,7 +55,7 @@ import { hashMacroBriefingInput } from './macroBriefingInputHash';
 export async function peekMacroBriefingCache(
     data: EconomySnapshot | null | undefined,
     modelId: string = BRIEFING_MODEL_ID,
-    cacheOptions?: CacheOptions
+    cacheOptions?: PeekMacroBriefingCacheOptions
 ): Promise<MacroBriefingResponse | null> {
     const entry = await peekMacroBriefingCacheEntry(
         data,
@@ -77,20 +81,26 @@ export async function peekMacroBriefingCache(
  * @param data - The economy snapshot the briefing was generated from (its hash is part of the key).
  * @param modelId - Briefing model id used in the cache key; defaults to `BRIEFING_MODEL_ID`.
  * @param cacheOptions - Optional `{ cache }` injection; omitted → the Upstash
- *   cache from env, `null` → no cache. See {@link CacheOptions}.
+ *   cache from env, `null` → no cache. See {@link CacheOptions}. Its
+ *   `marketContext` must equal the one `runMacroBriefing` was given.
  * @returns `{ briefing, generatedAt }` on a hit, or `null` on miss/cold/error.
  */
 export async function peekMacroBriefingCacheEntry(
     data: EconomySnapshot | null | undefined,
     modelId: string = BRIEFING_MODEL_ID,
-    cacheOptions?: CacheOptions
+    cacheOptions?: PeekMacroBriefingCacheOptions
 ): Promise<MacroBriefingCacheEntry | null> {
     if (!data) return null;
     const cache = resolveCacheProvider(cacheOptions?.cache);
     if (cache === null) return null;
 
-    const dateBucket = buildMacroBriefingDateBucket(new Date());
-    const inputHash = hashMacroBriefingInput(data);
+    const now = new Date();
+    const dateBucket = buildMacroBriefingDateBucket(now);
+    const { fingerprint } = prepareAnalysisMarketContext(
+        cacheOptions?.marketContext,
+        { kind: 'briefing', now }
+    );
+    const inputHash = hashMacroBriefingInput(data, fingerprint);
     const cacheKey = buildMacroBriefingCacheKey(dateBucket, modelId, inputHash);
 
     const cached = await cache

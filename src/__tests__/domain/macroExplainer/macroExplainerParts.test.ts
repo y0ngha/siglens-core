@@ -25,11 +25,13 @@ import {
     macroExplainerGroundTruth,
     renderMacroExplainerEvidence,
     truncatedSourceIds,
+    truncateExplainerSources,
 } from '@/domain/macroExplainer/renderMacroExplainerInput';
 import { splitDraftSentences } from '@/domain/macroExplainer/splitDraftSentences';
 
 describe('prompt versions', () => {
     it('are dated version strings', () => {
+        expect(MACRO_EXPLAINER_PROMPT_VERSION).toBe('2026-12-11.2');
         expect(MACRO_EXPLAINER_PROMPT_VERSION).toMatch(
             /^\d{4}-\d{2}-\d{2}\.\d+$/
         );
@@ -424,5 +426,128 @@ describe('cutSourceText', () => {
 
         expect(truncatedSourceIds(long)).toEqual(['s2']);
         expect(truncatedSourceIds(EXPLAINER_INPUT)).toEqual([]);
+    });
+});
+
+describe('truncateExplainerSources', () => {
+    const limit = MACRO_EXPLAINER_MAX_SOURCE_TEXT_LENGTH;
+    const sentence = '기준금리는 연 2.50%로 유지했어요. ';
+    const long = {
+        ...EXPLAINER_INPUT,
+        sources: [
+            EXPLAINER_INPUT.sources[0],
+            {
+                ...EXPLAINER_INPUT.sources[1],
+                text: sentence.repeat(Math.ceil(limit / sentence.length) + 5),
+            },
+        ],
+    };
+
+    it('returns the texts the writer saw: cut where long, unchanged where short', () => {
+        const [short, cut] = truncateExplainerSources(long.sources);
+
+        expect(short).toEqual(long.sources[0]);
+        expect(cut.text).toBe(cutSourceText(long.sources[1].text));
+        expect(cut.text.length).toBeLessThanOrEqual(limit);
+        expect({ ...cut, text: '' }).toEqual({ ...long.sources[1], text: '' });
+    });
+
+    it('is exactly what the evidence and the ground truth print', () => {
+        const cutSources = truncateExplainerSources(long.sources);
+        const evidence = renderMacroExplainerEvidence(long);
+
+        for (const source of cutSources) {
+            expect(evidence).toContain(`\n${source.text}`);
+        }
+        expect(evidence).not.toContain(long.sources[1].text);
+        expect(macroExplainerGroundTruth(long)).toContain(
+            JSON.stringify(cutSources[1].text).slice(1, -1)
+        );
+    });
+
+    it('cuts exactly the ids truncatedSourceIds lists, and does not change its input', () => {
+        const before = structuredClone(long.sources);
+        const cutIds = truncateExplainerSources(long.sources)
+            .filter((source, i) => source.text !== long.sources[i].text)
+            .map(source => source.id);
+
+        expect(cutIds).toEqual(truncatedSourceIds(long));
+        expect(long.sources).toEqual(before);
+    });
+});
+
+describe('writer prompt rules (fidelity)', () => {
+    const { system } = buildMacroExplainerPrompt(EXPLAINER_INPUT);
+
+    it('keeps the documents defined terms, with the English original in parentheses on first use', () => {
+        expect(system).toContain('# Defined terms');
+        expect(system).toContain('with the English original in parentheses');
+        expect(system).toContain('예금취급기관(depository institutions)');
+        expect(system).toContain('Never swap it for a broader');
+    });
+
+    it('carries a short glossary for common official terms, used only when the document has the term', () => {
+        expect(system).toContain('depository institutions 예금취급기관');
+        expect(system).toContain('households 가계');
+        expect(system).not.toContain('reserve balances');
+        expect(system).toContain(
+            'Use one only when the document has that term'
+        );
+    });
+
+    it('requires every heading to restate something a document says', () => {
+        expect(system).toContain('# Headings');
+        expect(system).toContain(
+            'A heading restates something a document says'
+        );
+        expect(system).toContain(
+            'Never invent a frame the documents do not state'
+        );
+    });
+
+    it('forbids claims beyond the documents, and no longer orders a why-it-matters section', () => {
+        expect(system).toContain('Claim nothing beyond the documents');
+        expect(system).not.toContain('Why it matters to market watchers');
+    });
+});
+
+describe('issue kind prompt', () => {
+    const issueInput = {
+        ...EXPLAINER_INPUT,
+        kind: 'issue' as const,
+        topic: { titleKo: '미국 주식 23/5 거래' },
+        relatedIssue: {
+            title: '23/5 거래 시행',
+            summary: '야간 세션이 생겨요.',
+        },
+    };
+
+    it('plans what changed, when, for whom and what it means, descriptively', () => {
+        const { dynamic } = buildMacroExplainerPrompt(issueInput);
+
+        expect(dynamic).toContain('# Section plan (issue)');
+        expect(dynamic).toContain('What changed or was decided');
+        expect(dynamic).toContain('When it takes effect');
+        expect(dynamic).toContain('Who or what it applies to');
+        expect(dynamic).toContain('What it means for investors');
+        expect(dynamic).toContain('never say what readers should do');
+        expect(dynamic).toContain('never say what will happen to prices');
+        expect(dynamic).not.toContain('# Section plan (term)');
+    });
+
+    it('puts the issue brief before the documents and keeps it a non-source', () => {
+        const { dynamic } = buildMacroExplainerPrompt(issueInput);
+
+        expect(dynamic.indexOf('야간 세션이 생겨요.')).toBeLessThan(
+            dynamic.indexOf('## Official documents')
+        );
+        expect(dynamic).toContain('not a source of facts');
+    });
+
+    it('gives a term the term plan, not the issue plan', () => {
+        const { dynamic } = buildMacroExplainerPrompt(EXPLAINER_INPUT);
+
+        expect(dynamic).toContain('# Section plan (term)');
+        expect(dynamic).not.toContain('# Section plan (issue)');
     });
 });

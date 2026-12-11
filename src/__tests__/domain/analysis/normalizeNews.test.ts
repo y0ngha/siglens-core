@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+    deriveNewsOverallSentiment,
     normalizeNewsAnalysisResponse,
     normalizeNewsCardAnalysis,
     stripInputMetaLead,
@@ -497,5 +498,97 @@ describe('입력 설명 문구 제거가 정규화에 적용될 때', () => {
         expect(result.summaryKo).toBe('기사는 실적 상향을 알립니다.');
         expect(result.titleKo).toBe('제공된 자료 요약');
         expect(result.bodyKo).toBe('제공된 본문 그대로');
+    });
+});
+
+describe('deriveNewsOverallSentiment 함수는', () => {
+    const card = (
+        sentiment: 'bullish' | 'neutral' | 'bearish',
+        priceImpact: 'high' | 'medium' | 'low' | 'negligible' = 'medium'
+    ) => ({ card: { sentiment, priceImpact } });
+
+    it('기사가 없으면 null을 반환한다', () => {
+        expect(deriveNewsOverallSentiment([])).toBeNull();
+    });
+
+    it('같은 영향도에서는 다수 판정을 따른다', () => {
+        expect(
+            deriveNewsOverallSentiment([
+                card('bullish'),
+                card('bullish'),
+                card('bearish'),
+            ])
+        ).toBe('bullish');
+        expect(
+            deriveNewsOverallSentiment([
+                card('bearish'),
+                card('bearish'),
+                card('bullish'),
+                card('neutral'),
+            ])
+        ).toBe('bearish');
+    });
+
+    it('동률이면 neutral이다', () => {
+        expect(
+            deriveNewsOverallSentiment([card('bullish'), card('bearish')])
+        ).toBe('neutral');
+        expect(deriveNewsOverallSentiment([card('neutral')])).toBe('neutral');
+    });
+
+    it('영향도가 큰 소수 의견이 다수 의견을 이길 수 있다', () => {
+        expect(
+            deriveNewsOverallSentiment([
+                card('bullish', 'negligible'),
+                card('bullish', 'negligible'),
+                card('bearish', 'high'),
+            ])
+        ).toBe('bearish');
+    });
+
+    it('영향도가 낮아도 방향은 센다', () => {
+        expect(
+            deriveNewsOverallSentiment([
+                card('bearish', 'negligible'),
+                card('neutral', 'high'),
+            ])
+        ).toBe('bearish');
+    });
+});
+
+describe('normalizeNewsAnalysisResponse fallbackSentiment', () => {
+    const withoutSentiment = JSON.stringify({
+        currentDriverKo: '요약',
+        keyEventsKo: [],
+        upcomingEventsKo: [],
+    });
+
+    it('overallSentiment가 없으면 fallback을 쓴다', () => {
+        expect(
+            normalizeNewsAnalysisResponse(withoutSentiment, 'bearish')
+                .overallSentiment
+        ).toBe('bearish');
+    });
+
+    it('overallSentiment가 유효하지 않아도 fallback을 쓴다', () => {
+        const invalid = JSON.stringify({
+            overallSentiment: 'positive',
+        });
+        expect(
+            normalizeNewsAnalysisResponse(invalid, 'bullish').overallSentiment
+        ).toBe('bullish');
+    });
+
+    it('유효한 모델 값은 fallback이 있어도 그대로 둔다', () => {
+        const valid = JSON.stringify({ overallSentiment: 'neutral' });
+        expect(
+            normalizeNewsAnalysisResponse(valid, 'bullish').overallSentiment
+        ).toBe('neutral');
+    });
+
+    it('fallback이 없으면 neutral이다', () => {
+        expect(
+            normalizeNewsAnalysisResponse(withoutSentiment).overallSentiment
+        ).toBe('neutral');
     });
 });

@@ -74,7 +74,9 @@ export interface RunMacroExplainerResult {
     /**
      * Ids of the documents whose text was cut at the length limit (at a sentence
      * or line boundary) before the writer and the verifier saw it. A sentence
-     * resting on the cut part is `unsupported`; empty when nothing was cut.
+     * resting on the cut part is `unsupported`; empty when nothing was cut. Pass
+     * `truncateExplainerSources(input.sources)` to the audit to give it the same
+     * cut text.
      */
     readonly truncatedSourceIds: readonly string[];
     /** Model that wrote and verified. */

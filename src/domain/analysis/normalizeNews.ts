@@ -134,6 +134,45 @@ function normalizeNewsSentiment(value: unknown): NewsSentiment {
     return asEnum(value, VALID_NEWS_SENTIMENTS, 'neutral');
 }
 
+/**
+ * How much one article's verdict weighs in the aggregate, by the price impact
+ * the card model gave it. Every impact counts at least 1, so a run of
+ * `negligible` cards still has a direction instead of a tie.
+ */
+const NEWS_IMPACT_WEIGHT: Readonly<Record<NewsImpact, number>> = {
+    high: 4,
+    medium: 3,
+    low: 2,
+    negligible: 1,
+};
+
+/**
+ * @internal Derives the aggregate sentiment of a news flow from its per-article verdicts:
+ * each card's `sentiment` is weighted by its `priceImpact` (high 4, medium 3,
+ * low 2, negligible 1), bullish adds and bearish subtracts, and the sign of the
+ * net decides. A net of exactly zero (a tie, or only neutral cards) is `neutral`.
+ *
+ * @param articles - The enriched news the analysis was run on.
+ * @returns The derived sentiment, or `null` when there is no article (the caller
+ * keeps its default then, since there is no verdict to read).
+ */
+export function deriveNewsOverallSentiment(
+    articles: ReadonlyArray<{
+        readonly card: Pick<NewsCardAnalysis, 'sentiment' | 'priceImpact'>;
+    }>
+): NewsSentiment | null {
+    if (articles.length === 0) return null;
+    const net = articles.reduce((sum, { card }) => {
+        const weight = NEWS_IMPACT_WEIGHT[card.priceImpact] ?? 1;
+        if (card.sentiment === 'bullish') return sum + weight;
+        if (card.sentiment === 'bearish') return sum - weight;
+        return sum;
+    }, 0);
+    if (net > 0) return 'bullish';
+    if (net < 0) return 'bearish';
+    return 'neutral';
+}
+
 function normalizeNewsCategory(value: unknown): NewsCategory {
     return asEnum(value, VALID_NEWS_CATEGORIES, 'other');
 }
@@ -295,12 +334,19 @@ export function normalizeNewsCardAnalysis(raw: unknown): NewsCardAnalysis {
  * every field. Missing strings become `''`, missing arrays become `[]`, and
  * invalid sentiment values fall back to `"neutral"`.
  *
+ * A missing or invalid `overallSentiment` takes `fallbackSentiment` (the
+ * sentiment derived from the per-article verdicts, see
+ * {@link deriveNewsOverallSentiment}) instead of a blind `"neutral"`; a valid
+ * model value always stands. Without a fallback it is still `"neutral"`.
+ *
  * @param raw - Raw string/object from the LLM worker or cache.
+ * @param fallbackSentiment - Sentiment to use when the reply has no valid one.
  * @returns A fully-typed {@link NewsAnalysisResponse}.
  * @throws {SyntaxError} When the string is not valid JSON after fence removal.
  */
 export function normalizeNewsAnalysisResponse(
-    raw: unknown
+    raw: unknown,
+    fallbackSentiment: NewsSentiment = 'neutral'
 ): NewsAnalysisResponse {
     const parsed = parseLlmPayload(raw);
     const o = (asObject(parsed) ?? {}) as RawNewsAnalysisResponse;
@@ -309,6 +355,10 @@ export function normalizeNewsAnalysisResponse(
         currentDriverKo: stripInputMetaLead(asString(o.currentDriverKo)),
         keyEventsKo: normalizeNarrativeArray(o.keyEventsKo),
         upcomingEventsKo: normalizeStringArray(o.upcomingEventsKo),
-        overallSentiment: normalizeNewsSentiment(o.overallSentiment),
+        overallSentiment: asEnum(
+            o.overallSentiment,
+            VALID_NEWS_SENTIMENTS,
+            fallbackSentiment
+        ),
     };
 }

@@ -744,3 +744,27 @@ describe('buildMacroBriefingPrompt — unit registry rows', () => {
         expect(rulesBlock).not.toMatch(/e\.g\.|for example|예:|"[^"]{20,}"/i);
     });
 });
+
+describe('buildMacroBriefingPrompt market-context block', () => {
+    const BLOCK =
+        '## Market Expectations For Upcoming Events (context only)\n- FOMC';
+
+    it('is byte-identical to the prompt without a block when the block is omitted or empty', () => {
+        const base = buildMacroBriefingPromptRaw(SNAP, DEFAULT_NOW);
+        expect(buildMacroBriefingPromptRaw(SNAP, DEFAULT_NOW, '')).toEqual(
+            base
+        );
+        expect(
+            buildMacroBriefingPromptRaw(SNAP, DEFAULT_NOW, undefined)
+        ).toEqual(base);
+    });
+
+    it('prints the block last in dynamic', () => {
+        const { dynamic } = buildMacroBriefingPromptRaw(
+            SNAP,
+            DEFAULT_NOW,
+            BLOCK
+        );
+        expect(dynamic.endsWith(`\n\n${BLOCK}`)).toBe(true);
+    });
+});

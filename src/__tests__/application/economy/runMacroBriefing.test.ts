@@ -5,6 +5,8 @@ vi.mock('@/application/analysis/callBriefingAi');
 vi.mock('@/infrastructure/cache/redis');
 
 import { runMacroBriefing } from '@/application/economy/runMacroBriefing';
+import { peekMacroBriefingCache } from '@/application/economy/peekMacroBriefingCache';
+import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import { callBriefingAi } from '@/application/analysis/callBriefingAi';
 import { createCacheProvider } from '@/infrastructure/cache/redis';
 import { MACRO_BRIEFING_CACHE_TTL } from '@/infrastructure/cache/config';
@@ -374,5 +376,74 @@ describe('runMacroBriefing', () => {
             expect(warnSpy).not.toHaveBeenCalled();
             warnSpy.mockRestore();
         });
+    });
+});
+
+describe('runMacroBriefing marketContext', () => {
+    const MARKET_CONTEXT: AnalysisMarketContext = {
+        events: [
+            {
+                label: 'CPI 발표',
+                at: '2026-08-05T12:30:00Z',
+                sourceKind: 'prediction_market',
+                outcomes: [
+                    { name: '0.3% 상승', prob: 0.6 },
+                    { name: '0.2% 상승', prob: 0.4 },
+                ],
+            },
+        ],
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-08-02T10:00:00.000Z'));
+        mockCreateCacheProvider.mockReturnValue(mockCacheProvider);
+        mockCacheGet.mockResolvedValue(null);
+        mockCacheSet.mockResolvedValue(undefined);
+        mockCallBriefingAi.mockResolvedValue(JSON.stringify(mockBriefingRaw));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const promptOf = (): string =>
+        (mockCallBriefingAi.mock.calls.at(-1)![0] as { prompt: string }).prompt;
+
+    it('puts the market-expectations block in the prompt', async () => {
+        await runMacroBriefing(SNAP, { marketContext: MARKET_CONTEXT });
+        expect(promptOf()).toContain(
+            '## Market Expectations For Upcoming Events'
+        );
+        expect(promptOf()).toContain('source kind: prediction_market');
+    });
+
+    it('leaves the prompt and the cache key unchanged without a context or with one that prints nothing', async () => {
+        await runMacroBriefing(SNAP);
+        const basePrompt = promptOf();
+        const baseKey = mockCacheGet.mock.calls.at(-1)![0] as string;
+
+        await runMacroBriefing(SNAP, { marketContext: { events: [] } });
+        expect(promptOf()).toBe(basePrompt);
+        expect(mockCacheGet.mock.calls.at(-1)![0]).toBe(baseKey);
+        expect(basePrompt).not.toContain('Market Expectations');
+    });
+
+    it('keys the cache entry by the block, and the peek reads that same key', async () => {
+        await runMacroBriefing(SNAP);
+        const baseKey = mockCacheGet.mock.calls.at(-1)![0] as string;
+
+        await runMacroBriefing(SNAP, { marketContext: MARKET_CONTEXT });
+        const runKey = mockCacheGet.mock.calls.at(-1)![0] as string;
+        expect(runKey).not.toBe(baseKey);
+
+        await peekMacroBriefingCache(SNAP, undefined, {
+            marketContext: MARKET_CONTEXT,
+        });
+        expect(mockCacheGet.mock.calls.at(-1)![0]).toBe(runKey);
+
+        await peekMacroBriefingCache(SNAP);
+        expect(mockCacheGet.mock.calls.at(-1)![0]).toBe(baseKey);
     });
 });

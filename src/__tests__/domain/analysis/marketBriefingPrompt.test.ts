@@ -465,3 +465,27 @@ describe('buildMarketBriefingPrompt — sector rank + breadth + spread', () => {
         );
     });
 });
+
+describe('buildMarketBriefingPrompt market-context block', () => {
+    const context = { marketLabel: '미국 증시', volatility: null } as const;
+    const BLOCK =
+        '## Market Expectations For Upcoming Events (context only)\n- FOMC';
+
+    it('is byte-identical to the prompt without a block when the block is omitted or empty', () => {
+        const base = buildMarketBriefingPromptRaw([], [], context);
+        expect(
+            buildMarketBriefingPromptRaw([], [], context, undefined)
+        ).toEqual(base);
+        expect(buildMarketBriefingPromptRaw([], [], context, '')).toEqual(base);
+    });
+
+    it('prints the block last in dynamic', () => {
+        const { dynamic } = buildMarketBriefingPromptRaw(
+            [],
+            [],
+            context,
+            BLOCK
+        );
+        expect(dynamic.endsWith(`\n\n${BLOCK}`)).toBe(true);
+    });
+});

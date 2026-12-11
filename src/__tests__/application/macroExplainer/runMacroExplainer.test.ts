@@ -88,6 +88,23 @@ describe('runMacroExplainer', () => {
         );
     });
 
+    it('writes and verifies an issue article with the issue section plan, from the issue brief and the documents', async () => {
+        script([draftReply()], [verifyReply(GOOD_SENTENCE_COUNT)]);
+
+        const result = await runMacroExplainer({
+            ...EXPLAINER_INPUT,
+            kind: 'issue',
+            topic: { titleKo: '기준금리 유지' },
+            relatedIssue: { title: '기준금리 유지', summary: '연 2.50%예요.' },
+        });
+
+        expect(result.status).toBe('verified');
+        const [write] = callsOf('macro:explainer');
+        expect(write.prompt).toContain('# Section plan (issue)');
+        expect(write.prompt).toContain('- kind: issue');
+        expect(write.prompt).toContain('연 2.50%예요.');
+    });
+
     it('rejects when one sentence is unsupported, and says which', async () => {
         script(
             [draftReply()],

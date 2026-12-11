@@ -102,6 +102,10 @@ function formatIndexAverageChange(indices: readonly MarketIndexData[]): string {
  * @param sectors - Quoted sector ETFs.
  * @param context - Which market these rows describe, and its volatility
  *   reading if one exists.
+ * @param marketContextBlock - Pre-rendered market-context block
+ *   (`renderAnalysisMarketContext`, kind `briefing`): the next FOMC / CPI odds with
+ *   their source labels. Printed last. Omitted or `''`: byte-identical to a prompt
+ *   built without it.
  * @returns `{ stable, dynamic }` ready to be dispatched to the LLM worker.
  *
  * @see normalizeMarketBriefing
@@ -109,7 +113,8 @@ function formatIndexAverageChange(indices: readonly MarketIndexData[]): string {
 export function buildMarketBriefingPrompt(
     indices: MarketIndexData[],
     sectors: MarketSectorData[],
-    context: MarketBriefingContext
+    context: MarketBriefingContext,
+    marketContextBlock?: string
 ): AssembledPrompt {
     const indexLines = indices
         .map(i => {
@@ -217,7 +222,7 @@ ${indexAverageLine}
 섹터 등락률 (rank #1 = 최고 상승):
 ${sectorLines}
 ${breadthLine}
-${spreadLine}`;
+${spreadLine}${marketContextBlock ? `\n\n${marketContextBlock}` : ''}`;
 
     // `stable` is empty — this builder has no skills and no other
     // catalog-level knowledge to cache.

@@ -10,9 +10,15 @@ import type { EconomySnapshot } from '@/domain/types';
  * impact 재분류가 일어나면 해시가 바뀌어 stale briefing이 살아남지 않는다.
  * name/date 기준 정렬로 배열 순서 무관 + submit write 키 == peek read 키 보장.
  *
+ * `marketContextFingerprint`는 렌더된 시장 컨텍스트 블록의 digest다. 있을 때만 키에 접어,
+ * 블록이 없는 호출의 키는 이 옵션이 생기기 전과 같다.
+ *
  * @returns 16자 소문자 hex.
  */
-export function hashMacroBriefingInput(snapshot: EconomySnapshot): string {
+export function hashMacroBriefingInput(
+    snapshot: EconomySnapshot,
+    marketContextFingerprint?: string
+): string {
     const indicators = snapshot.indicators
         .map(i => ({ name: i.name, value: i.latest?.value ?? null }))
         .toSorted((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -40,6 +46,13 @@ export function hashMacroBriefingInput(snapshot: EconomySnapshot): string {
                   year10: snapshot.treasury.year10,
               };
     return hashAnalysisInput(
-        JSON.stringify({ indicators, treasury, calendar })
+        JSON.stringify({
+            indicators,
+            treasury,
+            calendar,
+            ...(marketContextFingerprint === undefined
+                ? {}
+                : { marketContext: marketContextFingerprint }),
+        })
     );
 }

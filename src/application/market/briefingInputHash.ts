@@ -49,12 +49,16 @@ export function quantizeForBriefingKey(
  * @param indices - Quoted market indices.
  * @param sectors - Quoted sector ETFs.
  * @param context - Market label + volatility reading; both change the prompt.
+ * @param marketContextFingerprint - Digest of the rendered market-context block
+ *   (`prepareAnalysisMarketContext`). Folded in only when defined, so a key without
+ *   a block is the key it was before the option existed.
  * @returns 16-character lowercase hex string.
  */
 export function hashBriefingInput(
     indices: readonly MarketIndexData[],
     sectors: readonly MarketSectorData[],
-    context: MarketBriefingContext
+    context: MarketBriefingContext,
+    marketContextFingerprint?: string
 ): string {
     // Pin the locale: a locale-free `localeCompare` is environment-dependent and
     // would produce a different sort order — and therefore a different hash — per
@@ -102,6 +106,9 @@ export function hashBriefingInput(
                       ),
                   }
                 : null,
+            ...(marketContextFingerprint === undefined
+                ? {}
+                : { marketContext: marketContextFingerprint }),
         })
     );
 }
