@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.13.1](https://github.com/y0ngha/siglens-core/compare/v3.13.0...v3.13.1) (2026-12-11)
+
+### Bug Fixes
+
+* 이슈 브리핑이 같은 지표의 수치를 하나만 쓰고 검수가 여러 값을 잡게 한다 ([#467](https://github.com/y0ngha/siglens-core/issues/467)) ([d540e3c](https://github.com/y0ngha/siglens-core/commit/d540e3c5fdcacb84642c940fd8aec6b3da6a7e28)), closes [#466](https://github.com/y0ngha/siglens-core/issues/466)
+
 # [3.13.0](https://github.com/y0ngha/siglens-core/compare/v3.12.2...v3.13.0) (2026-12-11)
 
 ### Bug Fixes
