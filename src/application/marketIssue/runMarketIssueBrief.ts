@@ -51,7 +51,9 @@ const UNUSABLE_DRAFT_ISSUE: MarketIssueBriefIssue = {
  * Applies the "drop the field, not the brief" rule: the implication's own check
  * issues and the reviewer's `koreaImplication` issues are taken out of the
  * brief's verdict. When any exists, the field is removed from the draft. A review
- * whose only issues were the implication's counts as `pass`.
+ * whose only issues were the implication's counts as `pass`. A reviewer
+ * `koreaImplication` issue on a draft that has no such field is filtered out the
+ * same way, since a rewrite cannot fix it.
  */
 function settleKoreaImplication(
     brief: MarketIssueBrief,
@@ -65,25 +67,33 @@ function settleKoreaImplication(
     const reviewKorea = review.issues.filter(
         issue => issue.where === 'koreaImplication'
     );
-    const checkKorea = checkKoreaImplication(brief, input);
-    const issues = [...checkKorea, ...reviewKorea];
-    if (brief.koreaImplication === undefined || issues.length === 0) {
-        // A reviewer issue about a field the draft has not is still the reviewer's verdict; nothing to drop.
-        return { brief, review, dropped: undefined };
-    }
-    const { koreaImplication, ...rest } = brief;
     const others = review.issues.filter(
         issue => issue.where !== 'koreaImplication'
     );
+    // Verdict once the implication's issues are taken out: pass only when they were the sole reason to fail.
+    const settledReview: MarketIssueBriefReview = {
+        verdict:
+            reviewKorea.length > 0 && others.length === 0
+                ? 'pass'
+                : review.verdict,
+        issues: others,
+    };
+    if (brief.koreaImplication === undefined) {
+        // The draft has no field, so a reviewer issue about it cannot be fixed by a rewrite; drop it instead of retrying.
+        return {
+            brief,
+            review: reviewKorea.length > 0 ? settledReview : review,
+            dropped: undefined,
+        };
+    }
+    const issues = [...checkKoreaImplication(brief, input), ...reviewKorea];
+    if (issues.length === 0) {
+        return { brief, review, dropped: undefined };
+    }
+    const { koreaImplication, ...rest } = brief;
     return {
         brief: rest,
-        review: {
-            verdict:
-                reviewKorea.length > 0 && others.length === 0
-                    ? 'pass'
-                    : review.verdict,
-            issues: others,
-        },
+        review: settledReview,
         dropped: { text: koreaImplication, issues },
     };
 }

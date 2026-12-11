@@ -54,7 +54,7 @@ const KOREA_FIELD_REASON =
  */
 const KOREA_FIELD_PHRASES: readonly RegExp[] = [
     /주목할\s?필요|유의해야|조심해야|대비해야|살펴볼\s?필요|관심을\s?가질/g,
-    /기회/g,
+    /기회(?:가|를|로)\s?(?:될|삼|잡)|기회(?:입니다|예요|이에요)/g,
     /(?:오를|떨어질|내릴|상승할|하락할)\s?수/g,
     /영향을\s?받을\s?수/g,
 ];

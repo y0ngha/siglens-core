@@ -212,6 +212,8 @@ describe('checkKoreaImplication', () => {
         '변동성에 조심해야 해요.',
         '하락에 대비해야 해요.',
         '저가 매수 기회예요.',
+        '이번 하락이 기회가 될 수 있어요.',
+        '이 흐름을 기회로 삼아요.',
         '코스피가 오를 수 있어요.',
         '원화가 떨어질 수 있어요.',
         '금리가 내릴 수 있어요.',
@@ -222,6 +224,13 @@ describe('checkKoreaImplication', () => {
         '국내 투자자도 관심을 가질 만해요.',
     ])('rejects the forecast or advice wording in %s', text => {
         expect(korea(text).length).toBeGreaterThan(0);
+    });
+
+    it.each([
+        '기회비용이 커졌다고 보도했어요.',
+        '투자 기회가 없었다고 전했어요.',
+    ])('lets the neutral reporting in %s through', text => {
+        expect(korea(text)).toEqual([]);
     });
 
     it('counts a 요. split as two sentences and rejects a third', () => {

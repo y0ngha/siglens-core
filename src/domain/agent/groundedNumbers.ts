@@ -323,8 +323,11 @@ function directionAfter(answer: string, end: number): Direction | undefined {
  *
  * The magnitude rule never overrides a direction word that contradicts the
  * tool's sign: "2.89% 올랐어요" is not grounded by a tool -2.89 (a rise word
- * after the token, a negative value). {@link restrictByDirection} applies the
- * same check to a positive tool value and a fall word.
+ * after the token, a negative value). The reverse is deliberately NOT checked:
+ * a fall word after a positive tool value ("영업이익률이 15%로 떨어졌어요" with
+ * 0.15) is a level, not a move, and stays grounded. A direction word only ever
+ * decides between signed candidates of the same magnitude, and a positive
+ * match never needs it.
  */
 function isGroundedMagnitude(
     parsed: ParsedNumber,
@@ -336,20 +339,6 @@ function isGroundedMagnitude(
         direction !== 'rise' &&
         toolNumbers.some(n => n < 0 && roundsTo(-n, parsed))
     );
-}
-
-/**
- * Drops the tool numbers a stated direction contradicts: a fall word ("내린")
- * cannot be backed by a positive tool value. Only for an unsigned "%" token;
- * a signed token already carries its own direction.
- */
-function restrictByDirection(
-    parsed: ParsedNumber,
-    toolNumbers: readonly number[],
-    direction: Direction | undefined
-): readonly number[] {
-    if (parsed.signed || direction !== 'fall') return toolNumbers;
-    return toolNumbers.filter(n => n <= 0);
 }
 
 /**
@@ -427,16 +416,14 @@ function isGroundedPercent(
     percentFractionToolNumbers: readonly number[],
     direction: Direction | undefined
 ): boolean {
-    const direct = restrictByDirection(parsed, toolNumbers, direction);
-    const fractions = restrictByDirection(
-        parsed,
-        percentFractionToolNumbers,
-        direction
-    );
     return (
-        isGrounded(parsed, direct) ||
+        isGrounded(parsed, toolNumbers) ||
         isGroundedMagnitude(parsed, toolNumbers, direction) ||
-        isGroundedWithUnit(parsed, PERCENT_FRACTION_UNIT, fractions) ||
+        isGroundedWithUnit(
+            parsed,
+            PERCENT_FRACTION_UNIT,
+            percentFractionToolNumbers
+        ) ||
         isGroundedMagnitude(
             parsed,
             percentFractionToolNumbers.map(n => n / PERCENT_FRACTION_UNIT),

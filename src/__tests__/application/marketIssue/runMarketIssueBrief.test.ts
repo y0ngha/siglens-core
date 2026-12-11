@@ -175,19 +175,16 @@ describe('runMarketIssueBrief', () => {
             expect(first.review?.verdict).toBe('fail');
         });
 
-        it('keeps a reviewer implication issue on a draft without the field as the reviewer verdict (nothing to drop), so it rewrites', async () => {
-            script([briefReply(), briefReply()], [KOREA_FAIL, PASS]);
+        it('filters a reviewer implication issue on a draft without the field, so it passes without a rewrite', async () => {
+            script([briefReply()], [KOREA_FAIL]);
 
             const result = await runMarketIssueBrief(BRIEF_INPUT);
 
             expect(result.status).toBe('published');
-            expect(callsOf('market:issue-brief')).toHaveLength(2);
+            expect(callsOf('market:issue-brief')).toHaveLength(1);
             const [first] = result.verification.attempts;
             expect(first.droppedKoreaImplication).toBeUndefined();
-            expect(first.review?.verdict).toBe('fail');
-            expect(first.review?.issues.map(i => i.where)).toEqual([
-                'koreaImplication',
-            ]);
+            expect(first.review).toEqual({ verdict: 'pass', issues: [] });
         });
 
         it('publishes a brief with no implication when the model returns null', async () => {

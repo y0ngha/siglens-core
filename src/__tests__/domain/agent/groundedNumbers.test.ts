@@ -467,16 +467,32 @@ describe('findUngroundedNumbers', () => {
                     findUngroundedNumbers(answer, ['{"changePct":-2.89}'])
                 ).toEqual(['2.89%']);
             }
-            for (const answer of [
-                '2.89% 내렸어요',
-                '2.89% 하락했어요',
-                '2.89% 떨어졌어요',
-                '2.89% 줄어든 채 마감했어요',
-            ]) {
-                expect(
-                    findUngroundedNumbers(answer, ['{"changePct":2.89}'])
-                ).toEqual(['2.89%']);
-            }
+        });
+
+        it('하락어가 수준(level) 값 뒤에 와도 양수 도구 값은 근거로 본다', () => {
+            expect(
+                findUngroundedNumbers('영업이익률이 15%로 떨어졌어요', [
+                    '{"operatingMargin":0.15}',
+                ])
+            ).toEqual([]);
+            expect(
+                findUngroundedNumbers('영업이익률이 15%로 떨어졌어요', [
+                    '{"operatingMargin":15}',
+                ])
+            ).toEqual([]);
+            expect(
+                findUngroundedNumbers('점유율이 30%까지 내려갔어요', [
+                    '{"share":30}',
+                ])
+            ).toEqual([]);
+        });
+
+        it('같은 크기의 음수·양수 도구 값이 함께 있으면 하락어가 있어도 근거로 본다', () => {
+            expect(
+                findUngroundedNumbers('영업이익률이 15%로 떨어졌어요', [
+                    '{"change":-15,"margin":15}',
+                ])
+            ).toEqual([]);
         });
 
         it('방향어가 같은 절 밖이면 크기 근거를 막지 않는다', () => {
