@@ -292,9 +292,27 @@ describe('market issue brief prompts', () => {
         expect(dynamic).toContain('- event key: (none)');
     });
 
-    it('pins the prompt versions of the Korea implication scope release', () => {
-        expect(MARKET_ISSUE_BRIEF_PROMPT_VERSION).toBe('2026-12-11.7');
-        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-11.7');
+    it('pins the prompt versions of the one-figure-per-metric release', () => {
+        expect(MARKET_ISSUE_BRIEF_PROMPT_VERSION).toBe('2026-12-11.8');
+        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-11.8');
+    });
+
+    it('the writer asks for one figure per metric and the reviewer reports extra values', () => {
+        const writer = buildMarketIssueBriefPrompt(BRIEF_INPUT).system;
+        const reviewer = buildMarketIssueBriefReviewPrompt(
+            BRIEF_INPUT,
+            GOOD_BRIEF
+        ).system;
+
+        expect(writer).toContain('One figure per metric.');
+        expect(writer).toContain('the latest or closing one');
+        expect(writer).toContain(
+            'Never list several values of the same metric'
+        );
+        expect(reviewer).toContain('number, several figures');
+        expect(reviewer).toContain(
+            'lists two or more different values of the same metric'
+        );
     });
 
     it('the writer system text is identical for every issue and defers koreaImplication to the request', () => {
