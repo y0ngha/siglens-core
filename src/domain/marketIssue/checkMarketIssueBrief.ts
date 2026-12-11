@@ -1,4 +1,7 @@
-import { writingIssues } from '@/domain/articleWriting/writingRules';
+import {
+    splitSentences,
+    writingIssues,
+} from '@/domain/articleWriting/writingRules';
 import type {
     MarketIssueBrief,
     MarketIssueBriefCheck,
@@ -40,6 +43,92 @@ function structureIssues(brief: MarketIssueBrief): MarketIssueBriefIssue[] {
     return issues;
 }
 
+const KOREA_FIELD_REASON =
+    'The Korea implication only describes a link the input carries; no advice, forecast or boilerplate wording.';
+
+/**
+ * Wording only the Korea implication rejects. The summary may say what an
+ * article reports, but the implication has no source of its own, so advice,
+ * forecast and hedged "may affect" boilerplate there is a general-knowledge
+ * filler the input cannot ground.
+ */
+const KOREA_FIELD_PHRASES: readonly RegExp[] = [
+    /주목할\s?필요|유의해야|조심해야|대비해야|살펴볼\s?필요|관심을\s?가질/g,
+    /기회/g,
+    /(?:오를|떨어질|내릴|상승할|하락할)\s?수/g,
+    /영향을\s?받을\s?수/g,
+];
+
+function koreaFieldPhraseIssues(
+    unit: TextUnit<MarketIssueBriefLocation>
+): MarketIssueBriefIssue[] {
+    return KOREA_FIELD_PHRASES.flatMap(pattern =>
+        [...unit.text.matchAll(pattern)].map(
+            (match): MarketIssueBriefIssue => ({
+                where: 'koreaImplication',
+                kind: 'advice_or_prediction',
+                excerpt: unit.text.slice(
+                    Math.max(0, match.index - 8),
+                    match.index + match[0].length + 8
+                ),
+                reason: KOREA_FIELD_REASON,
+            })
+        )
+    );
+}
+
+/** Most sentences the Korea implication may have. */
+export const MARKET_ISSUE_BRIEF_KOREA_MAX_SENTENCES = 2;
+
+/**
+ * Deterministic checks over the optional `koreaImplication` of a brief, with the
+ * same text checks as the summary (ungrounded numbers, quotes, banned phrases,
+ * 합니다체, writing rules), a field-only rule set that rejects advice, forecast
+ * and boilerplate wording (`주목할 필요`, `오를 수`, `영향을 받을 수`, `기회` ...) and at most
+ * {@link MARKET_ISSUE_BRIEF_KOREA_MAX_SENTENCES} sentences. It is kept apart from
+ * {@link checkMarketIssueBrief} on purpose: a failing implication drops the field
+ * and never fails the brief, so the caller drops it when this returns any issue.
+ *
+ * @param brief - The draft; its `sourceIds` are the ones the implication cites.
+ * @param input - The data the draft was written from.
+ * @returns The issues of the implication; empty when it is absent or clean.
+ */
+export function checkKoreaImplication(
+    brief: MarketIssueBrief,
+    input: MarketIssueBriefInput
+): MarketIssueBriefIssue[] {
+    const text = brief.koreaImplication;
+    if (text === undefined) return [];
+    const inputJson = JSON.stringify(input);
+    const unit: TextUnit<MarketIssueBriefLocation> = {
+        where: 'koreaImplication',
+        text,
+        sourceIds: brief.sourceIds,
+    };
+    const count = splitSentences(text).length;
+    const tooLong: MarketIssueBriefIssue[] =
+        count > MARKET_ISSUE_BRIEF_KOREA_MAX_SENTENCES
+            ? [
+                  {
+                      where: 'koreaImplication',
+                      kind: 'other',
+                      excerpt: text.slice(0, 40),
+                      reason: `The Korea implication has ${count} sentences; it may have at most ${MARKET_ISSUE_BRIEF_KOREA_MAX_SENTENCES}.`,
+                  },
+              ]
+            : [];
+    return [
+        ...tooLong,
+        ...numberIssues(unit, [inputJson, negativeMagnitudes(inputJson)]),
+        ...quoteIssues(unit),
+        ...sourceIssues(unit, new Set(input.articles.map(a => a.id))),
+        ...phraseIssues(unit),
+        ...koreaFieldPhraseIssues(unit),
+        ...formalEndingIssues(unit),
+        ...writingIssues(unit),
+    ];
+}
+
 /**
  * Deterministic checks over an issue brief, before the reviewer sees it. Reuses
  * the market wrap's checks on the title and the summary:
@@ -57,6 +146,8 @@ function structureIssues(brief: MarketIssueBrief): MarketIssueBriefIssue[] {
  * and, for the brief as a whole, a title over
  * {@link MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH} characters and an empty
  * `sourceIds`.
+ *
+ * `koreaImplication` is not checked here; see {@link checkKoreaImplication}.
  *
  * It does not judge whether a cause is true or an article supports a sentence;
  * that is the reviewer's job.

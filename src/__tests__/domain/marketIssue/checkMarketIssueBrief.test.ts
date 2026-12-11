@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketIssueBrief } from '@/domain/marketIssue/briefTypes';
 import {
+    checkKoreaImplication,
     checkMarketIssueBrief,
     MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH,
 } from '@/domain/marketIssue/checkMarketIssueBrief';
@@ -175,5 +176,127 @@ describe('checkMarketIssueBrief', () => {
             check({ title: '가'.repeat(MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH) })
                 .ok
         ).toBe(true);
+    });
+});
+
+describe('checkKoreaImplication', () => {
+    const korea = (koreaImplication: string | undefined) =>
+        checkKoreaImplication({ ...GOOD_BRIEF, koreaImplication }, BRIEF_INPUT);
+
+    it('has nothing to report when the field is absent', () => {
+        expect(checkKoreaImplication(GOOD_BRIEF, BRIEF_INPUT)).toEqual([]);
+        expect(korea(undefined)).toEqual([]);
+    });
+
+    it('accepts one or two grounded, descriptive 해요체 sentences', () => {
+        expect(
+            korea('S&P 500 선물이 0.9% 내려서 국내 증시 선물도 같이 내렸어요.')
+        ).toEqual([]);
+        expect(
+            korea(
+                '국내 상장 기술주도 같은 흐름에 노출되는 편이에요. 원화 환율과도 연결돼요.'
+            )
+        ).toEqual([]);
+    });
+
+    it('rejects an implication that hedges with "영향을 받을 수 있어요"', () => {
+        expect(korea('국내 증시도 영향을 받을 수 있어요.')[0]).toMatchObject({
+            where: 'koreaImplication',
+            kind: 'advice_or_prediction',
+        });
+    });
+
+    it.each([
+        '주목할 필요가 있어요.',
+        '환율 변동에 유의해야 해요.',
+        '변동성에 조심해야 해요.',
+        '하락에 대비해야 해요.',
+        '저가 매수 기회예요.',
+        '코스피가 오를 수 있어요.',
+        '원화가 떨어질 수 있어요.',
+        '금리가 내릴 수 있어요.',
+        '수출주가 상승할 수 있어요.',
+        '지수가 하락할 수 있어요.',
+        '국내 증시도 영향을 받을 수 있어요.',
+        '환율 흐름을 살펴볼 필요가 있어요.',
+        '국내 투자자도 관심을 가질 만해요.',
+    ])('rejects the forecast or advice wording in %s', text => {
+        expect(korea(text).length).toBeGreaterThan(0);
+    });
+
+    it('counts a 요. split as two sentences and rejects a third', () => {
+        expect(korea('원화가 약해졌어요. 국내 증시도 같이 내렸어요.')).toEqual(
+            []
+        );
+        expect(
+            korea('원화가 약해졌어요. 국내 증시도 내렸어요. 수출주도 내렸어요.')
+                .length
+        ).toBeGreaterThan(0);
+    });
+
+    it('is not part of checkMarketIssueBrief, so a bad implication never fails the brief', () => {
+        const brief = {
+            ...GOOD_BRIEF,
+            koreaImplication: '지금은 매수 추천이에요.',
+        };
+
+        expect(checkMarketIssueBrief(brief, BRIEF_INPUT).ok).toBe(true);
+        expect(
+            checkKoreaImplication(brief, BRIEF_INPUT).length
+        ).toBeGreaterThan(0);
+    });
+
+    it('reports a number the input does not print', () => {
+        const issues = korea('코스피도 3.5% 내렸어요.');
+
+        expect(issues).toEqual([
+            expect.objectContaining({
+                where: 'koreaImplication',
+                kind: 'number',
+                excerpt: '3.5%',
+            }),
+        ]);
+    });
+
+    it('reports advice and predictions', () => {
+        expect(korea('지금은 매도 추천이에요.')[0]).toMatchObject({
+            where: 'koreaImplication',
+            kind: 'advice_or_prediction',
+        });
+        expect(korea('코스피도 곧 오를 거예요.')[0]).toMatchObject({
+            where: 'koreaImplication',
+            kind: 'advice_or_prediction',
+        });
+    });
+
+    it('reports 합니다체, quotes, em dashes and middle dots', () => {
+        const kinds = (text: string) => korea(text).map(i => i.kind);
+
+        expect(kinds('국내 증시도 영향을 받습니다.')).toContain('tone');
+        expect(kinds('국내 증시는 "흔들렸어요".')).toContain('other');
+        expect(kinds('국내 증시는 흔들렸어요! 원화도 약해졌어요.')).toContain(
+            'tone'
+        );
+        expect(kinds('반도체·자동차 업종이 노출돼요.')).toContain('tone');
+    });
+
+    it('reports more than two sentences, and an unknown source id', () => {
+        const three = korea(
+            '국내 증시도 영향을 받아요. 원화도 약해졌어요. 수출주가 노출돼요.'
+        );
+        expect(three.some(i => i.reason.includes('at most 2'))).toBe(true);
+
+        const unknown = checkKoreaImplication(
+            {
+                ...GOOD_BRIEF,
+                sourceIds: ['zz'],
+                koreaImplication: '국내 증시도 영향을 받아요.',
+            },
+            BRIEF_INPUT
+        );
+        expect(unknown[0]).toMatchObject({
+            where: 'koreaImplication',
+            kind: 'unsourced_cause',
+        });
     });
 });

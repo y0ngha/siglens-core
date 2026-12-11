@@ -793,7 +793,10 @@ export {
     MARKET_ISSUE_THRESHOLDS,
     MARKET_ISSUE_TOPICS,
 } from './domain/marketIssue/constants';
-export { checkMarketIssueBrief } from './domain/marketIssue/checkMarketIssueBrief';
+export {
+    checkKoreaImplication,
+    checkMarketIssueBrief,
+} from './domain/marketIssue/checkMarketIssueBrief';
 export { MARKET_ISSUE_BRIEF_PROMPT_VERSION } from './domain/marketIssue/marketIssueBriefPrompt';
 export { MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION } from './domain/marketIssue/marketIssueBriefReviewPrompt';
 export type {

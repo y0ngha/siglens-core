@@ -11,8 +11,9 @@ export const MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA = {
         title: { type: 'string' },
         summary: { type: 'string' },
         sourceIds: { type: 'array', items: { type: 'string' } },
+        koreaImplication: { type: ['string', 'null'] },
     },
-    required: ['title', 'summary', 'sourceIds'],
+    required: ['title', 'summary', 'sourceIds', 'koreaImplication'],
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;
 
@@ -29,7 +30,10 @@ export const MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA = {
             items: {
                 type: 'object',
                 properties: {
-                    where: { type: 'string', enum: ['title', 'summary'] },
+                    where: {
+                        type: 'string',
+                        enum: ['title', 'summary', 'koreaImplication'],
+                    },
                     kind: {
                         type: 'string',
                         enum: [...MARKET_WRAP_ISSUE_KINDS],

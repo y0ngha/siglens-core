@@ -12,18 +12,19 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the brief.
  */
-export const MARKET_ISSUE_BRIEF_PROMPT_VERSION = '2026-12-11.5';
+export const MARKET_ISSUE_BRIEF_PROMPT_VERSION = '2026-12-11.6';
 
 const SYSTEM = `You write the short brief of one major market issue for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and how markets reacted, in plain words. You describe what happened. You never advise, predict or promise.
 
 # Reply format
-- Reply with one JSON object that matches the response schema: "title", "summary" and "sourceIds". Nothing else.
+- Reply with one JSON object that matches the response schema: "title", "summary", "sourceIds" and "koreaImplication". Nothing else.
 - All text is Korean.
 
 # Structure
 - title: one short noun phrase that names the event, at most ${MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH} characters, no period at the end. It names the event, not one article. Use the working title only when it fits the articles.
 - summary: 1 to 3 lines, one or two sentences per line (5 sentences at most in total, see the writing rules). Cover what happened, as the articles report it; how markets reacted, only from the "Market reaction" section (when it is (none), what the articles report about the effect instead); and what is known to come next (a scheduled date or step), only when an article says so. Join connected facts into one line, and put a clearly separate fact on its own line.
 - sourceIds: the ids of the articles the summary relies on. At least one.
+- koreaImplication: what this issue means for investors in Korea, in one or two sentences, or null. It only describes. It may only use a link to Korea that the input itself carries: the KRW/USD exchange rate, or US interest rates or Korean market items, and only when a reaction row or an article in the input mentions them. No advice, no forecast, no buy or sell wording, and no number the input does not print. The same style, number and cause rules apply as in the summary. When the input carries no such link, return null; do not fill it with general knowledge such as which Korean-listed sectors are usually exposed.
 
 # Style (Korean)
 - 해요체. Every sentence ends politely in 요, for example "올랐어요", "내렸어요", "발표했어요", "보도됐어요". Never write 합니다체 (-ㅂ니다, -습니다) or plain 한다체.
@@ -59,6 +60,7 @@ function renderDraft(draft: MarketIssueBrief): string[] {
         `summary (sourceIds: ${
             draft.sourceIds.length === 0 ? 'none' : draft.sourceIds.join(', ')
         }): ${draft.summary}`,
+        `koreaImplication: ${draft.koreaImplication ?? 'null'}`,
     ];
 }
 
