@@ -8,6 +8,9 @@
 /** Which article of the day: the after-the-close wrap-up or the short pre-open one. */
 export type MarketWrapSession = 'close' | 'preopen';
 
+/** Which market an article is about. Absent on an input means `'us'`. */
+export type MarketWrapMarket = 'us' | 'kr';
+
 /** What one paragraph of the after-the-close article is about. */
 export type MarketWrapTopic =
     'drivers' | 'sectors_stocks' | 'macro' | 'expectations' | 'next_session';
@@ -92,6 +95,28 @@ export interface MarketWrapExpectation {
     readonly asOf: string;
     /** How much the market already reflects, already phrased, or `null`. Only for `'futures'`. */
     readonly reflection: string | null;
+    /**
+     * The calendar consensus of a macro release (what economists expect, for
+     * example `0.3%`), already formatted, or absent. The article writes it as
+     * 시장 예상치 beside the odds; it is not a probability, not what the odds
+     * imply and never priced in.
+     */
+    readonly estimate?: string | null;
+    /**
+     * How often the top bucket of this kind of expectation turned out right, as one
+     * finished line (for example `지난 6번 중 4번 가장 높은 구간이 맞았어요`), or absent.
+     * Counted by the consumer from its own stored results; the article may quote it
+     * and never computes, extends or applies it to this time.
+     */
+    readonly trackRecord?: string | null;
+}
+
+/** What the US session did overnight, as context for the Korean market. */
+export interface MarketWrapUsOvernight {
+    /** One-line recap of the US session, already phrased (numbers as displayed), or `null`. */
+    readonly summary: string | null;
+    /** US index and rate rows (S&P 500, 나스닥, 미국 10년 국채 금리...). */
+    readonly rows: readonly MarketWrapRow[];
 }
 
 /** An ongoing major market issue the consumer already tracks. */
@@ -109,6 +134,15 @@ export interface MarketWrapActiveIssue {
 export interface MarketWrapInput {
     /** Absent or `'close'`: the after-the-close wrap-up. The pre-open article takes {@link MarketWrapPreopenInput}. */
     readonly session?: 'close';
+    /**
+     * Absent or `'us'`: the U.S. wrap-up. `'kr'`: the Korean (KRX) wrap-up, written
+     * with its own prompts. `fx`, `investorFlows`, `futures` and `usOvernight` are
+     * for `'kr'` only (see `validateMarketWrapInput`). For `'kr'` the `indices`
+     * hold 코스피 and 코스닥 (and 코스피 200), the `sectors` the KRX sectors, the
+     * `treasury` the Korean bond yields when the consumer has them, the
+     * `releasedEvents` and `nextSession.economic` the Korean calendar.
+     */
+    readonly market?: MarketWrapMarket;
     /** Date label of the session, e.g. `12월 9일`. */
     readonly dateLabel: string;
     /** `true` when the regular session ended early. */
@@ -144,6 +178,18 @@ export interface MarketWrapInput {
      * issue's `summary`.
      */
     readonly activeIssues?: readonly MarketWrapActiveIssue[];
+    /** `'kr'` only. Exchange rates (원/달러, 원/엔...) with the day change. Absent or empty: no section. */
+    readonly fx?: readonly MarketWrapRow[];
+    /**
+     * `'kr'` only. Net buying by investor group (외국인, 기관, 개인) as the day's
+     * signed amount, for example `-3,200억원` (negative: net selling). Absent or
+     * empty: no section; the consumer may not have it.
+     */
+    readonly investorFlows?: readonly MarketWrapRow[];
+    /** `'kr'` only. KOSPI 200 futures against the previous close. Absent or empty: no section. */
+    readonly futures?: readonly MarketWrapRow[];
+    /** `'kr'` only. What the U.S. session did, as context (never a source for a cause). Absent: no section. */
+    readonly usOvernight?: MarketWrapUsOvernight;
 }
 
 /** Where the previous session closed, as one recap line. */
@@ -161,6 +207,14 @@ export interface MarketWrapPreviousClose {
  */
 export interface MarketWrapPreopenInput {
     readonly session: 'preopen';
+    /**
+     * Absent or `'us'`: the U.S. pre-open note. `'kr'`: the Korean one, written
+     * about 08:00 KST before the 09:00 open. For `'kr'`, `futures` are the KOSPI 200
+     * futures (night session or pre-open), `premarketMovers` the 08:00 pre-market
+     * movers when the consumer has them, and `today` the Korean schedule.
+     * `fx`, `investorFlows` and `usOvernight` are for `'kr'` only.
+     */
+    readonly market?: MarketWrapMarket;
     /** Date label of the session that is about to open, e.g. `12월 10일`. */
     readonly dateLabel: string;
     /** `true` when today's regular session ends early. */
@@ -186,6 +240,12 @@ export interface MarketWrapPreopenInput {
      * issue's `summary`.
      */
     readonly activeIssues?: readonly MarketWrapActiveIssue[];
+    /** `'kr'` only. Exchange rates with the change against the previous close. Absent or empty: no section. */
+    readonly fx?: readonly MarketWrapRow[];
+    /** `'kr'` only. Net buying of the previous session by investor group, signed. Absent or empty: no section. */
+    readonly investorFlows?: readonly MarketWrapRow[];
+    /** `'kr'` only. What the U.S. session did overnight, as context (never a source for a cause). Absent: no section. */
+    readonly usOvernight?: MarketWrapUsOvernight;
 }
 
 /** The input of either article. */
@@ -263,6 +323,20 @@ export interface MarketWrapCheck {
     /** `true` when {@link MarketWrapCheck.issues} is empty. */
     readonly ok: boolean;
     readonly issues: readonly MarketWrapIssue[];
+}
+
+/** What `validateMarketWrapInput` found wrong with an input, before any model call. */
+export interface MarketWrapInputProblem {
+    /** Dotted path of the field, e.g. `indices` or `fx`. */
+    readonly field: string;
+    readonly reason: string;
+    /**
+     * `'invalid_input'`: a mistake in the caller's code (a Korean-only field on a
+     * U.S. input, a blank `estimate` or `trackRecord`); `runMarketWrap` throws.
+     * `'missing_data'`: the day's data is incomplete (no index row, an empty row
+     * label or value); `runMarketWrap` returns `data_only` without a model call.
+     */
+    readonly kind: 'invalid_input' | 'missing_data';
 }
 
 /** @internal What to do with a checked and reviewed draft. */

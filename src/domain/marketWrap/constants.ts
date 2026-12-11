@@ -1,5 +1,6 @@
 import type {
     MarketWrapIssueKind,
+    MarketWrapMarket,
     MarketWrapPreopenTopic,
     MarketWrapTopic,
 } from '@/domain/marketWrap/types';
@@ -49,3 +50,36 @@ export const MARKET_WRAP_ISSUE_KINDS: readonly MarketWrapIssueKind[] = [
     'writing',
     'other',
 ];
+
+/** IANA zone of the Korean exchange (KRX); it has no daylight saving time. */
+export const KR_MARKET_TIME_ZONE = 'Asia/Seoul';
+
+/**
+ * KRX regular-session open, minutes since midnight KST (09:00). Core carries no
+ * KRX holiday calendar, so a consumer builds its own `MarketSessionSpec` from
+ * these hours plus its holiday list and passes it to `getMarketWrapSessionGate`.
+ */
+export const KR_REGULAR_OPEN_MINUTE = 9 * 60;
+
+/** KRX regular-session close, minutes since midnight KST (15:30). */
+export const KR_REGULAR_CLOSE_MINUTE = 15 * 60 + 30;
+
+/** When each market's articles are due, in minutes. */
+export interface MarketWrapTiming {
+    /** The close article is due this long after the regular close. */
+    readonly closeDelayMinutes: number;
+    /** The pre-open note is due this long before the regular open. */
+    readonly preopenLeadMinutes: number;
+}
+
+/**
+ * Article timing per market: the close article 20 minutes after the close (the
+ * closing prices have settled), the U.S. pre-open note 90 minutes before the open
+ * and the Korean one 60 minutes before it (about 08:00 KST).
+ */
+export const MARKET_WRAP_TIMING: Readonly<
+    Record<MarketWrapMarket, MarketWrapTiming>
+> = {
+    us: { closeDelayMinutes: 20, preopenLeadMinutes: 90 },
+    kr: { closeDelayMinutes: 20, preopenLeadMinutes: 60 },
+};

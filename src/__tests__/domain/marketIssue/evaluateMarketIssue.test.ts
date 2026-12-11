@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    MARKET_ISSUE_KR_ONLY_METRICS,
     MARKET_ISSUE_THRESHOLDS,
     MARKET_ISSUE_TOPICS,
 } from '@/domain/marketIssue/constants';
@@ -205,7 +206,10 @@ describe('evaluateMarketIssue: confirmation gate', () => {
 describe('evaluateMarketIssue: reaction gate', () => {
     // Just under and exactly at each threshold; us10y is in basis points, vix only counts upward.
     const T = MARKET_ISSUE_THRESHOLDS.reaction;
-    const metrics = Object.keys(T) as MarketIssueReactionMetric[];
+    // kospi and kosdaq are read for market 'kr' only (evaluateMarketIssueKr.test.ts)
+    const metrics = (Object.keys(T) as MarketIssueReactionMetric[]).filter(
+        metric => !MARKET_ISSUE_KR_ONLY_METRICS.includes(metric)
+    );
 
     it.each(metrics)(
         '%s passes at its threshold and fails just under it',

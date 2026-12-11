@@ -9,6 +9,23 @@ import type {
 import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
 import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
 import {
+    buildMarketPreopenKrPrompt,
+    MARKET_PREOPEN_KR_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketPreopenKrPrompt';
+import {
+    buildMarketPreopenKrReviewPrompt,
+    MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketPreopenKrReviewPrompt';
+import {
+    buildMarketWrapKrPrompt,
+    MARKET_WRAP_KR_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketWrapKrPrompt';
+import {
+    buildMarketWrapKrReviewPrompt,
+    MARKET_WRAP_KR_REVIEW_PROMPT_VERSION,
+} from '@/domain/marketWrap/marketWrapKrReviewPrompt';
+import { validateMarketWrapInput } from '@/domain/marketWrap/validateMarketWrapInput';
+import {
     buildMarketPreopenPrompt,
     MARKET_PREOPEN_PROMPT_VERSION,
 } from '@/domain/marketWrap/marketPreopenPrompt';
@@ -35,6 +52,7 @@ import type {
     MarketWrapInput,
     MarketWrapIssue,
     MarketWrapAnyNarrative,
+    MarketWrapMarket,
     MarketWrapPreopenInput,
     MarketWrapPrompt,
     MarketWrapReview,
@@ -68,6 +86,7 @@ const PREOPEN_UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
 /** What differs between the two articles: prompts, schema, topics, versions, ids. */
 interface SessionRoute {
     readonly session: MarketWrapSession;
+    readonly market: MarketWrapMarket;
     readonly writePrompt: (
         previousIssues: readonly MarketWrapIssue[] | undefined,
         previousDraft: MarketWrapAnyNarrative | undefined
@@ -83,8 +102,27 @@ interface SessionRoute {
 }
 
 function closeRoute(input: MarketWrapInput): SessionRoute {
+    if (input.market === 'kr') {
+        return {
+            session: 'close',
+            market: 'kr',
+            writePrompt: (issues, draft) =>
+                buildMarketWrapKrPrompt(input, issues, draft),
+            reviewPrompt: narrative =>
+                buildMarketWrapKrReviewPrompt(input, narrative),
+            writeSchema: MARKET_WRAP_RESPONSE_SCHEMA,
+            writeCorrelationId: WRITE_CORRELATION_ID,
+            reviewCorrelationId: REVIEW_CORRELATION_ID,
+            unusableDraftIssue: UNUSABLE_DRAFT_ISSUE,
+            promptVersions: {
+                write: MARKET_WRAP_KR_PROMPT_VERSION,
+                review: MARKET_WRAP_KR_REVIEW_PROMPT_VERSION,
+            },
+        };
+    }
     return {
         session: 'close',
+        market: 'us',
         writePrompt: (issues, draft) =>
             buildMarketWrapPrompt(input, issues, draft),
         reviewPrompt: narrative =>
@@ -101,8 +139,27 @@ function closeRoute(input: MarketWrapInput): SessionRoute {
 }
 
 function preopenRoute(input: MarketWrapPreopenInput): SessionRoute {
+    if (input.market === 'kr') {
+        return {
+            session: 'preopen',
+            market: 'kr',
+            writePrompt: (issues, draft) =>
+                buildMarketPreopenKrPrompt(input, issues, draft),
+            reviewPrompt: narrative =>
+                buildMarketPreopenKrReviewPrompt(input, narrative),
+            writeSchema: MARKET_PREOPEN_RESPONSE_SCHEMA,
+            writeCorrelationId: PREOPEN_WRITE_CORRELATION_ID,
+            reviewCorrelationId: PREOPEN_REVIEW_CORRELATION_ID,
+            unusableDraftIssue: PREOPEN_UNUSABLE_DRAFT_ISSUE,
+            promptVersions: {
+                write: MARKET_PREOPEN_KR_PROMPT_VERSION,
+                review: MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION,
+            },
+        };
+    }
     return {
         session: 'preopen',
+        market: 'us',
         writePrompt: (issues, draft) =>
             buildMarketPreopenPrompt(input, issues, draft),
         reviewPrompt: narrative =>
@@ -176,12 +233,25 @@ async function runAttempt(
  * and `expectations`, and the same call shape, check, review and rewrite loop.
  * Without `session` (or `'close'`) the behaviour is the after-the-close one.
  *
+ * `input.market: 'kr'` writes the Korean (KRX) article with its own four prompts and
+ * versions (`MARKET_WRAP_KR_PROMPT_VERSION`, `MARKET_WRAP_KR_REVIEW_PROMPT_VERSION`,
+ * `MARKET_PREOPEN_KR_PROMPT_VERSION`, `MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION`); the
+ * topics, schema, check, review and rewrite loop are the same as the U.S. ones.
+ *
  * @param input - The session data, display-ready. Every number the narrative may
  * contain must be printed in it. `session: 'preopen'` selects the pre-open note.
  * @param options - `signal` aborts the in-flight call.
  * @returns The session, status, narrative, per-attempt verification, model and prompt
  * versions.
- * @throws If the AI provider call fails (network, 5xx, abort, missing server key).
+ * An input whose day data is incomplete (a Korean close with no index row, a
+ * pre-open with neither futures nor a U.S. overnight context, a row with an empty
+ * label or value; `MarketWrapInputProblem.kind === 'missing_data'`) is an
+ * operational gap, not a bug: no model is called and the result is `data_only`
+ * with no attempts, so the caller publishes the tables.
+ *
+ * @throws If the input is a programmer error (`kind: 'invalid_input'`: a
+ * Korean-only field on a U.S. input, a blank `estimate` or `trackRecord` string)
+ * or the AI provider call fails (network, 5xx, abort, missing server key).
  */
 export async function runMarketWrap(
     input: MarketWrapInput,
@@ -199,18 +269,38 @@ export async function runMarketWrap(
     input: MarketWrapSessionInput,
     options: RunMarketWrapOptions = {}
 ): Promise<RunMarketWrapResult<MarketWrapSession>> {
+    const problems = validateMarketWrapInput(input);
+    const programmerErrors = problems.filter(p => p.kind === 'invalid_input');
+    if (programmerErrors.length > 0) {
+        throw new Error(
+            `Invalid market wrap input: ${programmerErrors
+                .map(p => `${p.field} (${p.reason})`)
+                .join('; ')}`
+        );
+    }
     const attempts: MarketWrapAttempt<MarketWrapSession>[] = [];
     let previousIssues: readonly MarketWrapIssue[] | undefined;
     let previousDraft: MarketWrapAnyNarrative | null = null;
     const route = routeOf(input);
     const meta: Pick<
         RunMarketWrapResult<MarketWrapSession>,
-        'session' | 'model' | 'promptVersions'
+        'session' | 'market' | 'model' | 'promptVersions'
     > = {
         session: route.session,
+        market: route.market,
         model: DEEPSEEK_V4_1_PRO_MODEL,
         promptVersions: route.promptVersions,
     };
+
+    // Incomplete data of the day is operational: publish the tables only, no model call.
+    if (problems.length > 0) {
+        return {
+            status: 'data_only',
+            narrative: null,
+            verification: { attempts },
+            ...meta,
+        };
+    }
 
     for (let round = 0; round < MAX_ATTEMPTS; round++) {
         const attempt = await runAttempt(

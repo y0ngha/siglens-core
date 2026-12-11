@@ -1,4 +1,5 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
+import { buildMarketPreopenKrPrompt } from '@/domain/marketWrap/marketPreopenKrPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
 import { renderDraft, renderIssue } from '@/domain/marketWrap/renderWrapDraft';
 import type {
@@ -97,6 +98,9 @@ export function buildMarketPreopenPrompt(
     previousIssues?: readonly MarketWrapIssue[],
     previousDraft?: MarketWrapAnyNarrative
 ): MarketWrapPrompt {
+    if (input.market === 'kr') {
+        return buildMarketPreopenKrPrompt(input, previousIssues, previousDraft);
+    }
     const lines = ['Write the pre-open note for the session below.', ''];
     if (previousIssues !== undefined && previousIssues.length > 0) {
         if (previousDraft !== undefined) {

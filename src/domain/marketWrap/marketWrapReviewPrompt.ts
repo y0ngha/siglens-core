@@ -1,4 +1,5 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
+import { buildMarketWrapKrReviewPrompt } from '@/domain/marketWrap/marketWrapKrReviewPrompt';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import type {
     MarketWrapInput,
@@ -59,6 +60,9 @@ export function buildMarketWrapReviewPrompt(
     input: MarketWrapInput,
     narrative: MarketWrapAnyNarrative
 ): MarketWrapPrompt {
+    if (input.market === 'kr') {
+        return buildMarketWrapKrReviewPrompt(input, narrative);
+    }
     const draft = [
         `summary: ${narrative.summary}`,
         ...narrative.paragraphs.map(

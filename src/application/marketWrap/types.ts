@@ -1,6 +1,7 @@
 import type {
     MarketWrapCheck,
     MarketWrapInput,
+    MarketWrapMarket,
     MarketWrapPreopenInput,
     MarketWrapNarrative,
     MarketWrapReview,
@@ -41,6 +42,8 @@ export interface MarketWrapPromptVersions {
 export interface RunMarketWrapResult<S extends MarketWrapSession = 'close'> {
     /** Which article was written: `'close'` for a {@link MarketWrapInput}, `'preopen'` for a {@link MarketWrapPreopenInput}. */
     readonly session: S;
+    /** Which market was written: `'kr'` for an input with `market: 'kr'`, otherwise `'us'`. */
+    readonly market: MarketWrapMarket;
     /** `published`: the narrative passed the check and the review. `data_only`: no draft passed, publish the tables only. */
     readonly status: 'published' | 'data_only';
     /** The approved narrative, or `null` for `data_only`. */

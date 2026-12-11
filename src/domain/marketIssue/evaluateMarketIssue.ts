@@ -1,5 +1,8 @@
 import { maxOf } from '@/domain/extent';
-import { MARKET_ISSUE_TOPICS } from '@/domain/marketIssue/constants';
+import {
+    MARKET_ISSUE_KR_ONLY_METRICS,
+    MARKET_ISSUE_TOPICS,
+} from '@/domain/marketIssue/constants';
 import { resolveMarketIssueThresholds } from '@/domain/marketIssue/resolveThresholds';
 import type {
     EvaluateMarketIssueInput,
@@ -79,6 +82,19 @@ function effectiveMarketsClosed(input: EvaluateMarketIssueInput): boolean {
 }
 
 /**
+ * Whether the evaluation reads this reaction: a `'us'` evaluation does not read the
+ * Korean cash-market indices, and with no market open only `btc` counts.
+ */
+function isReadMetric(
+    input: EvaluateMarketIssueInput,
+    reaction: MarketIssueReaction
+): boolean {
+    if (input.marketsClosed) return reaction.metric === 'btc';
+    if (input.market === 'kr') return true;
+    return !MARKET_ISSUE_KR_ONLY_METRICS.includes(reaction.metric);
+}
+
+/**
  * The strongest reaction as a multiple of its threshold. With no market open
  * only `btc` is read; a `crypto` topic issue reads only `btc`, against
  * `cryptoBtcReaction`, so an equity move of the same hour cannot confirm it.
@@ -103,7 +119,7 @@ function strongestReaction(
             );
     }
     return input.reactions
-        .filter(reaction => !input.marketsClosed || reaction.metric === 'btc')
+        .filter(reaction => isReadMetric(input, reaction))
         .reduce(
             (max, reaction) =>
                 Math.max(max, reactionRatio(reaction, thresholds)),
@@ -214,6 +230,12 @@ function nextStage(
  * the event ended: the verdict holds the previous stage, and only the caller's
  * 48-hours-without-articles rule retires the issue.
  *
+ * `input.market: 'kr'` swaps the reaction thresholds for the Korean ones (KOSPI and
+ * KOSDAQ 1.0% and 1.5%, KOSPI 200 futures 0.8%, won 0.5%; see
+ * `MARKET_ISSUE_KR_REACTION_THRESHOLDS`) and also reads the `kospi` and `kosdaq`
+ * reactions, which a `'us'` evaluation ignores. Topics, the outlet gate, the
+ * scheduled-event pass-through (a 금통위 meeting) and the stages are the same.
+ *
  * A `crypto` topic reads only `btc`, against `cryptoBtcReaction`, and is never
  * held back by `marketsClosed` (BTC trades around the clock).
  *
@@ -235,7 +257,10 @@ export function evaluateMarketIssue(
     input: EvaluateMarketIssueInput,
     thresholdOverrides?: MarketIssueThresholdOverrides
 ): MarketIssueEvaluation {
-    const thresholds = resolveMarketIssueThresholds(thresholdOverrides);
+    const thresholds = resolveMarketIssueThresholds(
+        thresholdOverrides,
+        input.market
+    );
     const strength = strongestReaction(input, thresholds);
     const reasons: string[] = [];
     const held = (verdict: MarketIssueVerdict): MarketIssueEvaluation => ({

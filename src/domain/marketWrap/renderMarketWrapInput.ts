@@ -5,6 +5,7 @@ import type {
     MarketWrapInput,
     MarketWrapRow,
     MarketWrapScheduleItem,
+    MarketWrapUsOvernight,
 } from '@/domain/marketWrap/types';
 
 /** @internal */
@@ -46,12 +47,44 @@ function renderReleasedEvents(input: MarketWrapInput): string[] {
     });
 }
 
+function isPrinted(text: string | null | undefined): text is string {
+    return text !== undefined && text !== null && text.trim() !== '';
+}
+
 function renderExpectation(expectation: MarketWrapExpectation): string {
     const reflection =
         expectation.reflection === null || expectation.sourceKind !== 'futures'
             ? ''
             : ` | reflection: ${expectation.reflection}`;
-    return `- ${expectation.label} (source kind: ${expectation.sourceKind}, as of ${expectation.asOf}): ${expectation.outcomes}${reflection}`;
+    const estimate = isPrinted(expectation.estimate)
+        ? ` | 시장 예상치 ${expectation.estimate}`
+        : '';
+    const trackRecord = isPrinted(expectation.trackRecord)
+        ? ` | 적중 기록: ${expectation.trackRecord}`
+        : '';
+    return `- ${expectation.label} (source kind: ${expectation.sourceKind}, as of ${expectation.asOf}): ${expectation.outcomes}${reflection}${estimate}${trackRecord}`;
+}
+
+/**
+ * The rules for the two optional figures of an expectation line. They travel with
+ * the data, printed only when some line carries the figure, so the system prompts
+ * and an input without them render as they always did (the active-issues pattern).
+ */
+function expectationFigureRules(
+    expectations: readonly MarketWrapExpectation[]
+): string[] {
+    const rules: string[] = [];
+    if (expectations.some(e => isPrinted(e.estimate))) {
+        rules.push(
+            "Rule: 시장 예상치 is the calendar consensus of that release (what economists expect). It is not a probability, not a futures reflection and not priced in. Write it as 시장 예상치 with the figure exactly as printed, on the line that prints it, beside that line's odds. Never subtract it from or compare it with an odds figure, never average or merge it with the odds, and never write it for a line that prints none."
+        );
+    }
+    if (expectations.some(e => isPrinted(e.trackRecord))) {
+        rules.push(
+            'Rule: 적중 기록 is a past count the site kept, not a forecast. Quote it only on the line that prints it, with every number exactly as printed. Never compute a rate, percentage or streak from it, never say the record will repeat or applies this time, and cite no record for a line that prints none.'
+        );
+    }
+    return rules;
 }
 
 /** The section is left out, not printed as `(none)`, so an input without expectations renders as it always did. */
@@ -62,7 +95,36 @@ export function renderExpectations(
     if (expectations.length === 0) return [];
     return [
         '## Market expectations (what each source says; not articles)',
+        ...expectationFigureRules(expectations),
         ...expectations.map(renderExpectation),
+        '',
+    ];
+}
+
+/**
+ * @internal
+ * A titled rows section that is left out when the rows are absent or empty, so an
+ * input without the field (every U.S. input) renders as it always did.
+ */
+export function renderOptionalRows(
+    heading: string,
+    rows: readonly MarketWrapRow[] | undefined
+): string[] {
+    if (rows === undefined || rows.length === 0) return [];
+    return [heading, ...renderRows(rows), ''];
+}
+
+/** @internal The U.S. overnight context of a Korean article, left out when absent or empty. */
+export function renderUsOvernight(
+    overnight: MarketWrapUsOvernight | undefined
+): string[] {
+    if (overnight === undefined) return [];
+    const summary = isPrinted(overnight.summary) ? [overnight.summary] : [];
+    if (summary.length === 0 && overnight.rows.length === 0) return [];
+    return [
+        '## U.S. session overnight (context only; not a source for a cause)',
+        ...summary,
+        ...overnight.rows.map(renderRow),
         '',
     ];
 }
@@ -145,18 +207,28 @@ export function renderArticles(
  * @returns The data block, without a trailing newline.
  */
 export function renderMarketWrapInput(input: MarketWrapInput): string {
+    const venue = input.market === 'kr' ? ' (KRX)' : '';
     const sessionLine = input.earlyClose
-        ? `Session: ${input.dateLabel}, the regular session ended early.`
-        : `Session: ${input.dateLabel}, a regular full session.`;
+        ? `Session: ${input.dateLabel}${venue}, the regular session ended early.`
+        : `Session: ${input.dateLabel}${venue}, a regular full session.`;
     return [
         sessionLine,
         '',
         '## Indices',
         ...renderRows(input.indices),
         '',
+        ...renderOptionalRows(
+            '## KOSPI 200 futures, change against the previous close',
+            input.futures
+        ),
         '## Sectors',
         ...renderRows(input.sectors),
         '',
+        ...renderOptionalRows(
+            '## Net buying by investor group (negative: net selling)',
+            input.investorFlows
+        ),
+        ...renderOptionalRows('## Exchange rates', input.fx),
         '## Other assets',
         ...renderRows(input.assets),
         '',
@@ -177,6 +249,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         ...renderExpectations(input),
         ...renderMissing(input),
         ...renderActiveIssues(input, 'drivers'),
+        ...renderUsOvernight(input.usOvernight),
         '## Earlier summaries (not sources for a cause)',
         ...renderEarlierSummaries(input),
         '',

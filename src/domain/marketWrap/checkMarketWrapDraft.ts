@@ -16,6 +16,7 @@ import type {
     MarketWrapIssueKind,
     MarketWrapAnyNarrative,
     MarketWrapPreopenInput,
+    MarketWrapRow,
     MarketWrapSessionInput,
 } from '@/domain/marketWrap/types';
 
@@ -419,21 +420,127 @@ function toUnits(
 }
 
 /** A negative number in the input JSON (not the minus of a date or range: those follow a digit or letter). */
-const NEGATIVE_NUMBER_RE = /(?<![\d\p{L}])-(\d(?:[\d,]*\d)?(?:\.\d+)?)/gu;
+const NEGATIVE_NUMBER_RE =
+    /(?<![\d\p{L}])-(\d(?:[\d,]*\d)?(?:\.\d+)?)(만|억|조)?/gu;
+
+/** Korean magnitude units a negative amount may carry (`-980억원`), as the grounded-number check scales them. */
+const KOREAN_UNIT_MULTIPLIER: Readonly<Record<string, number>> = {
+    만: 1e4,
+    억: 1e8,
+    조: 1e12,
+};
 
 /**
  * Magnitudes of the negative numbers the input prints. The input writes a move
  * as `-0.45%`, while natural Korean writes the direction in words ("0.45%
  * 내렸어요"), so an unsigned magnitude must ground. Whether the direction word
- * agrees with the sign is the reviewer's job, not this check's.
+ * agrees with the sign is the reviewer's job, not this check's. A negative amount
+ * with a Korean unit (`-980억원`, a net-selling figure) also contributes its
+ * unit-scaled value, so "980억" grounds the way "2,150억" does.
  *
  * @internal
  */
 export function negativeMagnitudes(groundTruth: string): string {
-    const magnitudes = [...groundTruth.matchAll(NEGATIVE_NUMBER_RE)].map(
-        match => Number(match[1].replace(/,/g, ''))
+    const magnitudes = [...groundTruth.matchAll(NEGATIVE_NUMBER_RE)].flatMap(
+        match => {
+            const value = Number(match[1].replace(/,/g, ''));
+            const unit = match[2];
+            // 순매도 3,200억원 for a printed -3,200억원: the unit-scaled value grounds "3,200억".
+            return unit === undefined
+                ? [value]
+                : [value, value * KOREAN_UNIT_MULTIPLIER[unit]];
+        }
     );
     return JSON.stringify(magnitudes);
+}
+
+/** 순매수 or 순매도, the words that carry the direction of an investor flow. */
+const FLOW_WORD_RE = /순매[수도]/g;
+
+/** An amount with a Korean magnitude unit (`2,150억`, `1.5조`, `30만`). */
+const FLOW_AMOUNT_RE = /(\d[\d,]*(?:\.\d+)?)\s?(조|억|만)/g;
+
+/** A clause ends at a period (not a decimal point), a comma (not a thousands separator) or a line break. */
+const CLAUSE_SPLIT_RE = /\.(?!\d)|,(?!\d)|\n/;
+
+/** Longest gap in characters between the amount and its 순매수/순매도 word for them to belong together. */
+const FLOW_WORD_WINDOW = 15;
+
+/** `amount token -> signs` of the printed investor-flow rows: `'2150억'` to a set of `'+'`/`'-'`. */
+function printedFlowSigns(
+    flows: readonly MarketWrapRow[]
+): ReadonlyMap<string, ReadonlySet<'+' | '-'>> {
+    const signs = new Map<string, Set<'+' | '-'>>();
+    for (const flow of flows) {
+        const trimmed = flow.value.trim();
+        const sign = /^[-−–]/.test(trimmed) ? '-' : '+';
+        for (const match of trimmed.matchAll(FLOW_AMOUNT_RE)) {
+            const key = `${match[1].replace(/,/g, '')}${match[2]}`;
+            const known = signs.get(key) ?? new Set<'+' | '-'>();
+            known.add(sign);
+            signs.set(key, known);
+        }
+    }
+    return signs;
+}
+
+/**
+ * Direction of an investor flow against the printed sign. The input prints a
+ * flow signed (`-980억원` is net selling); the draft writes the word and an
+ * unsigned amount. Within one clause, a 순매수 next to an amount whose printed
+ * value is negative, or a 순매도 next to a positive one, is reported. An amount
+ * that matches no printed flow, or one printed with both signs, is left alone
+ * (the grounded-number check and the reviewer handle those).
+ *
+ * @internal
+ */
+export function flowSignIssues<W>(
+    unit: TextUnit<W>,
+    flows: readonly MarketWrapRow[]
+): TextIssue<W>[] {
+    if (flows.length === 0) return [];
+    const printed = printedFlowSigns(flows);
+    return unit.text.split(CLAUSE_SPLIT_RE).flatMap(clause => {
+        const amounts = [...clause.matchAll(FLOW_AMOUNT_RE)].map(match => ({
+            key: `${match[1].replace(/,/g, '')}${match[2]}`,
+            start: match.index,
+            end: match.index + match[0].length,
+        }));
+        return [...clause.matchAll(FLOW_WORD_RE)].flatMap(word => {
+            const wordEnd = word.index + word[0].length;
+            const near = amounts
+                .map(amount => ({
+                    ...amount,
+                    gap:
+                        amount.end <= word.index
+                            ? word.index - amount.end
+                            : Math.max(0, amount.start - wordEnd),
+                }))
+                .filter(amount => amount.gap <= FLOW_WORD_WINDOW)
+                .sort((a, b) => a.gap - b.gap)[0];
+            if (near === undefined) return [];
+            const signs = printed.get(near.key);
+            if (signs === undefined || signs.size !== 1) return [];
+            const buying = word[0] === '순매수';
+            const negative = signs.has('-');
+            if (buying !== negative) return [];
+            return [
+                {
+                    where: unit.where,
+                    kind: 'unsupported_fact' as const,
+                    excerpt: excerptAt(
+                        clause,
+                        Math.min(word.index, near.start),
+                        Math.max(wordEnd, near.end) -
+                            Math.min(word.index, near.start)
+                    ),
+                    reason: buying
+                        ? 'The input prints this amount as negative (net selling), not 순매수.'
+                        : 'The input prints this amount as positive (net buying), not 순매도.',
+                },
+            ];
+        });
+    });
 }
 
 /** @internal */
@@ -549,6 +656,8 @@ function withoutPreviousCloseUrl(
  *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in a paragraph with no source id;
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
+ * - an investor-flow direction word against the printed sign (순매수 beside an
+ *   amount printed negative, 순매도 beside one printed positive, in one clause);
  * - 합니다체 sentence endings;
  * - writing rules (`writingIssues`): more than 2 sentences in a line or 5 in a text, a sentence
  *   over 140 characters, a sentence with more than 2 clause connectives, inflated, filler or hedging words;
@@ -615,6 +724,7 @@ export function checkMarketWrapDraft(
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
             ...phraseIssues(unit),
+            ...flowSignIssues(unit, input.investorFlows ?? []),
             ...formalEndingIssues(unit),
             ...writingIssues(unit),
         ]),

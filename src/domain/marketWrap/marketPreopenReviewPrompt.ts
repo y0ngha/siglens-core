@@ -1,4 +1,5 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
+import { buildMarketPreopenKrReviewPrompt } from '@/domain/marketWrap/marketPreopenKrReviewPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
 import { renderDraft } from '@/domain/marketWrap/renderWrapDraft';
 import type {
@@ -60,6 +61,9 @@ export function buildMarketPreopenReviewPrompt(
     input: MarketWrapPreopenInput,
     narrative: MarketWrapAnyNarrative
 ): MarketWrapPrompt {
+    if (input.market === 'kr') {
+        return buildMarketPreopenKrReviewPrompt(input, narrative);
+    }
     const dynamic = [
         'Check the draft against the pre-open data.',
         '',
