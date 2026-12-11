@@ -181,4 +181,142 @@ describe('checkMacroExplainerDraft', () => {
         expect(result.issues.map(i => i.kind)).toEqual(['writing']);
         expect(result.ok).toBe(true);
     });
+
+    describe('term article evergreen check', () => {
+        const stale = (body: string) =>
+            checkMacroExplainerDraft(withBody(body), EXPLAINER_INPUT);
+
+        it.each([
+            [
+                'Korean year and month with day',
+                '미국 경제분석국은 현재 발표일이 2026년 12월 8일이고, 다음 발표일이 2027년 1월 7일이라고 안내했어요.',
+                ['2026년 12월 8일', '2027년 1월 7일', '다음 발표일'],
+            ],
+            [
+                'Korean year and month',
+                '2023년 10월은 4.03, 2023년 11월은 3.77로 표시돼요.',
+                ['2023년 10월', '2023년 11월'],
+            ],
+            [
+                'ISO date and update fields',
+                'e-나라지표는 최근 갱신일을 2026-12-03으로, 입력예정일을 2026-12-31로 표시해요.',
+                ['최근 갱신일', '2026-12-03', '입력예정일', '2026-12-31'],
+            ],
+            [
+                'English month with a year',
+                '미국 인구조사국은 January 2027 New Residential Construction 발표가 February 18, 2027에 있다고 안내해요.',
+                ['January 2027', 'February 18, 2027'],
+            ],
+            [
+                'US slash date',
+                '12/08/2026 보도자료에서는 비농업 부문 생산성이 증가했다고 밝혔어요.',
+                ['12/08/2026'],
+            ],
+            [
+                'preliminary and revised flags',
+                '구인율은 4.6%(p), 단위노동비용이 -2.0%(r)라고 제시했어요.',
+                ['(p)', '(r)'],
+            ],
+            [
+                'English amounts',
+                '재화와 서비스 무역적자가 $120.3 billion이었고 0.8 percent 올랐어요.',
+                ['$120.3 billion', 'percent'],
+            ],
+            [
+                'a quarter of a year',
+                '2026년 3/4분기 수치가 나왔어요.',
+                ['2026년 3/4분기'],
+            ],
+        ])('rejects stale wording: %s', (_name, body, excerpts) => {
+            const result = stale(body);
+            const found = result.issues
+                .filter(issue => issue.reason.includes('stay true'))
+                .map(issue => issue.excerpt);
+
+            expect(result.ok).toBe(false);
+            expect(found).toEqual(expect.arrayContaining(excerpts));
+        });
+
+        it('still blocks an English unit word outside parentheses and a dollar amount inside them', () => {
+            const found = stale(
+                '0.8 percent 올랐고 (약 $5 billion)이었어요.'
+            ).issues.map(issue => issue.excerpt);
+
+            expect(found).toEqual(
+                expect.arrayContaining(['percent', '$5 billion'])
+            );
+        });
+
+        it('blocks 다음 발표일 and 다음 발표 예정', () => {
+            const found = stale(
+                '다음 발표일이 있어요. 다음 발표 예정도 있어요.'
+            ).issues.map(issue => issue.excerpt);
+
+            expect(found).toEqual(
+                expect.arrayContaining(['다음 발표일', '다음 발표 예정'])
+            );
+        });
+
+        it('checks the title, summary and headings too', () => {
+            const draft: MacroExplainerDraft = {
+                ...GOOD_DRAFT,
+                titleKo: '2026년 12월 기준금리',
+                summaryKo: '최근 갱신일이 있어요.',
+                sections: [
+                    { ...GOOD_DRAFT.sections[0], heading: '다음 발표일' },
+                    GOOD_DRAFT.sections[1],
+                ],
+            };
+            const wheres = checkMacroExplainerDraft(draft, EXPLAINER_INPUT)
+                .issues.filter(issue => issue.reason.includes('stay true'))
+                .map(issue => issue.where);
+
+            expect(wheres).toEqual(
+                expect.arrayContaining(['title', 'summary', 'heading'])
+            );
+        });
+
+        it.each([
+            '미국 재무부는 2004년부터 장기 실질 금리 평균을 발표하기 시작했어요.',
+            '이 지표는 2000년대 초부터 발표돼요.',
+            '통계청은 이 지표를 매월 초에 발표해요.',
+            '이 지수는 50보다 크면 경기 확장, 작으면 위축을 뜻해요.',
+            '계절조정 지수는 계절에 따른 변동을 덜어낸 값이에요.',
+            '속보치는 이후 수정될 수 있어요.',
+            '다음 금융통화위원회는 1월 15일 오전 10시예요.',
+            '연방공개시장위원회(FOMC)는 1년에 8번 정기 회의를 열어요.',
+            '증가율(Percent Change from Preceding Period)을 함께 보여줘요.',
+            '금액은 백만 달러(Million Dollars) 단위로 나와요.',
+            '속보치는 다음 발표에서 수정돼요.',
+            '수정된 값은 다음 발표 때 반영돼요.',
+            '매월 둘째 주 금요일에 발표해요.',
+            '2015년=100 기준으로 계산해요.',
+            '1월과 7월에 기준연도를 바꿔요.',
+            '전년동월비는 1년 전 같은 달과 비교한 변화율이에요.',
+        ])('lets an evergreen sentence through: %s', body => {
+            const result = stale(body);
+
+            expect(
+                result.issues.filter(issue =>
+                    issue.reason.includes('stay true')
+                )
+            ).toEqual([]);
+        });
+
+        it('does not apply to an issue article', () => {
+            const input = { ...EXPLAINER_INPUT, kind: 'issue' as const };
+            const result = checkMacroExplainerDraft(
+                withBody(
+                    '미국 노동통계국은 2026년 12월 고용 상황을 2027-01-08에 발표한다고 안내해요.'
+                ),
+                input
+            );
+
+            expect(
+                result.issues.filter(issue =>
+                    issue.reason.includes('stay true')
+                )
+            ).toEqual([]);
+        });
+    });
 });
