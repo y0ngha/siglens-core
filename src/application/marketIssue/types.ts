@@ -1,6 +1,7 @@
 import type {
     MarketIssueBrief,
     MarketIssueBriefCheck,
+    MarketIssueBriefIssue,
     MarketIssueBriefReview,
 } from '@/domain/marketIssue/briefTypes';
 import type { ActiveModelId } from '@/domain/types';
@@ -19,6 +20,15 @@ export interface MarketIssueBriefAttempt {
     readonly check: MarketIssueBriefCheck | null;
     /** Review, or `null` when there was no draft to review. An unreadable reply is a `fail` with no issues. */
     readonly review: MarketIssueBriefReview | null;
+    /**
+     * Set when the draft's `koreaImplication` was dropped: the field was
+     * removed from {@link MarketIssueBriefAttempt.brief}, and `check` and
+     * `review` no longer list its issues. Absent otherwise.
+     */
+    readonly droppedKoreaImplication?: {
+        readonly text: string;
+        readonly issues: readonly MarketIssueBriefIssue[];
+    };
 }
 
 /** What was checked, for the consumer to store as the brief's verification record. */

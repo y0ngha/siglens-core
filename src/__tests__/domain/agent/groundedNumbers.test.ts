@@ -408,4 +408,110 @@ describe('findUngroundedNumbers', () => {
             ['26,333.04']
         );
     });
+
+    /**
+     * 도구 결과는 하락을 부호 있는 숫자로 주고({"changePct": -2.89}), 답변은 방향을
+     * 말로 쓰며 숫자를 부호 없이 옮긴다("2.89% 내린"). 부호까지 비교하던 때는 이
+     * 정당한 인용을 근거 없음으로 찍었다.
+     */
+    describe('지수 등락률(%)을 도구 결과에서 그대로 옮긴 경우', () => {
+        it.each([
+            ['2.89% 내린 채 마감했어요', '{"changePct":-2.89}'],
+            ['3.13% 하락했어요', '{"changePercent": -3.13}'],
+            ['2.89% 내렸어요', '{"changePct":-2.8912}'],
+            ['2.89% 내렸어요', '{"changePct":-2.885}'],
+            ['2.89%↓', '{"changePct":-2.89}'],
+            ['2.89% 내렸어요', '{"change_pct":"-2.89 %"}'],
+            ['2.89% 내렸어요', '{"item":{"quote":{"pct":"-2.89%"}}}'],
+            ['2.89% 내렸어요', '{"pct":-0.0289}'],
+            ['3.13% 올랐어요', '{"changesPercentage":3.1349}'],
+            ['3.13% 올랐어요', '{"changePercent":"+3.13%"}'],
+        ])('%s | %s', (answer, tool) => {
+            expect(findUngroundedNumbers(answer, [tool])).toEqual([]);
+        });
+
+        it('부호를 직접 쓴 숫자는 도구 값의 부호와 같아야 한다', () => {
+            expect(
+                findUngroundedNumbers('코스피 -2.89%', ['{"changePct":-2.89}'])
+            ).toEqual([]);
+            expect(
+                findUngroundedNumbers('코스피 -2.89%', ['{"changePct":2.89}'])
+            ).toEqual(['-2.89%']);
+            expect(
+                findUngroundedNumbers('코스피 +2.89%', ['{"changePct":-2.89}'])
+            ).toEqual(['+2.89%']);
+        });
+
+        it('표시 자릿수 반올림 범위를 벗어나는 값은 음수여도 근거 없음으로 본다', () => {
+            expect(
+                findUngroundedNumbers('2.89% 내렸어요', ['{"changePct":-2.9}'])
+            ).toEqual(['2.89%']);
+        });
+
+        it('부호 없는 일반 숫자는 음수 도구 값의 크기로 근거되지 않는다', () => {
+            expect(
+                findUngroundedNumbers('거래 범위는 300-500 사이입니다.', [
+                    '{"delta":-500}',
+                ])
+            ).toEqual(['300', '500']);
+        });
+
+        it('방향어가 도구 값의 부호와 어긋나면 크기만으로 근거되지 않는다', () => {
+            for (const answer of [
+                '2.89% 올랐어요',
+                '2.89% 상승했어요',
+                '2.89% 오른 채 마감했어요',
+                '2.89% 뛰었어요',
+            ]) {
+                expect(
+                    findUngroundedNumbers(answer, ['{"changePct":-2.89}'])
+                ).toEqual(['2.89%']);
+            }
+        });
+
+        it('하락어가 수준(level) 값 뒤에 와도 양수 도구 값은 근거로 본다', () => {
+            expect(
+                findUngroundedNumbers('영업이익률이 15%로 떨어졌어요', [
+                    '{"operatingMargin":0.15}',
+                ])
+            ).toEqual([]);
+            expect(
+                findUngroundedNumbers('영업이익률이 15%로 떨어졌어요', [
+                    '{"operatingMargin":15}',
+                ])
+            ).toEqual([]);
+            expect(
+                findUngroundedNumbers('점유율이 30%까지 내려갔어요', [
+                    '{"share":30}',
+                ])
+            ).toEqual([]);
+        });
+
+        it('같은 크기의 음수·양수 도구 값이 함께 있으면 하락어가 있어도 근거로 본다', () => {
+            expect(
+                findUngroundedNumbers('영업이익률이 15%로 떨어졌어요', [
+                    '{"change":-15,"margin":15}',
+                ])
+            ).toEqual([]);
+        });
+
+        it('방향어가 같은 절 밖이면 크기 근거를 막지 않는다', () => {
+            expect(
+                findUngroundedNumbers('2.89%, 지수는 올랐어요', [
+                    '{"changePct":-2.89}',
+                ])
+            ).toEqual([]);
+        });
+
+        it('도구 어디에도 없는 숫자는 여전히 근거 없음으로 본다', () => {
+            expect(
+                findUngroundedNumbers('코스피는 7,000선을 넘었어요', [
+                    '{"kospi":{"price":2650.12,"changePct":-2.89}}',
+                ])
+            ).toEqual(['7,000']);
+            expect(
+                findUngroundedNumbers('4.5% 내렸어요', ['{"changePct":-2.89}'])
+            ).toEqual(['4.5%']);
+        });
+    });
 });

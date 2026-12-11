@@ -10,9 +10,9 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the brief.
  */
-export const MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION = '2026-12-11.5';
+export const MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION = '2026-12-11.6';
 
-const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the data a short issue brief was written from (the issue, the measured market reaction and the articles) and the draft brief (a title and a summary of one to three lines). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
+const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the data a short issue brief was written from (the issue, the measured market reaction and the articles) and the draft brief (a title, a summary of one to three lines and an optional koreaImplication). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
 # What to report
 Report one issue per problem, with one of these kinds:
@@ -35,8 +35,9 @@ ${ARTICLE_REVIEWER_WRITING_RULES}
 - Judge only against the data. Your own knowledge of the market is not evidence.
 - A sentence the data plainly supports is not an issue. Do not report other style preferences, missing coverage or sentence order.
 - Check the title and every sentence of the summary.
+- koreaImplication (or null) says what the issue means for investors in Korea. Check it like the summary: report it with where "koreaImplication" when it states something the articles and the reaction do not support, including a link to Korea (a sector, the won exchange rate, interest rates) that no reaction row or article in the data mentions (general market knowledge is not evidence), gives advice, a forecast or buy/sell wording, or has a number the data does not print. A null koreaImplication is fine.
 - verdict is "pass" only when you found no issue. Otherwise "fail" and list every issue.
-- where: "title" or "summary".
+- where: "title", "summary" or "koreaImplication".
 - excerpt: the exact words of the draft that are wrong, 60 characters at most.
 - reason: one short English sentence saying what is wrong and what the data says instead.`;
 
@@ -66,6 +67,7 @@ export function buildMarketIssueBriefReviewPrompt(
         `summary (sourceIds: ${
             brief.sourceIds.length === 0 ? 'none' : brief.sourceIds.join(', ')
         }): ${brief.summary}`,
+        `koreaImplication: ${brief.koreaImplication ?? 'null'}`,
     ].join('\n');
     return { system: SYSTEM, dynamic };
 }

@@ -48,10 +48,17 @@ export interface MarketIssueBrief {
     readonly summary: string;
     /** Ids of the input articles the summary relies on. */
     readonly sourceIds: readonly string[];
+    /**
+     * What the issue means for investors in Korea: one or two descriptive
+     * sentences in 해요체, grounded in the input. Absent when the input does not
+     * support a grounded sentence, or when the check or the reviewer rejected it
+     * (the field is dropped, never the brief). Older consumers ignore it.
+     */
+    readonly koreaImplication?: string;
 }
 
 /** Where in a brief a defect sits. */
-export type MarketIssueBriefLocation = 'title' | 'summary';
+export type MarketIssueBriefLocation = 'title' | 'summary' | 'koreaImplication';
 
 /** One defect found in a brief, by the deterministic check or by the reviewer. */
 export interface MarketIssueBriefIssue {

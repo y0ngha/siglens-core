@@ -192,6 +192,8 @@ interface ParsedNumber {
     value: number;
     /** Decimal digits shown in the token; used to round tool numbers to the same precision. */
     decimals: number;
+    /** Whether the token carries an explicit leading `+` or `-`. */
+    signed: boolean;
 }
 
 function parseToken(token: string): ParsedNumber {
@@ -200,6 +202,7 @@ function parseToken(token: string): ParsedNumber {
     const dotIndex = normalized.indexOf('.');
     return {
         value: Number(normalized),
+        signed: /^[+-]/.test(normalized),
         decimals: dotIndex === -1 ? 0 : normalized.length - dotIndex - 1,
     };
 }
@@ -279,6 +282,65 @@ function isGrounded(
     return toolNumbers.some(n => roundsTo(n, parsed));
 }
 
+/** How many characters after a "%" token are searched for a direction word. */
+const DIRECTION_WINDOW = 8;
+
+const RISE_WORDS = ['오른', '올라', '올랐', '상승', '늘어', '뛰'] as const;
+const FALL_WORDS = [
+    '내린',
+    '내려',
+    '내렸',
+    '하락',
+    '떨어',
+    '줄어',
+    '빠진',
+] as const;
+
+type Direction = 'rise' | 'fall';
+
+/**
+ * The direction the answer states right after a "%" token, within the same
+ * clause (the next {@link DIRECTION_WINDOW} characters, cut at punctuation or a
+ * line break). `undefined` when no rise or fall word follows.
+ */
+function directionAfter(answer: string, end: number): Direction | undefined {
+    const clause = answer
+        .slice(end, end + DIRECTION_WINDOW)
+        .split(/[.,;:!?\n]/)[0];
+    if (RISE_WORDS.some(w => clause.includes(w))) return 'rise';
+    if (FALL_WORDS.some(w => clause.includes(w))) return 'fall';
+    return undefined;
+}
+
+/**
+ * A "%" token written without a sign states a move's size and puts its
+ * direction in words ("2.89% 내린"), while the tool prints the move signed
+ * ({"changePct": -2.89}). So an unsigned "%" token also grounds against the
+ * magnitude of a negative tool number. An explicit sign stays strict ("-2.89%"
+ * must not ground against a tool +2.89: that contradicts the direction), and
+ * this is deliberately NOT applied to plain numbers, where "300-500" must not
+ * ground its "500" against a tool -500.
+ *
+ * The magnitude rule never overrides a direction word that contradicts the
+ * tool's sign: "2.89% 올랐어요" is not grounded by a tool -2.89 (a rise word
+ * after the token, a negative value). The reverse is deliberately NOT checked:
+ * a fall word after a positive tool value ("영업이익률이 15%로 떨어졌어요" with
+ * 0.15) is a level, not a move, and stays grounded. A direction word only ever
+ * decides between signed candidates of the same magnitude, and a positive
+ * match never needs it.
+ */
+function isGroundedMagnitude(
+    parsed: ParsedNumber,
+    toolNumbers: readonly number[],
+    direction: Direction | undefined
+): boolean {
+    return (
+        !parsed.signed &&
+        direction !== 'rise' &&
+        toolNumbers.some(n => n < 0 && roundsTo(-n, parsed))
+    );
+}
+
 /**
  * Float-noise slack on the half-step bound, in units of the value's own
  * representable precision (`Number.EPSILON` × magnitude), so an exact half
@@ -351,14 +413,21 @@ function isPlausiblePercentFraction(n: number): boolean {
 function isGroundedPercent(
     parsed: ParsedNumber,
     toolNumbers: readonly number[],
-    percentFractionToolNumbers: readonly number[]
+    percentFractionToolNumbers: readonly number[],
+    direction: Direction | undefined
 ): boolean {
     return (
         isGrounded(parsed, toolNumbers) ||
+        isGroundedMagnitude(parsed, toolNumbers, direction) ||
         isGroundedWithUnit(
             parsed,
             PERCENT_FRACTION_UNIT,
             percentFractionToolNumbers
+        ) ||
+        isGroundedMagnitude(
+            parsed,
+            percentFractionToolNumbers.map(n => n / PERCENT_FRACTION_UNIT),
+            direction
         )
     );
 }
@@ -373,7 +442,8 @@ function isTokenGrounded(
     parsed: ParsedNumber,
     unitMultiplier: number | undefined,
     toolNumbers: readonly number[],
-    percentFractionToolNumbers: readonly number[]
+    percentFractionToolNumbers: readonly number[],
+    direction: Direction | undefined
 ): boolean {
     if (unitMultiplier !== undefined) {
         return isGroundedWithUnit(parsed, unitMultiplier, toolNumbers);
@@ -382,7 +452,8 @@ function isTokenGrounded(
         return isGroundedPercent(
             parsed,
             toolNumbers,
-            percentFractionToolNumbers
+            percentFractionToolNumbers,
+            direction
         );
     }
     return isGrounded(parsed, toolNumbers);
@@ -489,7 +560,8 @@ export function findUngroundedNumbers(
             parsed,
             unitMultiplier,
             toolNumbers,
-            percentFractionToolNumbers
+            percentFractionToolNumbers,
+            token.endsWith('%') ? directionAfter(answer, end) : undefined
         );
         if (!grounded) ungrounded.push(displayToken);
     }

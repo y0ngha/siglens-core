@@ -87,6 +87,119 @@ beforeEach(() => {
 });
 
 describe('runMarketIssueBrief', () => {
+    describe('koreaImplication', () => {
+        const KOREA = '국내 증시 선물도 같은 흐름으로 내렸어요.';
+        const WITH_KOREA: MarketIssueBrief = {
+            ...GOOD_BRIEF,
+            koreaImplication: KOREA,
+        };
+        const KOREA_FAIL = JSON.stringify({
+            verdict: 'fail',
+            issues: [
+                {
+                    where: 'koreaImplication',
+                    kind: 'unsupported_fact',
+                    excerpt: '국내 증시',
+                    reason: 'KOREA-REASON-MARKER',
+                },
+            ],
+        });
+
+        it('publishes a grounded implication with the brief', async () => {
+            script([briefReply(WITH_KOREA)], [PASS]);
+
+            const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+            expect(result.status).toBe('published');
+            expect(result.brief).toEqual(WITH_KOREA);
+            expect(
+                result.verification.attempts[0].droppedKoreaImplication
+            ).toBeUndefined();
+            expect(callsOf('market:issue-brief-review')[0].prompt).toContain(
+                `koreaImplication: ${KOREA}`
+            );
+        });
+
+        it('drops only the field, without a rewrite, when the check rejects it', async () => {
+            const bad = {
+                ...GOOD_BRIEF,
+                koreaImplication: '지금은 매수 추천이에요.',
+            };
+            script([briefReply(bad)], [PASS]);
+
+            const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+            expect(result.status).toBe('published');
+            expect(result.brief).toEqual(GOOD_BRIEF);
+            expect(result.brief).not.toHaveProperty('koreaImplication');
+            expect(callsOf('market:issue-brief')).toHaveLength(1);
+            const attempt = result.verification.attempts[0];
+            expect(attempt.check).toEqual({ ok: true, issues: [] });
+            expect(attempt.droppedKoreaImplication).toMatchObject({
+                text: '지금은 매수 추천이에요.',
+            });
+            expect(
+                attempt.droppedKoreaImplication?.issues.length
+            ).toBeGreaterThan(0);
+        });
+
+        it('drops only the field when the reviewer rejects it alone', async () => {
+            script([briefReply(WITH_KOREA)], [KOREA_FAIL]);
+
+            const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+            expect(result.status).toBe('published');
+            expect(result.brief).toEqual(GOOD_BRIEF);
+            expect(callsOf('market:issue-brief')).toHaveLength(1);
+            const attempt = result.verification.attempts[0];
+            expect(attempt.review).toEqual({ verdict: 'pass', issues: [] });
+            expect(attempt.droppedKoreaImplication?.text).toBe(KOREA);
+        });
+
+        it('still rewrites when the reviewer also finds a problem in the summary', async () => {
+            const both = JSON.stringify({
+                verdict: 'fail',
+                issues: [
+                    ...JSON.parse(KOREA_FAIL).issues,
+                    ...JSON.parse(FAIL).issues,
+                ],
+            });
+            script([briefReply(WITH_KOREA), briefReply()], [both, PASS]);
+
+            const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+            expect(result.status).toBe('published');
+            expect(callsOf('market:issue-brief')).toHaveLength(2);
+            const [first] = result.verification.attempts;
+            expect(first.review?.issues.map(i => i.where)).toEqual(['summary']);
+            expect(first.review?.verdict).toBe('fail');
+        });
+
+        it('filters a reviewer implication issue on a draft without the field, so it passes without a rewrite', async () => {
+            script([briefReply()], [KOREA_FAIL]);
+
+            const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+            expect(result.status).toBe('published');
+            expect(callsOf('market:issue-brief')).toHaveLength(1);
+            const [first] = result.verification.attempts;
+            expect(first.droppedKoreaImplication).toBeUndefined();
+            expect(first.review).toEqual({ verdict: 'pass', issues: [] });
+        });
+
+        it('publishes a brief with no implication when the model returns null', async () => {
+            script(
+                [JSON.stringify({ ...GOOD_BRIEF, koreaImplication: null })],
+                [PASS]
+            );
+
+            const result = await runMarketIssueBrief(BRIEF_INPUT);
+
+            expect(result.status).toBe('published');
+            expect(result.brief).toEqual(GOOD_BRIEF);
+        });
+    });
+
     it('rewrites a writing-only draft with the previous draft fed back, then publishes', async () => {
         script([briefReply(CHOPPY_BRIEF), briefReply()], [PASS, PASS]);
 

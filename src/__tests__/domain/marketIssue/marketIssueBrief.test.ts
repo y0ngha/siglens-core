@@ -71,6 +71,32 @@ describe('normalizeMarketIssueBrief', () => {
         expect(normalizeMarketIssueBrief(raw)).toBeNull();
     });
 
+    it('keeps a trimmed koreaImplication and leaves the key out when it is null, blank or missing', () => {
+        const base = {
+            title: '제목',
+            summary: '요약이에요.',
+            sourceIds: ['a1'],
+        };
+
+        expect(
+            normalizeMarketIssueBrief({
+                ...base,
+                koreaImplication: ' 국내 증시에도 영향이 있어요. ',
+            })
+        ).toEqual({
+            ...base,
+            koreaImplication: '국내 증시에도 영향이 있어요.',
+        });
+        for (const koreaImplication of [null, '', '  ', 7, undefined]) {
+            const brief = normalizeMarketIssueBrief({
+                ...base,
+                koreaImplication,
+            });
+            expect(brief).toEqual(base);
+            expect(brief).not.toHaveProperty('koreaImplication');
+        }
+    });
+
     it('keeps an unknown source id for the check to report, and tolerates missing sourceIds', () => {
         expect(
             normalizeMarketIssueBrief(
@@ -86,6 +112,31 @@ describe('normalizeMarketIssueBrief', () => {
 });
 
 describe('normalizeMarketIssueBriefReview', () => {
+    it('reads where koreaImplication and maps other places to summary', () => {
+        const review = normalizeMarketIssueBriefReview({
+            verdict: 'fail',
+            issues: [
+                {
+                    where: 'koreaImplication',
+                    kind: 'number',
+                    excerpt: 'a',
+                    reason: 'b',
+                },
+                {
+                    where: 'elsewhere',
+                    kind: 'number',
+                    excerpt: 'a',
+                    reason: 'b',
+                },
+            ],
+        });
+
+        expect(review.issues.map(i => i.where)).toEqual([
+            'koreaImplication',
+            'summary',
+        ]);
+    });
+
     const issue = {
         where: 'title',
         kind: 'unsupported_fact',
@@ -236,6 +287,71 @@ describe('market issue brief prompts', () => {
         expect(dynamic).toContain('- event key: (none)');
     });
 
+    it('pins the prompt versions of the Korea implication release', () => {
+        expect(MARKET_ISSUE_BRIEF_PROMPT_VERSION).toBe('2026-12-11.6');
+        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-11.6');
+    });
+
+    it('the writer prompt asks for a descriptive, grounded koreaImplication or null', () => {
+        const { system } = buildMarketIssueBriefPrompt(BRIEF_INPUT);
+
+        expect(system).toContain('"koreaImplication"');
+        expect(system).toContain(
+            'what this issue means for investors in Korea, in one or two sentences, or null'
+        );
+        expect(system).toContain(
+            'No advice, no forecast, no buy or sell wording'
+        );
+        expect(system).toContain('no number the input does not print');
+        expect(system).toContain(
+            'When the input carries no such link, return null'
+        );
+        expect(system).toContain('the KRW/USD exchange rate');
+        expect(system).not.toContain('usually exposed to a development');
+    });
+
+    it('the writer prompt shows the previous koreaImplication on a rewrite, null when absent', () => {
+        const issue = {
+            where: 'summary',
+            kind: 'other',
+            excerpt: 'x',
+            reason: 'y',
+        } as const;
+        const withKorea = buildMarketIssueBriefPrompt(BRIEF_INPUT, [issue], {
+            ...GOOD_BRIEF,
+            koreaImplication: '국내 반도체 업종도 영향권이에요.',
+        });
+        const without = buildMarketIssueBriefPrompt(
+            BRIEF_INPUT,
+            [issue],
+            GOOD_BRIEF
+        );
+
+        expect(withKorea.dynamic).toContain(
+            'koreaImplication: 국내 반도체 업종도 영향권이에요.'
+        );
+        expect(without.dynamic).toContain('koreaImplication: null');
+    });
+
+    it('the reviewer prompt checks koreaImplication and prints it in the draft', () => {
+        const { system, dynamic } = buildMarketIssueBriefReviewPrompt(
+            BRIEF_INPUT,
+            {
+                ...GOOD_BRIEF,
+                koreaImplication: '원화 환율에도 영향을 줄 수 있어요.',
+            }
+        );
+
+        expect(system).toContain('where "koreaImplication"');
+        expect(system).toContain('"title", "summary" or "koreaImplication"');
+        expect(dynamic).toContain(
+            'koreaImplication: 원화 환율에도 영향을 줄 수 있어요.'
+        );
+        expect(
+            buildMarketIssueBriefReviewPrompt(BRIEF_INPUT, GOOD_BRIEF).dynamic
+        ).toContain('koreaImplication: null');
+    });
+
     it('the writer prompt lists the previous issues before the data only on a rewrite', () => {
         const first = buildMarketIssueBriefPrompt(BRIEF_INPUT).dynamic;
         const rewrite = buildMarketIssueBriefPrompt(BRIEF_INPUT, [
@@ -282,15 +398,19 @@ describe('market issue brief prompts', () => {
         expect(dynamic).toContain('summary (sourceIds: none): ');
     });
 
-    it('the schemas require every key and let the reviewer name only title or summary', () => {
+    it('the schemas require every key and let the reviewer name the title, summary or Korea implication', () => {
         expect(MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA.required).toEqual([
             'title',
             'summary',
             'sourceIds',
+            'koreaImplication',
         ]);
+        expect(
+            MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA.properties.koreaImplication.type
+        ).toEqual(['string', 'null']);
         expect(
             MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA.properties.issues.items
                 .properties.where.enum
-        ).toEqual(['title', 'summary']);
+        ).toEqual(['title', 'summary', 'koreaImplication']);
     });
 });

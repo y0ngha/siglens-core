@@ -8,6 +8,7 @@ import { parseLlmPayload } from '@/domain/analysis/promptFormat';
 import { downgradeSentenceCountKind } from '@/domain/articleWriting/writingRules';
 import type {
     MarketIssueBriefIssue,
+    MarketIssueBriefLocation,
     MarketIssueBriefReview,
 } from '@/domain/marketIssue/briefTypes';
 import {
@@ -18,6 +19,12 @@ import {
 
 /** What a reply that cannot be read counts as: not approved. */
 const FAIL_CLOSED: MarketIssueBriefReview = { verdict: 'fail', issues: [] };
+
+function normalizeWhere(where: unknown): MarketIssueBriefLocation {
+    return where === 'title' || where === 'koreaImplication'
+        ? where
+        : 'summary';
+}
 
 function normalizeIssue(raw: unknown): MarketIssueBriefIssue | null {
     const o = asObject(raw);
@@ -30,7 +37,7 @@ function normalizeIssue(raw: unknown): MarketIssueBriefIssue | null {
         .slice(0, MARKET_WRAP_MAX_ISSUE_TEXT_LENGTH);
     if (excerpt === '' && reason === '') return null;
     return {
-        where: o.where === 'title' ? 'title' : 'summary',
+        where: normalizeWhere(o.where),
         kind: downgradeSentenceCountKind(
             asOptionalEnum(o.kind, MARKET_WRAP_ISSUE_KINDS) ?? 'other',
             reason

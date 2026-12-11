@@ -16,6 +16,9 @@ import type { MarketIssueBrief } from '@/domain/marketIssue/briefTypes';
  * filtered against the input here: an id the input does not have means the model
  * invented an attribution, which `checkMarketIssueBrief` reports.
  *
+ * `koreaImplication` is optional: a missing, null or blank value leaves the key
+ * out of the brief.
+ *
  * @param raw - Raw reply string, or an already parsed value.
  * @returns The brief, or `null` when the reply is not parseable or has an empty
  * title or summary. Never throws.
@@ -32,7 +35,15 @@ export function normalizeMarketIssueBrief(
         const ids = asArray(o.sourceIds)
             .map(id => asString(id).trim())
             .filter(id => id !== '');
-        return { title, summary, sourceIds: [...new Set(ids)] };
+        const koreaImplication = normalizeArticleText(
+            asString(o.koreaImplication)
+        );
+        return {
+            title,
+            summary,
+            sourceIds: [...new Set(ids)],
+            ...(koreaImplication === '' ? {} : { koreaImplication }),
+        };
     } catch {
         return null;
     }

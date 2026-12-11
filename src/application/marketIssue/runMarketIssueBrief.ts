@@ -11,7 +11,10 @@ import type {
     MarketIssueBriefIssue,
     MarketIssueBriefReview,
 } from '@/domain/marketIssue/briefTypes';
-import { checkMarketIssueBrief } from '@/domain/marketIssue/checkMarketIssueBrief';
+import {
+    checkKoreaImplication,
+    checkMarketIssueBrief,
+} from '@/domain/marketIssue/checkMarketIssueBrief';
 import {
     buildMarketIssueBriefPrompt,
     MARKET_ISSUE_BRIEF_PROMPT_VERSION,
@@ -44,6 +47,57 @@ const UNUSABLE_DRAFT_ISSUE: MarketIssueBriefIssue = {
     reason: 'The reply had no usable brief. Return a title, a 3-sentence summary and sourceIds.',
 };
 
+/**
+ * Applies the "drop the field, not the brief" rule: the implication's own check
+ * issues and the reviewer's `koreaImplication` issues are taken out of the
+ * brief's verdict. When any exists, the field is removed from the draft. A review
+ * whose only issues were the implication's counts as `pass`. A reviewer
+ * `koreaImplication` issue on a draft that has no such field is filtered out the
+ * same way, since a rewrite cannot fix it.
+ */
+function settleKoreaImplication(
+    brief: MarketIssueBrief,
+    input: MarketIssueBriefInput,
+    review: MarketIssueBriefReview
+): {
+    brief: MarketIssueBrief;
+    review: MarketIssueBriefReview;
+    dropped: MarketIssueBriefAttempt['droppedKoreaImplication'];
+} {
+    const reviewKorea = review.issues.filter(
+        issue => issue.where === 'koreaImplication'
+    );
+    const others = review.issues.filter(
+        issue => issue.where !== 'koreaImplication'
+    );
+    // Verdict once the implication's issues are taken out: pass only when they were the sole reason to fail.
+    const settledReview: MarketIssueBriefReview = {
+        verdict:
+            reviewKorea.length > 0 && others.length === 0
+                ? 'pass'
+                : review.verdict,
+        issues: others,
+    };
+    if (brief.koreaImplication === undefined) {
+        // The draft has no field, so a reviewer issue about it cannot be fixed by a rewrite; drop it instead of retrying.
+        return {
+            brief,
+            review: reviewKorea.length > 0 ? settledReview : review,
+            dropped: undefined,
+        };
+    }
+    const issues = [...checkKoreaImplication(brief, input), ...reviewKorea];
+    if (issues.length === 0) {
+        return { brief, review, dropped: undefined };
+    }
+    const { koreaImplication, ...rest } = brief;
+    return {
+        brief: rest,
+        review: settledReview,
+        dropped: { text: koreaImplication, issues },
+    };
+}
+
 async function runAttempt(
     input: MarketIssueBriefInput,
     previousIssues: readonly MarketIssueBriefIssue[] | undefined,
@@ -63,7 +117,6 @@ async function runAttempt(
         LOG_TAG
     );
     if (brief === null) return { brief, check: null, review: null };
-    const check = checkMarketIssueBrief(brief, input);
     const review: MarketIssueBriefReview = await callAndNormalize(
         buildMarketIssueBriefReviewPrompt(input, brief),
         MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA,
@@ -72,7 +125,15 @@ async function runAttempt(
         normalizeMarketIssueBriefReview,
         LOG_TAG
     );
-    return { brief, check, review };
+    const settled = settleKoreaImplication(brief, input, review);
+    return {
+        brief: settled.brief,
+        check: checkMarketIssueBrief(settled.brief, input),
+        review: settled.review,
+        ...(settled.dropped === undefined
+            ? {}
+            : { droppedKoreaImplication: settled.dropped }),
+    };
 }
 
 /**
@@ -94,6 +155,10 @@ async function runAttempt(
  * kept in `verification`.
  *
  * A draft that cannot be parsed counts as a failed attempt.
+ *
+ * The optional `koreaImplication` never fails a brief: when the deterministic
+ * check or the reviewer finds any issue in it, only that field is dropped (see
+ * `droppedKoreaImplication` on the attempt).
  *
  * @param input - The issue data, display-ready. Every number the brief may
  * contain must be printed in it.

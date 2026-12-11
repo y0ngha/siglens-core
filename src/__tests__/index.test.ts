@@ -637,6 +637,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'checkMacroExplainerDraft',
         'evaluateMarketIssue',
         'matchIssueCluster',
+        'checkKoreaImplication',
         'checkMarketIssueBrief',
         'impliedFedPath',
         'classifyReflection',
