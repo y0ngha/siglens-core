@@ -11,7 +11,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the brief.
  */
-export const MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION = '2026-12-11.7';
+export const MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION = '2026-12-11.8';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the data a short issue brief was written from (the issue, the measured market reaction and the articles) and the draft brief (a title, a summary of one to three lines and an optional koreaImplication). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -20,6 +20,7 @@ Report one issue per problem, with one of these kinds:
 - unsupported_fact: the draft states something the data does not say (an event, a company action, a number of people, a date, a move that is not in the reaction list) or contradicts the data (wrong direction, wrong item, wrong outlet). A title that names something the articles do not report is also unsupported.
 - unsourced_cause: the draft says why something happened (because of, after, driven by, thanks to) and no article in the data says so; or the sentence names an outlet that is not the outlet of an article that says it; or sourceIds do not include the article it relies on. A market move described as caused by the event, when no article says so, is unsourced.
 - number: a number that the data does not print (a difference, sum, count or other calculation), a number attached to the wrong item, or a number that differs from the printed one by more than rounding.
+- number, several figures: kind "number" also covers a draft that lists two or more different values of the same metric (the same index, price or count reported at different times or by different articles). The summary must use one figure for a metric: the latest or closing one, or the one the reaction list prints. Report each extra value with where "summary".
 - advice_or_prediction: advice to buy, sell, hold or watch, advice to the reader, a forecast of where prices or the market will go, or a promise. An event an article reports as scheduled is not a prediction.
 - tone: not 해요체 (the sentences must end politely in 요; 합니다체 and plain 한다체 are wrong), hype or exclamation marks, an em dash, a middle dot, a quotation mark of any kind, or jargon an ordinary investor would not know; also inflated, filler or hedging wording (see Writing quality below).
 - writing: a soft writing-quality problem (over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, a missing line break at a subject shift; see Writing quality below). Report only clear cases; when in doubt, do not report.

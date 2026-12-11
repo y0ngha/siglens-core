@@ -13,7 +13,7 @@ import type { MarketWrapPrompt } from '@/domain/marketWrap/types';
  * Bump whenever the writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the brief.
  */
-export const MARKET_ISSUE_BRIEF_PROMPT_VERSION = '2026-12-11.7';
+export const MARKET_ISSUE_BRIEF_PROMPT_VERSION = '2026-12-11.8';
 
 const SYSTEM = `You write the short brief of one major market issue for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and how markets reacted, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -41,6 +41,7 @@ ${ARTICLE_WRITER_WRITING_RULES}
 - Write the direction of a move in words (올랐어요, 내렸어요) and the number without a sign: "-0.9%" becomes "0.9% 내렸어요". The word must match the sign the input prints.
 - Never calculate. No differences, sums, ratios, rankings or "the most since". If a number you would like is not printed in the input, write the sentence without it.
 - Do not write a date the input does not print.
+- One figure per metric. When articles print different values of the same metric (a move in points or percent, a price, a count) from different reports or times, write only one: the latest or closing one, or the one the "Market reaction" section prints for that item. Add its time only when the input prints it. Never list several values of the same metric in the summary, and never write them as a range or as "more than" a figure.
 
 # Causes
 - Say why something happened only when an article in the input says so. Write it as reported and name the outlet, as "<outlet>는 ~라고 전했어요" or "<outlet>에 따르면 ~로 보도됐어요", where <outlet> is the outlet printed for that article and no other. Put the id of that article in "sourceIds".
