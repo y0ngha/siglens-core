@@ -18,7 +18,12 @@ import {
 import { normalizeMarketIssueBrief } from '@/domain/marketIssue/normalizeMarketIssueBrief';
 import { normalizeMarketIssueBriefReview } from '@/domain/marketIssue/normalizeMarketIssueBriefReview';
 import {
+    KOREA_IMPLICATION_NOT_REQUESTED_LINE,
+    KOREA_IMPLICATION_REQUESTED_LINE,
+} from '@/domain/marketIssue/marketIssueBriefPrompt';
+import {
     BRIEF_INPUT,
+    STRUCTURE_INPUT,
     briefReply,
     GOOD_BRIEF,
 } from '@/__tests__/domain/marketIssue/marketIssueBriefFixtures';
@@ -287,27 +292,35 @@ describe('market issue brief prompts', () => {
         expect(dynamic).toContain('- event key: (none)');
     });
 
-    it('pins the prompt versions of the Korea implication release', () => {
-        expect(MARKET_ISSUE_BRIEF_PROMPT_VERSION).toBe('2026-12-11.6');
-        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-11.6');
+    it('pins the prompt versions of the Korea implication scope release', () => {
+        expect(MARKET_ISSUE_BRIEF_PROMPT_VERSION).toBe('2026-12-11.7');
+        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-11.7');
     });
 
-    it('the writer prompt asks for a descriptive, grounded koreaImplication or null', () => {
-        const { system } = buildMarketIssueBriefPrompt(BRIEF_INPUT);
+    it('the writer system text is identical for every issue and defers koreaImplication to the request', () => {
+        const us = buildMarketIssueBriefPrompt(STRUCTURE_INPUT).system;
+        const other = buildMarketIssueBriefPrompt(BRIEF_INPUT).system;
 
-        expect(system).toContain('"koreaImplication"');
-        expect(system).toContain(
-            'what this issue means for investors in Korea, in one or two sentences, or null'
-        );
-        expect(system).toContain(
-            'No advice, no forecast, no buy or sell wording'
-        );
-        expect(system).toContain('no number the input does not print');
-        expect(system).toContain(
-            'When the input carries no such link, return null'
-        );
-        expect(system).toContain('the KRW/USD exchange rate');
-        expect(system).not.toContain('usually exposed to a development');
+        expect(us).toBe(other);
+        expect(us).toContain('"koreaImplication"');
+        expect(us).toContain('otherwise null');
+        expect(us).not.toContain('the KRW/USD exchange rate');
+    });
+
+    it('the writer prompt asks for koreaImplication only for a US market_structure issue', () => {
+        const asked = buildMarketIssueBriefPrompt(STRUCTURE_INPUT).dynamic;
+
+        expect(asked).toContain(KOREA_IMPLICATION_REQUESTED_LINE);
+        expect(asked).not.toContain(KOREA_IMPLICATION_NOT_REQUESTED_LINE);
+        expect(asked).toContain('investors in Korea who trade US stocks');
+        for (const input of [
+            BRIEF_INPUT,
+            { ...STRUCTURE_INPUT, market: 'kr' as const },
+        ]) {
+            const dynamic = buildMarketIssueBriefPrompt(input).dynamic;
+            expect(dynamic).toContain(KOREA_IMPLICATION_NOT_REQUESTED_LINE);
+            expect(dynamic).not.toContain(KOREA_IMPLICATION_REQUESTED_LINE);
+        }
     });
 
     it('the writer prompt shows the previous koreaImplication on a rewrite, null when absent', () => {
@@ -350,6 +363,16 @@ describe('market issue brief prompts', () => {
         expect(
             buildMarketIssueBriefReviewPrompt(BRIEF_INPUT, GOOD_BRIEF).dynamic
         ).toContain('koreaImplication: null');
+    });
+
+    it('the reviewer prompt reviews koreaImplication only when it is requested', () => {
+        expect(
+            buildMarketIssueBriefReviewPrompt(STRUCTURE_INPUT, GOOD_BRIEF)
+                .dynamic
+        ).toContain('koreaImplication is requested for this issue');
+        expect(
+            buildMarketIssueBriefReviewPrompt(BRIEF_INPUT, GOOD_BRIEF).dynamic
+        ).toContain('koreaImplication is not requested for this issue');
     });
 
     it('the writer prompt lists the previous issues before the data only on a rewrite', () => {

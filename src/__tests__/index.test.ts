@@ -643,6 +643,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'mergeIssueClusters',
         'isScheduledMarketEvent',
         'checkKoreaImplication',
+        'wantsKoreaImplication',
         'checkMarketIssueBrief',
         'impliedFedPath',
         'classifyReflection',
