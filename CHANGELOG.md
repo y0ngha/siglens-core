@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.13.0](https://github.com/y0ngha/siglens-core/compare/v3.12.2...v3.13.0) (2026-12-11)
+
+### Bug Fixes
+
+* 장 시작 전 리드·뉴스 사용·직전 장 날짜·영어 병기·원시 단위를 프롬프트와 검사로 막는다 ([#465](https://github.com/y0ngha/siglens-core/issues/465)) ([65034c0](https://github.com/y0ngha/siglens-core/commit/65034c069a97dbb620b09bcbd52b985f3f1f7b00)), closes [#464](https://github.com/y0ngha/siglens-core/issues/464)
+
 ## [3.12.2](https://github.com/y0ngha/siglens-core/compare/v3.12.1...v3.12.2) (2026-12-11)
 
 ### Bug Fixes
