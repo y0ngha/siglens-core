@@ -41,6 +41,11 @@ export const MARKET_ISSUE_TOPICS: readonly MarketIssueTopic[] = [
  *   this much of their words (dates, months, `us` and plurals removed) are one
  *   event when the topics agree and the issue's first article is at most this
  *   many hours old (calibrated by the 2026-11/12 replay).
+ * - `clusterMaxJoinHours`: an open issue stops taking articles once its first
+ *   article is this old (48), so a generic headline cannot swallow several days.
+ * - `clusterMergeOverlapHours` / `clusterMergeTitleJaccard`: the merge step joins
+ *   an issue of the same topic whose latest article is within 24 hours when the
+ *   titles, generic words removed, share 0.3 of their character 2/3-grams.
  */
 export const MARKET_ISSUE_THRESHOLDS: MarketIssueThresholds = {
     minOutlets: 3,
@@ -69,6 +74,85 @@ export const MARKET_ISSUE_THRESHOLDS: MarketIssueThresholds = {
     clusterTitleJaccard: 0.5,
     eventKeyTokenJaccard: 0.34,
     eventKeyMaxAgeHours: 24,
+    clusterMaxJoinHours: 48,
+    clusterMergeOverlapHours: 24,
+    clusterMergeTitleJaccard: 0.3,
+};
+
+/**
+ * Pairs of words that turn one event into its opposite ("매수 사이드카" /
+ * "매도 사이드카"). Two titles of which one carries only one side of a pair and
+ * the other only the other side never merge.
+ */
+export const MARKET_ISSUE_OPPOSING_WORDS: readonly (readonly [
+    string,
+    string,
+])[] = [
+    ['매도', '매수'],
+    ['급등', '급락'],
+    ['폭등', '폭락'],
+    ['상승', '하락'],
+    ['인상', '인하'],
+];
+
+/**
+ * Words of a market headline that name no event: they are removed from titles
+ * before the title-similarity merge, so two headlines that only share them
+ * ("뉴욕증시 급락", "코스피 급등 마감") never join. Event words such as
+ * 사이드카 or 증안펀드 stay. A word is matched at the start of a space-separated
+ * token (Korean attaches particles and suffixes to the word: "급락세", "코스피는"
+ * still start with a generic word), repeated for compounds ("코스피급락마감"),
+ * longest first. Words that are also parts of event words ("개장", "종합", "포토")
+ * are left out.
+ */
+export const MARKET_ISSUE_GENERIC_TITLE_WORDS: Readonly<
+    Record<MarketWrapMarket, readonly string[]>
+> = {
+    us: [
+        '뉴욕증시',
+        '미국증시',
+        '美증시',
+        '오늘의증시',
+        '증시',
+        '급락',
+        '급등',
+        '폭락',
+        '폭등',
+        '상승',
+        '하락',
+        '마감',
+        '장중',
+        '속보',
+        '상보',
+    ],
+    kr: [
+        '뉴욕증시',
+        '미국증시',
+        '美증시',
+        '오늘의증시',
+        '국내증시',
+        '한국증시',
+        '마감시황',
+        '시황종합',
+        '시황',
+        '증시',
+        '코스피',
+        '코스닥',
+        '급락',
+        '급등',
+        '폭락',
+        '폭등',
+        '상승',
+        '하락',
+        '반등',
+        '강세',
+        '약세',
+        '마감',
+        '장중',
+        '장초반',
+        '속보',
+        '상보',
+    ],
 };
 
 /**
