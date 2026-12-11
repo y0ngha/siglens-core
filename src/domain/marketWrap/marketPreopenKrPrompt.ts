@@ -1,5 +1,11 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
+    KR_WRITER_SCHEDULE,
+    WRITER_ACTIVE_ISSUES,
+    WRITER_NO_PIPELINE,
+    WRITER_OUTLETS,
+} from '@/domain/marketWrap/marketWrapSharedRules';
+import {
     KR_CAUSES,
     KR_DATA_NOTES,
     KR_EXPECTATIONS,
@@ -22,7 +28,7 @@ import type {
  * as `MARKET_PREOPEN_PROMPT_VERSION`, which versions the U.S. prompt). The
  * consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-11.1';
+export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-11.2';
 
 const SYSTEM = `You write the short pre-open note of the Korean stock market (KRX: 코스피 and 코스닥) for a Korean stock-analysis site. It is published before the regular session opens at 09:00 Korean time. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
@@ -40,11 +46,19 @@ const SYSTEM = `You write the short pre-open note of the Korean stock market (KR
 - Write only the topics the input gives material for. A short note of two paragraphs is fine. Do not stretch it.
 - When the input says the session ends early today, say so once in plain words.
 - A section of the input that says (none) gives you nothing to write about. Do not mention that it is empty, and do not apologize for missing data.
-- The "Unavailable data" section, when present, names sources that could not be loaded. For those, an empty section means unknown, not none. Never write that something is not scheduled, does not exist or "없어요" for an unavailable source. Leave that topic out; mention that the data could not be loaded only when it matters to the reader.
+- The "Unavailable data" section, when present, names sources that could not be loaded. For those, an empty section means unknown, not none. Never write that something is not scheduled, does not exist or "없어요" for an unavailable source. Leave that topic out and never mention that anything could not be loaded.
 
 ${KR_WRITER_STYLE}
 
 ${ARTICLE_WRITER_WRITING_RULES}
+
+${WRITER_NO_PIPELINE}
+
+${WRITER_ACTIVE_ISSUES}
+
+${WRITER_OUTLETS}
+
+${KR_WRITER_SCHEDULE}
 
 # Numbers
 - Do not restate every number of the tables; the page shows them. Pick the figures that matter.

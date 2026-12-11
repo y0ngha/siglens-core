@@ -18,6 +18,7 @@ import {
 } from '@/domain/marketWrap/marketWrapSchemas';
 import type { MarketWrapInput } from '@/domain/marketWrap/types';
 import {
+    ACTIVE_ISSUES,
     GOOD_NARRATIVE,
     WRAP_INPUT,
     WRAP_INPUT_WITH_EXPECTATIONS,
@@ -331,8 +332,8 @@ describe('market expectations', () => {
 
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.6');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.6');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.7');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-11.7');
     });
 });
 
@@ -431,6 +432,48 @@ describe('missing data channel', () => {
             .find(line => line.startsWith('- unsupported_fact:'));
         expect(unsupported).toContain('Unavailable data');
         expect(unsupported).toContain('"none scheduled"');
+    });
+});
+
+describe('pipeline, active-issue and outlet rules', () => {
+    it('the writer never mentions unloaded data and the old allowance is gone', () => {
+        const { system } = buildMarketWrapPrompt(WRAP_INPUT);
+        expect(system).toContain('# Never expose the data pipeline');
+        expect(system).toContain(
+            'never mention that anything could not be loaded'
+        );
+        expect(system).not.toContain('only when it matters to the reader');
+    });
+
+    it('the writer rules cover active issues and aggregator outlets', () => {
+        const { system } = buildMarketWrapPrompt(WRAP_INPUT);
+        expect(system).toContain('# Active issues');
+        expect(system).toContain('contradicts');
+        expect(system).toContain('Never restate it verbatim');
+        expect(system).toContain('# Naming an outlet');
+        expect(system).toContain('Naver News');
+    });
+
+    it('the reviewer checks pipeline wording, issue consistency and outlets', () => {
+        const { system } = buildMarketWrapReviewPrompt(
+            WRAP_INPUT,
+            GOOD_NARRATIVE
+        );
+        expect(system).toContain(
+            '# Pipeline wording, active issues and outlets'
+        );
+        expect(system).toContain('exposes the data pipeline');
+        expect(system).toContain('actual figure equal to the estimate');
+        expect(system).toContain('aggregator or portal');
+    });
+
+    it('the active-issues data rule tells the writer not to contradict a table', () => {
+        const { dynamic } = buildMarketWrapPrompt({
+            ...WRAP_INPUT,
+            activeIssues: ACTIVE_ISSUES,
+        });
+        expect(dynamic).toContain('never against a table');
+        expect(dynamic).toContain('never restate its summary verbatim');
     });
 });
 

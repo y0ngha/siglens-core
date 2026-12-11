@@ -145,7 +145,7 @@ export function renderActiveIssues(
     if (issues.length === 0) return [];
     return [
         '## Active issues (ongoing market issues; not articles, no outlet, no id)',
-        `Rule: the ${paragraph} paragraph may name at most 2 of these issues by title and may state only facts printed in that issue's summary. Add no fact beyond the summary, give no cause or outlook for an issue, and write no other paragraph about them. Skip them entirely when that paragraph is not written. They have no sourceIds. Any claim about an issue that its summary does not print is an unsupported fact.`,
+        `Rule: the ${paragraph} paragraph may name at most 2 of these issues by title and may state only facts printed in that issue's summary. Add no fact beyond the summary, give no cause or outlook for an issue, and write no other paragraph about them. Skip them entirely when that paragraph is not written. They have no sourceIds. Any claim about an issue that its summary does not print is an unsupported fact. Write an issue only when the day's tables or articles support it, never against a table (an issue saying a release was hotter than expected while its table row shows actual equal to estimate is left out), and never restate its summary verbatim.`,
         ...issues.map(
             issue =>
                 `- ${issue.title} (topic: ${issue.topic}, first seen ${issue.firstSeenAt}): ${issue.summary}`

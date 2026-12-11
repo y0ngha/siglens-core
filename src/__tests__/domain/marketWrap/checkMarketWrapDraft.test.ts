@@ -345,6 +345,69 @@ describe('checkMarketWrapDraft', () => {
         });
     });
 
+    describe('pipeline wording and aggregator outlets', () => {
+        it.each([
+            '배당 데이터를 불러오지 못했어요.',
+            '실적 일정은 표에서 뺐어요.',
+            '받지 못한 자료는 생략했어요.',
+        ])('flags pipeline wording as other: %s', sentence => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body: `기술 업종이 올랐어요. ${sentence}` }),
+                WRAP_INPUT
+            );
+            expect(result.issues).toEqual([
+                expect.objectContaining({ where: 1, kind: 'other' }),
+            ]);
+        });
+
+        it.each([
+            '정부 셧다운으로 실업수당 청구 건수가 발표되지 않았어요.',
+            'FOMC 의사록 자료가 없어서 관망했어요.',
+            '기업 자료가 부족한 소형주는 변동이 컸어요.',
+            '고용 지표가 발표되지 않아 공식 데이터가 없는 상황이에요.',
+            '정부가 제공한 자료에 따르면 물가 상승세가 둔해졌어요.',
+            '거래소에서 제공된 자료에 따르면 거래량이 늘었어요.',
+            '공시에 입력된 데이터 기준으로 배당 일정이 잡혔어요.',
+            '거래소가 제공한 데이터를 보면 거래가 몰렸어요.',
+        ])('does not flag a legitimate market fact: %s', sentence => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, { body: `기술 업종이 올랐어요. ${sentence}` }),
+                WRAP_INPUT
+            );
+            expect(
+                result.issues.filter(issue => issue.kind === 'other')
+            ).toEqual([]);
+        });
+
+        it('does not flag ordinary wording that mentions no missing data', () => {
+            const result = checkMarketWrapDraft(
+                withParagraph(1, {
+                    body: '기술 업종이 올랐어요. 에너지 업종은 내렸어요.',
+                }),
+                WRAP_INPUT
+            );
+            expect(result.ok).toBe(true);
+        });
+
+        it.each(['네이버 뉴스는', 'Naver News에 따르면', '구글 뉴스에서'])(
+            'flags an aggregator named as the outlet: %s',
+            outlet => {
+                const result = checkMarketWrapDraft(
+                    withParagraph(1, {
+                        body: `기술 업종이 올랐어요. ${outlet} 실적 기대가 컸다고 전했어요.`,
+                    }),
+                    WRAP_INPUT
+                );
+                expect(result.issues).toContainEqual(
+                    expect.objectContaining({
+                        where: 1,
+                        kind: 'unsourced_cause',
+                    })
+                );
+            }
+        );
+    });
+
     describe('names with a middle dot', () => {
         it('stays strict: a name copied with a middle dot is flagged', () => {
             const result = checkMarketWrapDraft(

@@ -44,12 +44,12 @@ import {
 
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
-        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-11.1');
-        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.1');
-        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-11.1');
-        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.1');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.6');
-        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-11.1');
+        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-11.2');
+        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.2');
+        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-11.2');
+        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-11.2');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-11.7');
+        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-11.2');
     });
 });
 
@@ -161,6 +161,68 @@ describe('the Korean pre-open writer prompt', () => {
             '## Net buying of the previous session by investor group'
         );
         expect(data).not.toContain('example.com');
+    });
+});
+
+describe('rules shared by all eight market-wrap prompts', () => {
+    const writers = [
+        buildMarketWrapPrompt(WRAP_INPUT),
+        buildMarketPreopenPrompt(PREOPEN_INPUT),
+        buildMarketWrapKrPrompt(KR_WRAP_INPUT),
+        buildMarketPreopenKrPrompt(KR_PREOPEN_INPUT),
+    ];
+    const reviewers = [
+        buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE),
+        buildMarketPreopenReviewPrompt(PREOPEN_INPUT, GOOD_PREOPEN_NARRATIVE),
+        buildMarketWrapKrReviewPrompt(KR_WRAP_INPUT, GOOD_KR_NARRATIVE),
+        buildMarketPreopenKrReviewPrompt(
+            KR_PREOPEN_INPUT,
+            GOOD_KR_PREOPEN_NARRATIVE
+        ),
+    ];
+
+    it.each(writers.map((prompt, i) => [i, prompt] as const))(
+        'writer %i hides the pipeline, guards active issues and outlets',
+        (_i, prompt) => {
+            expect(prompt.system).toContain('# Never expose the data pipeline');
+            expect(prompt.system).toContain('# Active issues');
+            expect(prompt.system).toContain('# Naming an outlet');
+            expect(prompt.system).not.toContain(
+                'only when it matters to the reader'
+            );
+        }
+    );
+
+    it.each(reviewers.map((prompt, i) => [i, prompt] as const))(
+        'reviewer %i checks pipeline wording, issue consistency and outlets',
+        (_i, prompt) => {
+            expect(prompt.system).toContain(
+                '# Pipeline wording, active issues and outlets'
+            );
+        }
+    );
+
+    it('only the Korean prompts carry the schedule-paragraph rule', () => {
+        for (const prompt of [
+            writers[2],
+            writers[3],
+            reviewers[2],
+            reviewers[3],
+        ]) {
+            expect(prompt.system).toContain('# Schedule paragraphs');
+        }
+        for (const prompt of [
+            writers[0],
+            writers[1],
+            reviewers[0],
+            reviewers[1],
+        ]) {
+            expect(prompt.system).not.toContain('# Schedule paragraphs');
+        }
+        expect(writers[2].system).toContain(
+            'consist only of the exchange rate'
+        );
+        expect(reviewers[3].system).toContain('holds only the exchange rate');
     });
 });
 

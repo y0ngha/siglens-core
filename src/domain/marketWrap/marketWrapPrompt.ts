@@ -1,4 +1,9 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
+import {
+    WRITER_ACTIVE_ISSUES,
+    WRITER_NO_PIPELINE,
+    WRITER_OUTLETS,
+} from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketWrapKrPrompt } from '@/domain/marketWrap/marketWrapKrPrompt';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import { renderDraft, renderIssue } from '@/domain/marketWrap/renderWrapDraft';
@@ -13,7 +18,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.6';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.7';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -31,7 +36,7 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
   - next_session: what is scheduled for the next trading day (economic releases, earnings, ex-dividend dates).
 - When the input says the session ended early, say so once in plain words.
 - A section of the input that says (none) gives you nothing to write about. Do not mention that it is empty, and do not apologize for missing data.
-- The "Unavailable data" section, when present, names sources that could not be loaded. For those, an empty section means unknown, not none. Never write that something is not scheduled, does not exist or "없어요" for an unavailable source. Leave that topic out; mention that the data could not be loaded only when it matters to the reader.
+- The "Unavailable data" section, when present, names sources that could not be loaded. For those, an empty section means unknown, not none. Never write that something is not scheduled, does not exist or "없어요" for an unavailable source. Leave that topic out and never mention that anything could not be loaded.
 
 # Style (Korean)
 - 해요체. Every sentence ends politely in 요, for example "올랐어요", "내렸어요", "예정돼 있어요", "보도됐어요". Never write 합니다체 (-ㅂ니다, -습니다) or plain 한다체.
@@ -41,6 +46,12 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
 - Never mention "the input", the data, JSON, or that you are an AI.
 
 ${ARTICLE_WRITER_WRITING_RULES}
+
+${WRITER_NO_PIPELINE}
+
+${WRITER_ACTIVE_ISSUES}
+
+${WRITER_OUTLETS}
 
 # Numbers
 - Do not restate every number of the tables; the page shows them. Pick the figures that matter. State an index level once in the whole article, not again in another paragraph or in the summary.

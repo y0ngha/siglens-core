@@ -99,6 +99,27 @@ const PHRASE_RULES: readonly PhraseRule[] = [
     },
 ];
 
+/**
+ * Market-wrap-only phrase rules (not part of the shared PHRASE_RULES, which the
+ * macro explainer and the issue brief also run). Pipeline voice only: a release
+ * that was not published or a source that is missing for a stock is a market
+ * fact and stays legal, so bare "자료가 없" style patterns are left to the reviewer.
+ */
+const WRAP_PHRASE_RULES: readonly PhraseRule[] = [
+    {
+        pattern:
+            /불러오지 못|불러올 수 없|가져오지 못|받아오지 못|수집하지 못|받지 못한 (?:데이터|자료)|(?:표|목록|화면)에서\s?(?:뺐|제외했|생략했)/g,
+        kind: 'other',
+        reason: 'Never mention missing or unloaded data or the pipeline; leave the topic out.',
+    },
+    {
+        pattern:
+            /(?:네이버\s?뉴스|다음\s?뉴스|구글\s?뉴스|Naver News|Daum News|Google News)(?:는|가|에서|에 따르면|에 의하면)/g,
+        kind: 'unsourced_cause',
+        reason: 'An aggregator is not the outlet; write 보도에 따르면 without a name.',
+    },
+];
+
 /** A reported-cause marker: the paragraph claims a source. */
 const ATTRIBUTION_RE = /보도(?:됐|되었|했)|전했|밝혔|에 따르면/;
 
@@ -566,9 +587,11 @@ export function quoteIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
     }));
 }
 
-/** @internal */
-export function phraseIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
-    return PHRASE_RULES.flatMap(rule =>
+function matchRules<W>(
+    unit: TextUnit<W>,
+    rules: readonly PhraseRule[]
+): TextIssue<W>[] {
+    return rules.flatMap(rule =>
         [...unit.text.matchAll(rule.pattern)].map(match => ({
             where: unit.where,
             kind: rule.kind,
@@ -576,6 +599,15 @@ export function phraseIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
             reason: rule.reason,
         }))
     );
+}
+
+/** @internal */
+export function phraseIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
+    return matchRules(unit, PHRASE_RULES);
+}
+
+function wrapPhraseIssues<W>(unit: TextUnit<W>): TextIssue<W>[] {
+    return matchRules(unit, WRAP_PHRASE_RULES);
 }
 
 /** @internal */
@@ -724,6 +756,7 @@ export function checkMarketWrapDraft(
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
             ...phraseIssues(unit),
+            ...wrapPhraseIssues(unit),
             ...flowSignIssues(unit, input.investorFlows ?? []),
             ...formalEndingIssues(unit),
             ...writingIssues(unit),
