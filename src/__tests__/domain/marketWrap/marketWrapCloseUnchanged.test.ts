@@ -20,7 +20,8 @@ function sha256(text: string): string {
  * The after-the-close prompts and schemas are pinned byte for byte: the pre-open
  * variant is additive, so nothing here may change unless the close prompt
  * version is bumped on purpose. The hashes were taken from the 3.7.1 prompts
- * (MARKET_WRAP_PROMPT_VERSION 2026-12-11.6).
+ * (MARKET_WRAP_PROMPT_VERSION 2026-12-11.6); the writer and review system
+ * hashes were retaken at 2026-12-11.7 (pipeline wording, active issues, outlets).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -36,7 +37,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer system',
             () => buildMarketWrapPrompt(WRAP_INPUT).system,
-            '025970d6bafec2833713b525943b97bedfbdc7c1f3a875d587c50402f6cd97cc',
+            'cdb3194fe05c22280a40e7ae6817733b65061e2041145c55ae0a8743f2bb39e9',
         ],
         [
             'writer dynamic',
@@ -59,7 +60,7 @@ describe('after-the-close prompts stay byte-identical', () => {
             'review system',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).system,
-            'fd581af0340d64798d1bd715d26096141ac1dc954cb6696229c7b61fa71e01dc',
+            '39bcec38cd215230c61118a3536787049a573b742fb47ee8f50a5177b59b319b',
         ],
         [
             'review dynamic',

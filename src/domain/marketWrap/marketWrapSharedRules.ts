@@ -1,0 +1,38 @@
+/**
+ * @internal
+ * Rule blocks shared by the four market-wrap writers and the four reviewers
+ * (U.S. and Korean, close and pre-open): what may never be said about missing
+ * data or the pipeline, how an active issue may be used, how an outlet is named
+ * and what a today's-schedule paragraph may hold. They change only together
+ * with the prompt versions of every article type.
+ */
+
+/** Writer rule: the article never talks about its own data pipeline. */
+export const WRITER_NO_PIPELINE = `# Never expose the data pipeline
+- The reader sees an article, not a data feed. Never write that data could not be loaded, is missing, was left out of a table or is still being collected (for example "데이터를 불러오지 못했어요", "표에서 뺐어요", "아직 집계되지 않았어요"), and never mention tables, sections or the page layout.
+- When the data for a topic is absent or unavailable, leave that topic out. Do not explain the gap.
+- The boundary: a market fact may be stated. A release that genuinely was not published, was delayed or fell on a holiday ("발표가 미뤄졌어요", "휴장이에요") is news about the market, not about this site. Only the site's own loading of data must never be mentioned.`;
+
+/** Writer rule: an active issue is used only when the day's data supports it. */
+export const WRITER_ACTIVE_ISSUES = `# Active issues
+- An issue of the "Active issues" block is written only when the day's tables or articles support what you say about it. Never state a claim of the issue that a table of the day contradicts: for example, when the issue says a release came in hotter than expected but its table row shows the actual figure equal to the estimate, leave the issue out. When you cannot confirm the claim against the day's data, leave the issue out.
+- An issue summary is background, not a sentence to copy. Never restate it verbatim and never write the pattern "…이슈가 있었어요. …라는 내용이었어요." Use an issue only to explain a move of the day in one natural clause, or leave it out.`;
+
+/** Writer rule: an aggregator is not an outlet. */
+export const WRITER_OUTLETS = `# Naming an outlet
+- Name an outlet only when the outlet printed for the article is a real news outlet. When the printed publisher is an aggregator or portal (for example Naver News, 네이버 뉴스, Daum News, Google News), never name it as the outlet; write "보도에 따르면" or "~라고 보도됐어요" without a name. Still put the article id in "sourceIds".`;
+
+/** Writer rule for the Korean articles: the schedule paragraph and "nothing scheduled". */
+export const KR_WRITER_SCHEDULE = `# Schedule paragraphs
+- Say that nothing notable is scheduled at most once in the whole article, and never in both a sentence of another paragraph and the schedule paragraph.
+- A schedule paragraph (next_session, today_schedule) must hold a real event: an economic release, earnings or an ex-dividend date. An exchange rate is not a schedule item: a paragraph that would consist only of the exchange rate is not written, and the rate goes into the macro or overnight paragraph or stays out. When nothing is scheduled, write no schedule paragraph.`;
+
+/** Reviewer rule: pipeline wording, issue consistency and outlet naming. */
+export const REVIEW_PIPELINE_ISSUES_OUTLETS = `# Pipeline wording, active issues and outlets
+- Report as other any sentence that exposes the data pipeline: data that could not be loaded, is missing or was left out of a table (for example "데이터를 불러오지 못했어요", "표에서 뺐어요"), or any mention of tables, sections or page layout. Missing data must be left out silently. Do not report a market fact: a release that was not published, was delayed or fell on a holiday, or a company with little public information, is legitimate when the data or an article supports it.
+- An active issue the draft names must be consistent with the day's tables and articles. Report as unsupported_fact an issue claim that a table contradicts (for example "hotter than expected" while the table shows the actual figure equal to the estimate) or that nothing of the day supports. Report as writing a sentence that restates an issue summary almost verbatim, or the pattern "…이슈가 있었어요. …라는 내용이었어요."
+- Report as unsourced_cause a sentence that names an aggregator or portal (Naver News, 네이버 뉴스, Daum News, Google News) as the outlet; the draft should write "보도에 따르면" without a name.`;
+
+/** Reviewer rule for the Korean articles: duplicated "nothing scheduled" and the FX-only schedule paragraph. */
+export const KR_REVIEW_SCHEDULE = `# Schedule paragraphs
+- Report as writing a "nothing notable is scheduled" statement made twice (in another paragraph and in the schedule paragraph), and as other a next_session or today_schedule paragraph that holds only the exchange rate and no release, earnings or ex-dividend date.`;

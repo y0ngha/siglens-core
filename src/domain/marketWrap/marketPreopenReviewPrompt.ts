@@ -1,4 +1,5 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
+import { REVIEW_PIPELINE_ISSUES_OUTLETS } from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketPreopenKrReviewPrompt } from '@/domain/marketWrap/marketPreopenKrReviewPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
 import { renderDraft } from '@/domain/marketWrap/renderWrapDraft';
@@ -12,7 +13,7 @@ import type {
  * Bump whenever the pre-open reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-11.1';
+export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-11.2';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the pre-open data a short note was written from and the draft note (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -34,6 +35,8 @@ Report one issue per problem, with one of these kinds:
 
 # Writing quality of this article type
 Report these as writing (soft), only in clear cases: a summary sentence that repeats a paragraph sentence (the summary should be the gist, not a copy); a table number repeated across the summary and paragraphs without a reason; a note stretched with background the data does not give.
+
+${REVIEW_PIPELINE_ISSUES_OUTLETS}
 
 ${ARTICLE_REVIEWER_WRITING_RULES}
 
