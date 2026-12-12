@@ -70,7 +70,7 @@ describe('schedule results in the prompts', () => {
             '- 엔비디아: 주당순이익 1.23달러(예상 1.10달러)'
         );
         expect(dynamic).toContain('<outlet>에 따르면 <person>은');
-        expect(dynamic).toContain('- 제롬 파월 (연준 의장), at: 의회 증언');
+        expect(dynamic).toContain('- 제롬 파월(연준 의장), at: 의회 증언');
         expect(dynamic).toContain('  [id: r1] outlet: 로이터');
         expect(dynamic).toContain('Reviewer: report a remark written without');
         expect(dynamic).toContain('sectors_stocks');
@@ -107,6 +107,19 @@ describe('schedule results in the prompts', () => {
         expect(base).not.toContain('officials said');
     });
 
+    it('prints the role next to the name and the role-naming rules', () => {
+        const dynamic = buildMarketWrapPrompt({
+            ...WRAP_INPUT,
+            remarks: [
+                { ...REMARKS[0], speaker: '신현송', role: '한국은행 총재' },
+            ],
+        }).dynamic;
+        expect(dynamic).toContain('- 신현송(한국은행 총재), at: 의회 증언');
+        expect(dynamic).toContain('Name each speaker with the role printed');
+        expect(dynamic).toContain('never replace a given role');
+        expect(dynamic).toContain("is not the person's own statement");
+    });
+
     it('prints only the block that has content', () => {
         const dynamic = buildMarketWrapPrompt({
             ...WRAP_INPUT,
@@ -121,7 +134,7 @@ describe('schedule results in the prompts', () => {
             ...WRAP_INPUT,
             remarks: [{ ...REMARKS[0], event: null }],
         }).dynamic;
-        expect(dynamic).toContain('- 제롬 파월 (연준 의장)\n');
+        expect(dynamic).toContain('- 제롬 파월(연준 의장)\n');
     });
 });
 
@@ -169,6 +182,101 @@ describe('checkMarketWrapDraft with remarks and earnings', () => {
             input
         );
         expect(result.issues.map(i => i.kind)).toEqual(['unsourced_cause']);
+    });
+
+    it('reports a speaker called 인사 although the input gives a role', () => {
+        const kr = {
+            ...input,
+            remarks: [
+                { ...REMARKS[0], speaker: '신현송', role: '한국은행 총재' },
+            ],
+        };
+        const bad = checkMarketWrapDraft(
+            withBody('신현송 인사는 금리를 신중히 보겠다고 말했어요.', ['r1']),
+            kr
+        );
+        expect(bad.issues.map(i => i.kind)).toEqual(['other']);
+        expect(bad.issues[0].reason).toContain('한국은행 총재');
+        const good = checkMarketWrapDraft(
+            withBody(
+                '신현송 한국은행 총재는 금리를 신중히 보겠다고 말했어요.',
+                ['r1']
+            ),
+            kr
+        );
+        expect(good.issues).toEqual([]);
+    });
+
+    it('accepts 인사 when the given role is itself 인사 and ignores 인사말', () => {
+        const fed = {
+            ...input,
+            remarks: [
+                { ...REMARKS[0], speaker: '존 윌리엄스', role: '연준 인사' },
+            ],
+        };
+        expect(
+            checkMarketWrapDraft(
+                withBody('윌리엄스 인사는 신중하게 보겠다고 말했어요.', ['r1']),
+                fed
+            ).issues
+        ).toEqual([]);
+        expect(
+            checkMarketWrapDraft(
+                withBody('파월 인사말이 이어졌어요.', ['r1']),
+                input
+            ).issues
+        ).toEqual([]);
+    });
+
+    it.each([
+        '워시 인사청문회가 이어졌어요.',
+        '파월 인사이트가 이어졌어요.',
+        '이창용 인사권을 말했어요.',
+        '파월 인사말이 이어졌어요.',
+        '파월 인사이동을 말했어요.',
+        '파월 인사발령을 말했어요.',
+        '파월 인사담당을 말했어요.',
+    ])('does not flag the compound %s', body => {
+        expect(
+            checkMarketWrapDraft(withBody(body, ['r1']), input).issues
+        ).toEqual([]);
+    });
+
+    it.each([
+        '파월 인사가 금리를 말했어요.',
+        '파월 인사 발언이 있었어요.',
+        '파월 인사는 금리를 말했어요.',
+        '파월 인사.',
+    ])('flags a surname with a standalone 인사 in %s', body => {
+        const result = checkMarketWrapDraft(withBody(body, ['r1']), input);
+        expect(result.issues.map(i => i.kind)).toEqual(['other']);
+    });
+
+    it('flags only the speaker called 인사 among several remarks', () => {
+        const multi = {
+            ...input,
+            remarks: [
+                REMARKS[0],
+                { ...REMARKS[0], speaker: '신현송', role: '한국은행 총재' },
+            ],
+        };
+        const result = checkMarketWrapDraft(
+            withBody('신현송 인사는 금리를 신중히 보겠다고 말했어요.', ['r1']),
+            multi
+        );
+        expect(result.issues.map(i => i.kind)).toEqual(['other']);
+        expect(result.issues[0].reason).toContain('신현송');
+    });
+
+    it('accepts a standalone 인사 when the role is 연준 인사', () => {
+        const fed = {
+            ...input,
+            remarks: [{ ...REMARKS[0], role: '연준 인사' }],
+        };
+        expect(
+            checkMarketWrapDraft(withBody('파월 인사가 말했어요.', ['r1']), fed)
+                .issues
+        ).toEqual([]);
     });
 
     it('does not flag a speaker named without a speech verb', () => {

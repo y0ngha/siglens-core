@@ -13,7 +13,7 @@ import type {
  * Bump whenever the pre-open reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-12.2';
+export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-12.3';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the pre-open data a short note was written from and the draft note (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
