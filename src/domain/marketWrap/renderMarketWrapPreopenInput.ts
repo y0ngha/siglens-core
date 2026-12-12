@@ -6,6 +6,7 @@ import {
     renderMissing,
     renderOptionalRows,
     renderRows,
+    renderScheduleResults,
     renderSchedule,
     renderUsOvernight,
 } from '@/domain/marketWrap/renderMarketWrapInput';
@@ -53,6 +54,7 @@ export function renderMarketWrapPreopenInput(
             '## Net buying of the previous session by investor group (negative: net selling)',
             input.investorFlows
         ),
+        ...renderScheduleResults(input, 'preopen'),
         `## Today: ${input.today.dateLabel}`,
         'Economic releases (Korean time):',
         ...renderSchedule(input.today.economic),

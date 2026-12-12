@@ -130,6 +130,40 @@ export interface MarketWrapActiveIssue {
     readonly firstSeenAt: string;
 }
 
+/** A company's result reported during the session, as finished display text. */
+export interface MarketWrapEarningsResult {
+    /** Korean company name as the article should write it. */
+    readonly label: string;
+    /**
+     * The result as one finished line: figures against their estimates and the
+     * share-price reaction, every number already formatted (for example
+     * `주당순이익 <값>(예상 <값>), 매출 <값>(예상 <값>), 정규장 <변동률>`). The
+     * article copies these numbers and computes none.
+     */
+    readonly detail: string;
+}
+
+/** One stored article summary of a remark, citable by its `sourceId`. */
+export interface MarketWrapRemarkItem {
+    /** What the article says the person said, as stored. The only facts the article may state. */
+    readonly summary: string;
+    /** Outlet name, as the writer should name it. */
+    readonly outlet: string;
+    /** Id the writer returns in `sourceIds`; same role as {@link MarketWrapArticle.id}. */
+    readonly sourceId: string;
+}
+
+/** What one official (a central banker, a minister, a president) said during the session. */
+export interface MarketWrapRemark {
+    /** The person's name as the article should write it. */
+    readonly speaker: string;
+    /** The person's title, for example `연준 의장`. */
+    readonly role: string;
+    /** Name of the scheduled event the remark belongs to, or `null` when it came without one. */
+    readonly event: string | null;
+    readonly items: readonly MarketWrapRemarkItem[];
+}
+
 /** Everything the writer is allowed to know about one session. */
 export interface MarketWrapInput {
     /** Absent or `'close'`: the after-the-close wrap-up. The pre-open article takes {@link MarketWrapPreopenInput}. */
@@ -178,6 +212,18 @@ export interface MarketWrapInput {
      * issue's `summary`.
      */
     readonly activeIssues?: readonly MarketWrapActiveIssue[];
+    /**
+     * Results of companies that reported during the session (the U.S. article; the
+     * Korean one does not use it yet). Absent or empty: no block. The article may
+     * state only what each `detail` prints.
+     */
+    readonly todayEarnings?: readonly MarketWrapEarningsResult[];
+    /**
+     * What officials said during the session, from stored article summaries
+     * (either market). Absent, empty, or with no items: no block. The article
+     * attributes each remark to its outlet and cites the item's `sourceId`.
+     */
+    readonly remarks?: readonly MarketWrapRemark[];
     /** `'kr'` only. Exchange rates (원/달러, 원/엔...) with the day change. Absent or empty: no section. */
     readonly fx?: readonly MarketWrapRow[];
     /**
@@ -240,6 +286,13 @@ export interface MarketWrapPreopenInput {
      * issue's `summary`.
      */
     readonly activeIssues?: readonly MarketWrapActiveIssue[];
+    /**
+     * Results reported after the previous close, overnight (the U.S. note; the
+     * Korean one does not use it yet). Same meaning as {@link MarketWrapInput.todayEarnings}.
+     */
+    readonly todayEarnings?: readonly MarketWrapEarningsResult[];
+    /** What officials said overnight. Same meaning as {@link MarketWrapInput.remarks}. */
+    readonly remarks?: readonly MarketWrapRemark[];
     /** `'kr'` only. Exchange rates with the change against the previous close. Absent or empty: no section. */
     readonly fx?: readonly MarketWrapRow[];
     /** `'kr'` only. Net buying of the previous session by investor group, signed. Absent or empty: no section. */

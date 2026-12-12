@@ -19,7 +19,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-11.8';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-12.1';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 

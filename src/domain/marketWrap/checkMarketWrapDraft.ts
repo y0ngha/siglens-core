@@ -16,6 +16,7 @@ import type {
     MarketWrapIssueKind,
     MarketWrapAnyNarrative,
     MarketWrapPreopenInput,
+    MarketWrapRemark,
     MarketWrapRow,
     MarketWrapSessionInput,
 } from '@/domain/marketWrap/types';
@@ -677,6 +678,57 @@ export function sourceIssues<W>(
     return [...unknown, ...unsourced];
 }
 
+/** Words that report what a person said; a sentence with the speaker and one of them is a remark. */
+const SPEECH_VERB_RE =
+    /말했|밝혔|언급|강조|설명|전했|내비쳤|시사|발언했|주장|경고|지적|답했/;
+
+/** Shortest name token, in characters, that identifies a speaker by surname alone. */
+const SPEAKER_TOKEN_MIN_CHARS = 2;
+
+function speakerNames(speaker: string): string[] {
+    const tokens = speaker.trim().split(/\s+/);
+    const last = tokens[tokens.length - 1];
+    return [
+        speaker.trim(),
+        ...(last.length >= SPEAKER_TOKEN_MIN_CHARS ? [last] : []),
+    ];
+}
+
+/**
+ * A sentence that reports what an official of the input's remarks said must have
+ * one of that official's item ids in the paragraph's `sourceIds`. A sentence is
+ * taken as a remark when it names the speaker (full name or last name) and
+ * carries a speech verb. Reported as `unsourced_cause`, like an unsourced
+ * attribution.
+ */
+function remarkSourceIssues<W>(
+    unit: TextUnit<W>,
+    remarks: readonly MarketWrapRemark[]
+): TextIssue<W>[] {
+    const { sourceIds } = unit;
+    if (sourceIds === null) return [];
+    return remarks.flatMap(remark => {
+        const ids = remark.items.map(item => item.sourceId);
+        if (ids.some(id => sourceIds.includes(id))) return [];
+        const names = speakerNames(remark.speaker);
+        const sentence = splitSentences(unit.text).find(
+            candidate =>
+                SPEECH_VERB_RE.test(candidate) &&
+                names.some(name => candidate.includes(name))
+        );
+        return sentence === undefined
+            ? []
+            : [
+                  {
+                      where: unit.where,
+                      kind: 'unsourced_cause' as const,
+                      excerpt: sentence.slice(0, EXCERPT_MAX_CHARS),
+                      reason: `The sentence reports what ${remark.speaker} said but the paragraph's sourceIds has none of that remark's ids.`,
+                  },
+              ];
+    });
+}
+
 /**
  * The recap link is for the consumer and is never shown to the writer, so digits
  * in it must not ground a number of the draft.
@@ -702,7 +754,9 @@ function withoutPreviousCloseUrl(
  *   function). The magnitude of a negative input number also grounds, because
  *   the draft writes the direction in words, not as a sign;
  * - quotation characters (`“ ” " 「 」 『 』 ‘`);
- * - source ids that are not article ids of the input, and an attribution
+ * - source ids that are neither article ids nor remark item ids of the input, a
+ *   sentence that reports what a remark's speaker said while the paragraph cites none of
+ *   that remark's ids, and an attribution
  *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in a paragraph with no source id;
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
@@ -739,9 +793,11 @@ export function checkMarketWrapDraft(
         preopen ? withoutPreviousCloseUrl(input) : input
     );
     const groundTruth = [inputJson, negativeMagnitudes(inputJson)];
-    const knownSourceIds = new Set(
-        (input.articles ?? []).map(article => article.id)
-    );
+    const remarks = input.remarks ?? [];
+    const knownSourceIds = new Set([
+        ...(input.articles ?? []).map(article => article.id),
+        ...remarks.flatMap(remark => remark.items.map(item => item.sourceId)),
+    ]);
     const minParagraphs = preopen
         ? MARKET_PREOPEN_MIN_PARAGRAPHS
         : MARKET_WRAP_MIN_PARAGRAPHS;
@@ -773,6 +829,7 @@ export function checkMarketWrapDraft(
             ...numberIssues(unit, groundTruth),
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
+            ...remarkSourceIssues(unit, remarks),
             ...phraseIssues(unit),
             ...wrapPhraseIssues(unit),
             ...flowSignIssues(unit, input.investorFlows ?? []),
