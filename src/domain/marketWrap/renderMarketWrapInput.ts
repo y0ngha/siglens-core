@@ -1,8 +1,10 @@
 import type {
     MarketWrapActiveIssue,
     MarketWrapArticle,
+    MarketWrapEarningsResult,
     MarketWrapExpectation,
     MarketWrapInput,
+    MarketWrapRemark,
     MarketWrapRow,
     MarketWrapScheduleItem,
     MarketWrapUsOvernight,
@@ -154,6 +156,75 @@ export function renderActiveIssues(
     ];
 }
 
+type ScheduleResultsInput = {
+    readonly todayEarnings?: readonly MarketWrapEarningsResult[];
+    readonly remarks?: readonly MarketWrapRemark[];
+};
+
+/** Where the schedule results go: the close article's paragraphs or the pre-open note's. */
+type ScheduleResultsMode = 'close' | 'preopen';
+
+function earningsResultRule(mode: ScheduleResultsMode): string {
+    const where =
+        mode === 'close'
+            ? 'inside the sectors_stocks paragraph (or drivers when it fits better)'
+            : 'inside the premarket paragraph (or overnight_futures when that paragraph is not written), as results of last night (간밤에 발표된 실적)';
+    return `Rule: these are results reported ${mode === 'close' ? 'during the session' : 'after the previous close, overnight'}, not articles: no outlet, no id, and no reported-speech words (전했어요, 밝혔어요, 에 따르면). Write the ones that moved a stock or matter to investors, at most 3, ${where}, and skip the rest: do not list them all. For each, say how the result stood against its estimate (예상보다 높았어요, 낮았어요, 비슷했어요) and the share-price reaction, using only what that line prints, with every number copied exactly as printed. Never compute a difference, a surprise percentage or a growth rate, never state a figure the line does not print, and never give a reason for the reaction. Reviewer: report a figure of the draft that no line prints as number, and a reason or outlook for a result as unsupported_fact.`;
+}
+
+function remarksRule(mode: ScheduleResultsMode): string {
+    const where =
+        mode === 'close'
+            ? "in the macro paragraph (or drivers when the summary links it to the day's move)"
+            : "in the overnight_futures paragraph (or today_schedule when it fits today's schedule), as what was said overnight (간밤에 나온 발언)";
+    return `Rule: each item below is a stored article summary of what the person said, and its id is a source id. Write a remark only when it matters to investors (monetary policy, rates, trade, the economy), ${where}, and skip the rest: do not report every remark. Always attribute it with the outlet printed on the item, as "<outlet>에 따르면 <person>은 ~라고 말했어요" in your own words without quotation marks, and put that item\'s id in the paragraph\'s "sourceIds". State only what the summary says: add no word the person did not say, no cause, no effect on prices and no outlook. When the printed outlet is an aggregator or portal, write 보도에 따르면 without a name. Write nothing about a person who has no item here. Reviewer: report a remark written without attribution or without its item id in sourceIds as unsourced_cause, and a remark that goes beyond its summary as unsupported_fact.`;
+}
+
+/**
+ * @internal
+ * The results of the session's schedule that the consumer collected: company
+ * earnings and what officials said. Each block, with its rule, is left out when it
+ * has nothing to print, so an input without the fields renders as it always did.
+ */
+export function renderScheduleResults(
+    input: ScheduleResultsInput,
+    mode: ScheduleResultsMode
+): string[] {
+    const earnings: readonly MarketWrapEarningsResult[] =
+        input.todayEarnings ?? [];
+    const remarks: readonly MarketWrapRemark[] = (input.remarks ?? []).filter(
+        remark => remark.items.length > 0
+    );
+    return [
+        ...(earnings.length === 0
+            ? []
+            : [
+                  mode === 'close'
+                      ? '## Earnings reported during the session (not articles)'
+                      : '## Earnings reported overnight, after the previous close (not articles)',
+                  earningsResultRule(mode),
+                  ...earnings.map(item => `- ${item.label}: ${item.detail}`),
+                  '',
+              ]),
+        ...(remarks.length === 0
+            ? []
+            : [
+                  `## What officials said ${mode === 'close' ? 'during the session' : 'overnight'} (each item is an article summary; its id is citable)`,
+                  remarksRule(mode),
+                  ...remarks.flatMap(remark => [
+                      `- ${remark.speaker} (${remark.role})${
+                          remark.event === null ? '' : `, at: ${remark.event}`
+                      }`,
+                      ...remark.items.flatMap(item => [
+                          `  [id: ${item.sourceId}] outlet: ${item.outlet}`,
+                          `  summary: ${item.summary}`,
+                      ]),
+                  ]),
+                  '',
+              ]),
+    ];
+}
+
 /** Left out when nothing is missing, so an input without `missing` renders as it always did. */
 export function renderMissing(
     input: Pick<MarketWrapInput, 'missing'>
@@ -238,6 +309,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         '## Economic releases of the session',
         ...renderReleasedEvents(input),
         '',
+        ...renderScheduleResults(input, 'close'),
         `## Next trading day: ${input.nextSession.dateLabel}`,
         'Economic releases:',
         ...renderSchedule(input.nextSession.economic),

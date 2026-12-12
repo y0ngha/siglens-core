@@ -75,6 +75,42 @@ function expectationProblems(
     );
 }
 
+function scheduleResultProblems(
+    input: MarketWrapSessionInput
+): MarketWrapInputProblem[] {
+    const earnings = (input.todayEarnings ?? []).flatMap((item, index) =>
+        blank(item.label) || blank(item.detail)
+            ? [
+                  invalid(
+                      `todayEarnings[${index}]`,
+                      'The label and the detail must not be empty; leave the entry out.'
+                  ),
+              ]
+            : []
+    );
+    const remarks = (input.remarks ?? []).flatMap((remark, index) => [
+        ...(blank(remark.speaker) || blank(remark.role)
+            ? [
+                  invalid(
+                      `remarks[${index}]`,
+                      'The speaker and the role must not be empty.'
+                  ),
+              ]
+            : []),
+        ...remark.items.flatMap((item, itemIndex) =>
+            blank(item.summary) || blank(item.outlet) || blank(item.sourceId)
+                ? [
+                      invalid(
+                          `remarks[${index}].items[${itemIndex}]`,
+                          'The summary, outlet and sourceId must not be empty.'
+                      ),
+                  ]
+                : []
+        ),
+    ]);
+    return [...earnings, ...remarks];
+}
+
 function closeKrProblems(input: MarketWrapInput): MarketWrapInputProblem[] {
     return [
         ...(input.indices.length === 0
@@ -140,7 +176,10 @@ export function validateMarketWrapInput(
     input: MarketWrapSessionInput
 ): MarketWrapInputProblem[] {
     const market: MarketWrapMarket = input.market ?? 'us';
-    const shared = expectationProblems(input);
+    const shared = [
+        ...expectationProblems(input),
+        ...scheduleResultProblems(input),
+    ];
     if (market === 'us') {
         return [
             ...krOnlyFields(input).map(field =>
