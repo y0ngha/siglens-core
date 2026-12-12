@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.14.1](https://github.com/y0ngha/siglens-core/compare/v3.14.0...v3.14.1) (2026-12-12)
+
+### Bug Fixes
+
+* 시장 글 발언자를 주어진 직함으로 부르고 시장 수치를 발언자 말로 쓰지 않는다 ([#471](https://github.com/y0ngha/siglens-core/issues/471)) ([9935caa](https://github.com/y0ngha/siglens-core/commit/9935caa19729e20e998fd469cc25784b67e9073d))
+
 # [3.14.0](https://github.com/y0ngha/siglens-core/compare/v3.13.1...v3.14.0) (2026-12-12)
 
 ### Features
