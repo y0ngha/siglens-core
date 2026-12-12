@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.14.0](https://github.com/y0ngha/siglens-core/compare/v3.13.1...v3.14.0) (2026-12-12)
+
+### Features
+
+* 장 마감·장 시작 전 글에 그날 실적 결과와 연설·발언 요지를 싣는다 ([#469](https://github.com/y0ngha/siglens-core/issues/469)) ([b36f9f5](https://github.com/y0ngha/siglens-core/commit/b36f9f5aa57e711d0df0cab1d641ff6d09f7852f)), closes [#468](https://github.com/y0ngha/siglens-core/issues/468)
+
 ## [3.13.1](https://github.com/y0ngha/siglens-core/compare/v3.13.0...v3.13.1) (2026-12-11)
 
 ### Bug Fixes
