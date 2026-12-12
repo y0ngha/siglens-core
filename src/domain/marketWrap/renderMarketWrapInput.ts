@@ -177,7 +177,7 @@ function remarksRule(mode: ScheduleResultsMode): string {
         mode === 'close'
             ? "in the macro paragraph (or drivers when the summary links it to the day's move)"
             : "in the overnight_futures paragraph (or today_schedule when it fits today's schedule), as what was said overnight (간밤에 나온 발언)";
-    return `Rule: each item below is a stored article summary of what the person said, and its id is a source id. Write a remark only when it matters to investors (monetary policy, rates, trade, the economy), ${where}, and skip the rest: do not report every remark. Always attribute it with the outlet printed on the item, as "<outlet>에 따르면 <person>은 ~라고 말했어요" in your own words without quotation marks, and put that item\'s id in the paragraph\'s "sourceIds". State only what the summary says: add no word the person did not say, no cause, no effect on prices and no outlook. When the printed outlet is an aggregator or portal, write 보도에 따르면 without a name. Write nothing about a person who has no item here. Reviewer: report a remark written without attribution or without its item id in sourceIds as unsourced_cause, and a remark that goes beyond its summary as unsupported_fact.`;
+    return `Rule: each item below is a stored article summary of what the person said, and its id is a source id. Write a remark only when it matters to investors (monetary policy, rates, trade, the economy), ${where}, and skip the rest: do not report every remark. Always attribute it with the outlet printed on the item, as "<outlet>에 따르면 <person>은 ~라고 말했어요" in your own words without quotation marks, and put that item\'s id in the paragraph\'s "sourceIds". State only what the summary says: add no word the person did not say, no cause, no effect on prices and no outlook. Name each speaker with the role printed next to the name on first mention (e.g. 신현송 한국은행 총재, or the short form 한은 총재), and never replace a given role with a title you made up such as 인사 (a printed role that is itself 연준 인사 is written as given). A remark sentence states only what the person said: a number or market move in the summary that is not the person's own statement (an index level, a price change) is never attributed to the person. When the printed outlet is an aggregator or portal, write 보도에 따르면 without a name. Write nothing about a person who has no item here. Reviewer: report a remark written without attribution or without its item id in sourceIds as unsourced_cause, and a remark that goes beyond its summary as unsupported_fact.`;
 }
 
 /**
@@ -212,7 +212,7 @@ export function renderScheduleResults(
                   `## What officials said ${mode === 'close' ? 'during the session' : 'overnight'} (each item is an article summary; its id is citable)`,
                   remarksRule(mode),
                   ...remarks.flatMap(remark => [
-                      `- ${remark.speaker} (${remark.role})${
+                      `- ${remark.speaker}(${remark.role})${
                           remark.event === null ? '' : `, at: ${remark.event}`
                       }`,
                       ...remark.items.flatMap(item => [

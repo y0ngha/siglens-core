@@ -730,6 +730,47 @@ function remarkSourceIssues<W>(
 }
 
 /**
+ * `인사` used as a standalone title right after a name: it must end the word, or be
+ * followed by a particle or plural that itself ends the word. Compounds such as
+ * `인사말`, `인사청문회`, `인사이트` and `인사권` continue in Hangul and do not match.
+ */
+const INVENTED_TITLE_SUFFIX =
+    '\\s?인사(?:(?:는|은|가|이|를|을|의|도|들|께서)(?![가-힣])|(?![가-힣]))';
+
+/**
+ * A speaker whose input role is not itself `인사` (for example `한국은행 총재`) must
+ * not be written as `<name> 인사`: the role is given, so the draft names the speaker
+ * with it. A role that ends in `인사` (`연준 인사`) is printed as given and passes.
+ * Reported as `other`.
+ */
+function remarkRoleIssues<W>(
+    unit: TextUnit<W>,
+    remarks: readonly MarketWrapRemark[]
+): TextIssue<W>[] {
+    return remarks.flatMap(remark => {
+        if (remark.role.includes('인사')) return [];
+        const names = speakerNames(remark.speaker);
+        const sentence = splitSentences(unit.text).find(candidate =>
+            names.some(name =>
+                new RegExp(
+                    `${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${INVENTED_TITLE_SUFFIX}`
+                ).test(candidate)
+            )
+        );
+        return sentence === undefined
+            ? []
+            : [
+                  {
+                      where: unit.where,
+                      kind: 'other' as const,
+                      excerpt: sentence.slice(0, EXCERPT_MAX_CHARS),
+                      reason: `The draft calls ${remark.speaker} "인사" but the input gives the role "${remark.role}"; name the speaker with that role.`,
+                  },
+              ];
+    });
+}
+
+/**
  * The recap link is for the consumer and is never shown to the writer, so digits
  * in it must not ground a number of the draft.
  */
@@ -756,7 +797,7 @@ function withoutPreviousCloseUrl(
  * - quotation characters (`“ ” " 「 」 『 』 ‘`);
  * - source ids that are neither article ids nor remark item ids of the input, a
  *   sentence that reports what a remark's speaker said while the paragraph cites none of
- *   that remark's ids, and an attribution
+ *   that remark's ids, a speaker called `인사` although the input gives a role, and an attribution
  *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in a paragraph with no source id;
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
@@ -830,6 +871,7 @@ export function checkMarketWrapDraft(
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
             ...remarkSourceIssues(unit, remarks),
+            ...remarkRoleIssues(unit, remarks),
             ...phraseIssues(unit),
             ...wrapPhraseIssues(unit),
             ...flowSignIssues(unit, input.investorFlows ?? []),

@@ -21,7 +21,7 @@ import type {
  * Bump whenever the pre-open writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-12.2';
+export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-12.3';
 
 const SYSTEM = `You write the short pre-open note of one stock market for a Korean stock-analysis site. It is published before the regular session opens. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 

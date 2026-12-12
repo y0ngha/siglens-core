@@ -31,7 +31,7 @@ import type {
  * as `MARKET_PREOPEN_PROMPT_VERSION`, which versions the U.S. prompt). The
  * consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-12.2';
+export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-12.3';
 
 const SYSTEM = `You write the short pre-open note of the Korean stock market (KRX: 코스피 and 코스닥) for a Korean stock-analysis site. It is published before the regular session opens at 09:00 Korean time. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
