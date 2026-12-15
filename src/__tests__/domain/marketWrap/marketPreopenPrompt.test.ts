@@ -47,8 +47,8 @@ describe('pre-open prompt versions', () => {
     });
 
     it('is a separate constant from the close versions', () => {
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-12.2');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-12.2');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-15.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-15.1');
     });
 });
 
@@ -62,8 +62,9 @@ describe('buildMarketPreopenPrompt', () => {
     it('states the pre-open structure and topics', () => {
         for (const rule of [
             'pre-open note',
-            '2 to 4 short paragraphs',
+            '2 to 5 short paragraphs',
             'overnight_futures',
+            'news',
             'premarket',
             'today_schedule',
             'expectations',
@@ -228,7 +229,7 @@ describe('buildMarketPreopenReviewPrompt', () => {
             'a schedule time that differs from the Korean time the data prints',
             'futures described as a forecast of how the session will go',
             'for a futures move or a pre-market mover',
-            'overnight_futures, premarket, today_schedule, expectations',
+            'overnight_futures, news, premarket, today_schedule, expectations',
             'Never rewrite, improve or shorten the draft',
         ]) {
             expect(system).toContain(text);
@@ -248,6 +249,7 @@ describe('MARKET_PREOPEN_RESPONSE_SCHEMA', () => {
     it('allows exactly the pre-open topics', () => {
         expect(topicEnum(MARKET_PREOPEN_RESPONSE_SCHEMA)).toEqual([
             'overnight_futures',
+            'news',
             'premarket',
             'today_schedule',
             'expectations',

@@ -1,5 +1,8 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
-import { REVIEW_PIPELINE_ISSUES_OUTLETS } from '@/domain/marketWrap/marketWrapSharedRules';
+import {
+    REVIEW_NEWS_PARAGRAPH,
+    REVIEW_PIPELINE_ISSUES_OUTLETS,
+} from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketPreopenKrReviewPrompt } from '@/domain/marketWrap/marketPreopenKrReviewPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
 import { renderDraft } from '@/domain/marketWrap/renderWrapDraft';
@@ -13,7 +16,7 @@ import type {
  * Bump whenever the pre-open reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-12.3';
+export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-15.2';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the pre-open data a short note was written from and the draft note (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -25,7 +28,7 @@ Report one issue per problem, with one of these kinds:
 - advice_or_prediction: advice to buy, sell, hold or watch, advice to the reader, a forecast of where prices or the session will go, or a promise. A scheduled event and its printed forecast are not predictions. A probability copied from the "Market expectations" section and attributed to its source (futures price, prediction-market participants) is not a prediction either; a forecast of the draft's own is.
 - tone: not 해요체 (the sentences must end politely in 요; 합니다체 and plain 한다체 are wrong), hype or exclamation marks, an em dash, a middle dot, a quotation mark of any kind, or jargon an ordinary investor would not know; also inflated, filler or hedging wording (see Writing quality below).
 - writing: a soft writing-quality problem (over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, a missing line break at a subject shift; see Writing quality below). Report only clear cases; when in doubt, do not report.
-- other: anything else that makes the draft unfit to publish, for example a paragraph topic that is not one of overnight_futures, premarket, today_schedule, expectations.
+- other: anything else that makes the draft unfit to publish, for example a paragraph topic that is not one of overnight_futures, news, premarket, today_schedule, expectations.
 
 # Sign convention
 - The data prints a move with a sign ("-0.45%"). The draft writes the direction in words and the number without a sign ("0.45% 낮아요"). That is correct: do not report an unsigned number whose magnitude matches a signed value in the data, and do not report "0.03%포인트" for a printed "%p" figure.
@@ -37,6 +40,8 @@ Report one issue per problem, with one of these kinds:
 Report these as writing (soft), only in clear cases: a summary sentence that repeats a paragraph sentence (the summary should be the gist, not a copy); a table number repeated across the summary and paragraphs without a reason; a note stretched with background the data does not give.
 
 ${REVIEW_PIPELINE_ISSUES_OUTLETS}
+
+${REVIEW_NEWS_PARAGRAPH}
 
 ${ARTICLE_REVIEWER_WRITING_RULES}
 

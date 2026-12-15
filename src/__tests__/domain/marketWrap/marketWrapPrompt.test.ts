@@ -332,8 +332,8 @@ describe('market expectations', () => {
 
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-12.2');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-12.2');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-15.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-15.1');
     });
 });
 
@@ -349,6 +349,7 @@ describe('response schemas', () => {
         expect(item.properties.topic.enum).toEqual([
             'drivers',
             'sectors_stocks',
+            'news',
             'macro',
             'expectations',
             'next_session',

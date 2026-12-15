@@ -75,7 +75,7 @@ describe('checkMarketWrapDraft for a pre-open input', () => {
                 kind: 'other',
                 excerpt: 'sectors_stocks',
                 reason: expect.stringContaining(
-                    'overnight_futures, premarket, today_schedule, expectations'
+                    'overnight_futures, news, premarket, today_schedule, expectations'
                 ),
             }),
         ]);
@@ -227,8 +227,8 @@ describe('normalizeMarketWrap for a pre-open reply', () => {
         expect(normalizeMarketWrap(GOOD_PREOPEN_NARRATIVE)).toBeNull();
     });
 
-    it('keeps at most 4 paragraphs', () => {
-        const paragraphs = Array.from({ length: 6 }, (_, i) => ({
+    it('keeps at most 5 paragraphs', () => {
+        const paragraphs = Array.from({ length: 7 }, (_, i) => ({
             topic: i % 2 === 0 ? 'premarket' : 'today_schedule',
             body: `본문 ${i}이에요.`,
             sourceIds: [],
@@ -237,7 +237,7 @@ describe('normalizeMarketWrap for a pre-open reply', () => {
             { summary: '요약이에요.', paragraphs },
             'preopen'
         );
-        expect(result?.paragraphs).toHaveLength(4);
+        expect(result?.paragraphs).toHaveLength(5);
     });
 
     it('still keeps up to 6 paragraphs for a close reply', () => {

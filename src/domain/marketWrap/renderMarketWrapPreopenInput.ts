@@ -4,6 +4,7 @@ import {
     renderArticles,
     renderExpectations,
     renderMissing,
+    renderNewsWindow,
     renderOptionalRows,
     renderRows,
     renderScheduleResults,
@@ -66,6 +67,7 @@ export function renderMarketWrapPreopenInput(
         ...renderExpectations(input),
         ...renderMissing(input),
         ...renderActiveIssues(input, 'today_schedule'),
+        ...renderNewsWindow(input),
         '## Articles (the only sources for a cause)',
         ...renderArticles(input.articles ?? []),
     ].join('\n');

@@ -792,6 +792,7 @@ export type {
     MarketWrapMarket,
     MarketWrapNarrative,
     MarketWrapNewsDigest,
+    MarketWrapNewsWindow,
     MarketWrapNextSession,
     MarketWrapParagraph,
     MarketWrapPreopenInput,

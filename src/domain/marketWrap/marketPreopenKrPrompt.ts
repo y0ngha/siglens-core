@@ -2,6 +2,7 @@ import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRul
 import {
     KR_WRITER_SCHEDULE,
     WRITER_ACTIVE_ISSUES,
+    WRITER_NEWS_PARAGRAPH,
     WRITER_NO_PIPELINE,
     WRITER_NO_RAW_UNITS,
     WRITER_OUTLETS,
@@ -31,7 +32,7 @@ import type {
  * as `MARKET_PREOPEN_PROMPT_VERSION`, which versions the U.S. prompt). The
  * consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-12.3';
+export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-15.2';
 
 const SYSTEM = `You write the short pre-open note of the Korean stock market (KRX: 코스피 and 코스닥) for a Korean stock-analysis site. It is published before the regular session opens at 09:00 Korean time. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
@@ -41,8 +42,9 @@ const SYSTEM = `You write the short pre-open note of the Korean stock market (KR
 
 # Structure
 - summary: 1 to 3 lines, one or two sentences per line (5 sentences at most in total). The gist before the open: how KOSPI 200 futures stand against the previous close or how the U.S. market closed overnight, and the one most notable thing of the day (a scheduled release or a pre-market mover) when the input has it. It is a gist, not a copy: never reuse a sentence of a paragraph, and a paragraph sentence must not repeat a summary sentence.
-- paragraphs: 2 to 4 short paragraphs, each 1 to 3 lines of one or two sentences (5 sentences at most per paragraph, see the writing rules). Each paragraph has one topic. Keep this order. Each topic appears once: never write two paragraphs with the same topic; put everything on that topic into one paragraph and use a new line inside it when the subject shifts.
+- paragraphs: 2 to 5 short paragraphs, each 1 to 3 lines of one or two sentences (5 sentences at most per paragraph, see the writing rules). Each paragraph has one topic. Keep this order. Each topic appears once: never write two paragraphs with the same topic; put everything on that topic into one paragraph and use a new line inside it when the subject shifts.
   - overnight_futures: where KOSPI 200 futures stand against the previous close, from the futures table, and what the U.S. market did overnight, from the U.S. overnight section (context, see below). You may add the one-line recap of the previous session and the previous session's net buying by investor group when the input has them.
+  - news: notable news since the previous close that the other paragraphs do not use, from the articles (see News paragraph below). Write this paragraph only when at least two articles carry such news.
   - premarket: pre-market movers, from the pre-market table and the articles. Write this paragraph only when the pre-market table has rows.
   - today_schedule: what is scheduled today, from the schedule section: economic releases (with the Korean time the input prints), earnings and ex-dividend dates. The exchange rate is not a schedule item and never fills this paragraph. When none of these is scheduled, this paragraph is one short sentence saying so, or it is left out.
   - expectations: what markets expect, only from the "Market expectations" section of the input (see Market expectations below). Write this paragraph only when that section is present.
@@ -60,6 +62,8 @@ ${WRITER_NO_PIPELINE}
 ${WRITER_ACTIVE_ISSUES}
 
 ${WRITER_OUTLETS}
+
+${WRITER_NEWS_PARAGRAPH}
 
 ${WRITER_PREOPEN_LEAD}
 

@@ -358,6 +358,28 @@ function sectorListIssues(
 }
 
 /**
+ * A news paragraph reports articles, so it must cite them. One with no source
+ * id is reported as `unsourced_cause` (a news item without its article cannot
+ * be checked against it).
+ */
+function uncitedNewsIssues(
+    narrative: MarketWrapAnyNarrative
+): MarketWrapIssue[] {
+    return narrative.paragraphs.flatMap((paragraph, index) =>
+        paragraph.topic === 'news' && paragraph.sourceIds.length === 0
+            ? [
+                  {
+                      where: index,
+                      kind: 'unsourced_cause',
+                      excerpt: paragraph.body.slice(0, 40),
+                      reason: 'A news paragraph must put the id of every article it reports in sourceIds.',
+                  } satisfies MarketWrapIssue,
+              ]
+            : []
+    );
+}
+
+/**
  * A paragraph whose topic the session does not allow (a close topic in a
  * pre-open note or the reverse). The normalizer drops such a paragraph from a
  * model reply; this catches a narrative that reaches the check another way.
@@ -810,7 +832,8 @@ function withoutPreviousCloseUrl(
  * has more than one paragraph, a summary sentence that near-duplicates a
  * paragraph sentence (sentences of 10+ normalized characters; character 3-gram Jaccard of 0.8 or more,
  * or containment where the shorter sentence is at least 60% of the longer),
- * and a sectors_stocks paragraph naming more than 6 sectors of the input.
+ * a sectors_stocks paragraph naming more than 6 sectors of the input, and a
+ * news paragraph with no source id.
  *
  * It does not judge whether a cause is true or an article supports a sentence;
  * that is the reviewer's job.
@@ -861,6 +884,7 @@ export function checkMarketWrapDraft(
             preopen ? MARKET_PREOPEN_TOPICS : MARKET_WRAP_TOPICS
         ),
         ...duplicateTopics,
+        ...uncitedNewsIssues(narrative),
         ...activeIssueIssues(narrative, input),
         ...summaryRepeatIssues(narrative),
         ...(input.session === 'preopen'

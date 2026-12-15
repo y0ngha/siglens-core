@@ -1,6 +1,7 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
     WRITER_ACTIVE_ISSUES,
+    WRITER_NEWS_PARAGRAPH,
     WRITER_NO_PIPELINE,
     WRITER_NO_RAW_UNITS,
     WRITER_OUTLETS,
@@ -21,7 +22,7 @@ import type {
  * Bump whenever the pre-open writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-12.3';
+export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-15.2';
 
 const SYSTEM = `You write the short pre-open note of one stock market for a Korean stock-analysis site. It is published before the regular session opens. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
@@ -31,8 +32,9 @@ const SYSTEM = `You write the short pre-open note of one stock market for a Kore
 
 # Structure
 - summary: 1 to 3 lines, one or two sentences per line (5 sentences at most in total). The gist before the open: how index futures stand against the previous close, and the one most notable thing of the day (a scheduled release or a pre-market mover) when the input has it. It is a gist, not a copy: never reuse a sentence of a paragraph, and a paragraph sentence must not repeat a summary sentence.
-- paragraphs: 2 to 4 short paragraphs, each 1 to 3 lines of one or two sentences (5 sentences at most per paragraph, see the writing rules). Each paragraph has one topic. Keep this order. Each topic appears once: never write two paragraphs with the same topic; put everything on that topic into one paragraph and use a new line inside it when the subject shifts.
+- paragraphs: 2 to 5 short paragraphs, each 1 to 3 lines of one or two sentences (5 sentences at most per paragraph, see the writing rules). Each paragraph has one topic. Keep this order. Each topic appears once: never write two paragraphs with the same topic; put everything on that topic into one paragraph and use a new line inside it when the subject shifts.
   - overnight_futures: where index futures stand against the previous close, from the futures table. You may add the one-line recap of the previous session when the input has one.
+  - news: notable news since the previous close that the other paragraphs do not use, from the articles (see News paragraph below). Write this paragraph only when at least two articles carry such news.
   - premarket: pre-market movers, from the pre-market table and the articles. Write this paragraph only when the pre-market table has rows.
   - today_schedule: what is scheduled today, from the schedule section: economic releases (with the Korean time the input prints), earnings before the open, ex-dividend dates.
   - expectations: what markets expect, only from the "Market expectations" section of the input (see Market expectations below). Write this paragraph only when that section is present.
@@ -55,6 +57,8 @@ ${WRITER_NO_PIPELINE}
 ${WRITER_ACTIVE_ISSUES}
 
 ${WRITER_OUTLETS}
+
+${WRITER_NEWS_PARAGRAPH}
 
 ${WRITER_PREOPEN_LEAD}
 

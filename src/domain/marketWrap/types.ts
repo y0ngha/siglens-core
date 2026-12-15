@@ -13,14 +13,23 @@ export type MarketWrapMarket = 'us' | 'kr';
 
 /** What one paragraph of the after-the-close article is about. */
 export type MarketWrapTopic =
-    'drivers' | 'sectors_stocks' | 'macro' | 'expectations' | 'next_session';
+    | 'drivers'
+    | 'sectors_stocks'
+    | 'news'
+    | 'macro'
+    | 'expectations'
+    | 'next_session';
 
 /**
  * What one paragraph of the pre-open article is about. `expectations` is shared
  * with {@link MarketWrapTopic}.
  */
 export type MarketWrapPreopenTopic =
-    'overnight_futures' | 'premarket' | 'today_schedule' | 'expectations';
+    | 'overnight_futures'
+    | 'news'
+    | 'premarket'
+    | 'today_schedule'
+    | 'expectations';
 
 /** One table row: an index, a sector, an asset or a rate. */
 export interface MarketWrapRow {
@@ -69,6 +78,26 @@ export interface MarketWrapArticle {
     readonly publisher: string;
     readonly title: string;
     readonly summary: string;
+    /**
+     * When the article was published, as the article may write it, for example
+     * `12월 13일(토) 09:10`. Absent: not printed. Lets the news paragraph name the
+     * day of an item when the news window spans a weekend or holiday.
+     */
+    readonly publishedLabel?: string;
+}
+
+/**
+ * The period the articles cover. Absent: no news-window section, and the news
+ * paragraph is written as the news of the day.
+ */
+export interface MarketWrapNewsWindow {
+    /** Where the window starts, as the article may write it, for example `12월 12일(금) 장 마감`. */
+    readonly sinceLabel: string;
+    /**
+     * `true` when the window spans a weekend or a market holiday; the news
+     * paragraph then gathers what happened while the market was closed, by day.
+     */
+    readonly spansBreak: boolean;
 }
 
 /** The consumer's existing news digest for the market. */
@@ -195,6 +224,8 @@ export interface MarketWrapInput {
     readonly newsDigest: MarketWrapNewsDigest | null;
     /** The only sources a cause may come from. */
     readonly articles: readonly MarketWrapArticle[];
+    /** The period the articles cover. Absent: no news-window section. */
+    readonly newsWindow?: MarketWrapNewsWindow;
     /** What markets expect, by source. Absent or empty: no expectations paragraph. */
     readonly expectations?: readonly MarketWrapExpectation[];
     /**
@@ -277,6 +308,8 @@ export interface MarketWrapPreopenInput {
     readonly expectations?: readonly MarketWrapExpectation[];
     /** The only sources a cause may come from. Absent: none. */
     readonly articles?: readonly MarketWrapArticle[];
+    /** The period the articles cover. Same meaning as {@link MarketWrapInput.newsWindow}. */
+    readonly newsWindow?: MarketWrapNewsWindow;
     /** Names of data sources the consumer could not load; same meaning as {@link MarketWrapInput.missing}. */
     readonly missing?: readonly string[];
     /**
@@ -320,7 +353,7 @@ export interface MarketWrapNarrative<
 > {
     /** At most 5 sentences, at most 2 per line (single newline). */
     readonly summary: string;
-    /** 3 to 6 paragraphs (2 to 4 for the pre-open article). */
+    /** 3 to 6 paragraphs (2 to 5 for the pre-open article). */
     readonly paragraphs: readonly MarketWrapParagraph<T>[];
 }
 
