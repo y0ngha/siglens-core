@@ -80,7 +80,7 @@ const UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
 
 const PREOPEN_UNUSABLE_DRAFT_ISSUE: MarketWrapIssue = {
     ...UNUSABLE_DRAFT_ISSUE,
-    reason: 'The reply had no usable article. Return a summary and 2 to 4 paragraphs, each with a topic, a body and sourceIds.',
+    reason: 'The reply had no usable article. Return a summary and 2 to 5 paragraphs, each with a topic, a body and sourceIds.',
 };
 
 /** What differs between the two articles: prompts, schema, topics, versions, ids. */
@@ -229,8 +229,9 @@ async function runAttempt(
  *
  * The pre-open note has its own writer and reviewer prompts and versions (
  * `MARKET_PREOPEN_PROMPT_VERSION`, `MARKET_PREOPEN_REVIEW_PROMPT_VERSION`), 2 to
- * 4 paragraphs of the topics `overnight_futures`, `premarket`, `today_schedule`
- * and `expectations`, and the same call shape, check, review and rewrite loop.
+ * 5 paragraphs of the topics `overnight_futures`, `news`, `premarket`,
+ * `today_schedule` and `expectations`, and the same call shape, check, review
+ * and rewrite loop.
  * Without `session` (or `'close'`) the behaviour is the after-the-close one.
  *
  * `input.market: 'kr'` writes the Korean (KRX) article with its own four prompts and

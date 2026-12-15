@@ -75,6 +75,35 @@ function expectationProblems(
     );
 }
 
+/** A label printed on one line of the input: absent, or non-empty and on a single line. */
+function labelProblem(
+    field: string,
+    label: string | undefined
+): MarketWrapInputProblem[] {
+    if (label === undefined) return [];
+    if (blank(label)) {
+        return [invalid(field, 'Leave it out instead of an empty string.')];
+    }
+    return /[\r\n]/.test(label)
+        ? [invalid(field, 'The label must be on one line.')]
+        : [];
+}
+
+/** The news window's `sinceLabel` and each article's `publishedLabel`, as printed in the input. */
+function newsLabelProblems(
+    input: MarketWrapSessionInput
+): MarketWrapInputProblem[] {
+    return [
+        ...labelProblem('newsWindow.sinceLabel', input.newsWindow?.sinceLabel),
+        ...(input.articles ?? []).flatMap((article, index) =>
+            labelProblem(
+                `articles[${index}].publishedLabel`,
+                article.publishedLabel
+            )
+        ),
+    ];
+}
+
 function scheduleResultProblems(
     input: MarketWrapSessionInput
 ): MarketWrapInputProblem[] {
@@ -161,7 +190,8 @@ function preopenKrProblems(
  * remain (an operational gap). A consumer may run it earlier to tell the two apart.
  *
  * Every market: an expectation's `estimate` or `trackRecord` is `null`, absent or
- * a non-empty string. A `'us'` input (market absent or `'us'`) must not carry the
+ * a non-empty string; `newsWindow.sinceLabel` and an article's `publishedLabel` are
+ * absent or a non-empty single line. A `'us'` input (market absent or `'us'`) must not carry the
  * Korean-only fields (`fx`, `investorFlows`, `usOvernight`, and `futures` on a
  * close input): they would render sections the U.S. prompts do not know. A
  * `'kr'` input needs its core material (a close: at least one index row; a
@@ -178,6 +208,7 @@ export function validateMarketWrapInput(
     const market: MarketWrapMarket = input.market ?? 'us';
     const shared = [
         ...expectationProblems(input),
+        ...newsLabelProblems(input),
         ...scheduleResultProblems(input),
     ];
     if (market === 'us') {

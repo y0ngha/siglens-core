@@ -135,4 +135,29 @@ describe('validateMarketWrapInput', () => {
         };
         expect(validateMarketWrapInput(fine)).toEqual([]);
     });
+
+    it('rejects a blank or multi-line news label in any market', () => {
+        const [first, ...rest] = WRAP_INPUT.articles;
+        const problems = validateMarketWrapInput({
+            ...WRAP_INPUT,
+            newsWindow: { sinceLabel: ' ', spansBreak: true },
+            articles: [{ ...first, publishedLabel: 'Fri\n12:00' }, ...rest],
+        });
+
+        expect(problems.map(p => [p.field, p.kind])).toEqual([
+            ['newsWindow.sinceLabel', 'invalid_input'],
+            ['articles[0].publishedLabel', 'invalid_input'],
+        ]);
+    });
+
+    it('accepts news labels that are absent or one non-empty line', () => {
+        const [first, ...rest] = KR_WRAP_INPUT.articles;
+        expect(
+            validateMarketWrapInput({
+                ...KR_WRAP_INPUT,
+                newsWindow: { sinceLabel: 'Fri 15:30 KST', spansBreak: true },
+                articles: [{ ...first, publishedLabel: 'Sat 09:10' }, ...rest],
+            })
+        ).toEqual([]);
+    });
 });

@@ -132,7 +132,7 @@ describe('runMarketWrap for a pre-open input', () => {
         expect(result.narrative).toBeNull();
         expect(result.session).toBe('preopen');
         const [, second] = callsOf('market:preopen');
-        expect(second.prompt).toContain('2 to 4 paragraphs');
+        expect(second.prompt).toContain('2 to 5 paragraphs');
         expect(callsOf('market:preopen-review')).toHaveLength(0);
     });
 
