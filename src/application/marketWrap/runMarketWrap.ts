@@ -1,5 +1,7 @@
-import { DEEPSEEK_V4_1_PRO_MODEL } from '@/application/chat/constants';
-import { callAndNormalize } from '@/application/marketWrap/callWrapModel';
+import {
+    callAndNormalize,
+    MARKET_ARTICLE_MODEL,
+} from '@/application/marketWrap/callWrapModel';
 import type {
     MarketWrapAttempt,
     MarketWrapPromptVersions,
@@ -189,6 +191,7 @@ async function runAttempt(
     signal: AbortSignal | undefined
 ): Promise<MarketWrapAttempt<MarketWrapSession>> {
     const narrative: MarketWrapAnyNarrative | null = await callAndNormalize(
+        MARKET_ARTICLE_MODEL,
         route.writePrompt(previousIssues, previousDraft ?? undefined),
         route.writeSchema,
         route.writeCorrelationId,
@@ -199,6 +202,7 @@ async function runAttempt(
     if (narrative === null) return { narrative, check: null, review: null };
     const check = checkMarketWrapDraft(narrative, input);
     const review: MarketWrapReview = await callAndNormalize(
+        MARKET_ARTICLE_MODEL,
         route.reviewPrompt(narrative),
         MARKET_WRAP_REVIEW_RESPONSE_SCHEMA,
         route.reviewCorrelationId,
@@ -214,8 +218,8 @@ async function runAttempt(
  * when `input.session` is `'preopen'`: compose, deterministic
  * check, review, and at most one rewrite with the found issues fed back.
  *
- * Both model calls use `deepseek-v4.1-pro` with reasoning on, the server key and
- * no provider fallback. The reviewer is the same model as the writer with a
+ * Both model calls use `deepseek-v4.1-flash` with reasoning off, the server key
+ * and no provider fallback. The reviewer is the same model as the writer with a
  * different prompt, so it fails closed: a reply it cannot read counts as `fail`.
  * There is no cache; the caller runs this once per session.
  *
@@ -289,7 +293,7 @@ export async function runMarketWrap(
     > = {
         session: route.session,
         market: route.market,
-        model: DEEPSEEK_V4_1_PRO_MODEL,
+        model: MARKET_ARTICLE_MODEL.model,
         promptVersions: route.promptVersions,
     };
 

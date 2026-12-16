@@ -88,6 +88,20 @@ describe('runMacroExplainer', () => {
         );
     });
 
+    it('keeps the pro model with reasoning on for the writer and the verifier', async () => {
+        script([draftReply(GOOD_DRAFT)], [verifyReply(GOOD_SENTENCE_COUNT)]);
+
+        const result = await runMacroExplainer(EXPLAINER_INPUT);
+
+        expect(result.model).toBe('deepseek-v4.1-pro');
+        for (const id of ['macro:explainer', 'macro:explainer-verify']) {
+            const [options] = callsOf(id);
+            expect(options.model).toBe('deepseek-v4.1-pro');
+            expect(options.reasoning).toBe(true);
+            expect(options.fallbackOnProviderFailure).toBe(false);
+        }
+    });
+
     it('writes and verifies an issue article with the issue section plan, from the issue brief and the documents', async () => {
         script([draftReply()], [verifyReply(GOOD_SENTENCE_COUNT)]);
 

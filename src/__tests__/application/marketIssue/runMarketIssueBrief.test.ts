@@ -289,7 +289,7 @@ describe('runMarketIssueBrief', () => {
                 review: { verdict: 'pass', issues: [] },
             },
         ]);
-        expect(result.model).toBe('deepseek-v4.1-pro');
+        expect(result.model).toBe('deepseek-v4.1-flash');
         expect(result.promptVersions).toEqual({
             write: MARKET_ISSUE_BRIEF_PROMPT_VERSION,
             review: MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION,
@@ -432,11 +432,11 @@ describe('runMarketIssueBrief', () => {
         });
 
         it.each(['market:issue-brief', 'market:issue-brief-review'])(
-            '%s uses the pro model with reasoning on, the server key and no provider fallback',
+            '%s uses the flash model with reasoning off, the server key and no provider fallback',
             correlationId => {
                 const [options] = callsOf(correlationId);
-                expect(options.model).toBe('deepseek-v4.1-pro');
-                expect(options.reasoning).toBe(true);
+                expect(options.model).toBe('deepseek-v4.1-flash');
+                expect(options.reasoning).toBe(false);
                 expect(options.fallbackOnProviderFailure).toBe(false);
                 expect(options.tier).toBeUndefined();
                 expect(options.userApiKey).toBeUndefined();

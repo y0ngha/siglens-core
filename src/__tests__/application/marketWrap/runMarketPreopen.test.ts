@@ -80,7 +80,7 @@ describe('runMarketWrap for a pre-open input', () => {
             write: MARKET_PREOPEN_PROMPT_VERSION,
             review: MARKET_PREOPEN_REVIEW_PROMPT_VERSION,
         });
-        expect(result.model).toBe('deepseek-v4.1-pro');
+        expect(result.model).toBe('deepseek-v4.1-flash');
         expect(mockCall).toHaveBeenCalledTimes(2);
     });
 
@@ -93,7 +93,7 @@ describe('runMarketWrap for a pre-open input', () => {
         expect(write.system).toContain('pre-open note');
         expect(write.prompt).toContain('# Pre-open data');
         expect(write.responseSchema).toBe(MARKET_PREOPEN_RESPONSE_SCHEMA);
-        expect(write.reasoning).toBe(true);
+        expect(write.reasoning).toBe(false);
         expect(write.fallbackOnProviderFailure).toBe(false);
         const [review] = callsOf('market:preopen-review');
         expect(review.system).toContain('pre-open data');
