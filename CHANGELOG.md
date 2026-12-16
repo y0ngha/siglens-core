@@ -1,5 +1,15 @@
 # Changelog
 
+# [3.16.0](https://github.com/y0ngha/siglens-core/compare/v3.15.0...v3.16.0) (2026-12-16)
+
+### Bug Fixes
+
+* 시황 글과 이슈 브리프를 flash 비추론 모델로 쓰고 검토한다 ([#475](https://github.com/y0ngha/siglens-core/issues/475)) ([1600544](https://github.com/y0ngha/siglens-core/commit/16005441ec0dce083015408aee0049d6eaa56c09))
+
+### Features
+
+* 시황 글이 핵심 움직임과 이유를 쓰고 섹터 흐름을 말로 정리하게 한다 ([#474](https://github.com/y0ngha/siglens-core/issues/474)) ([0066f77](https://github.com/y0ngha/siglens-core/commit/0066f7778d34ea1cad7d3bb255fce6499ff9addd))
+
 # [3.15.0](https://github.com/y0ngha/siglens-core/compare/v3.14.1...v3.15.0) (2026-12-16)
 
 ### Bug Fixes
