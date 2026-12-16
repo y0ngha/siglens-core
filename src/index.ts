@@ -913,7 +913,10 @@ export type {
 } from './domain/expectations/types';
 export {
     AGENT_FOLLOW_UP_MARKER,
+    formatAgentFollowUpLine,
     splitAgentFollowUps,
+    stripAgentFollowUpMarker,
+    visibleAgentAnswerLineLength,
 } from './domain/agent/agentFollowUps';
 export type { SplitAgentFollowUps } from './domain/agent/agentFollowUps';
 export {
