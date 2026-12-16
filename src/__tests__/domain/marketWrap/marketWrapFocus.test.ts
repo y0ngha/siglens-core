@@ -14,6 +14,8 @@ import {
     WRITER_FOCUS,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
+import type { MarketWrapSectorFlow } from '@/domain/marketWrap/types';
+import { validateMarketWrapInput } from '@/domain/marketWrap/validateMarketWrapInput';
 import {
     GOOD_KR_NARRATIVE,
     GOOD_KR_PREOPEN_NARRATIVE,
@@ -122,6 +124,71 @@ describe('close input sections', () => {
         expect(renderMarketWrapInput(KR_WRAP_INPUT)).toContain(
             '## Earlier summaries (written before or during the session; not sources for a cause or a figure)'
         );
+    });
+});
+
+const FLOW: MarketWrapSectorFlow = {
+    advancing: 8,
+    declining: 3,
+    unchanged: 0,
+    groups: [
+        {
+            label: '성장',
+            members: ['기술', '통신서비스', '경기소비재', '금융'],
+            averageChangePct: '+1.12%',
+        },
+        {
+            label: '방어',
+            members: ['헬스케어', '필수소비재', '유틸리티', '부동산'],
+            averageChangePct: '-0.40%',
+        },
+    ],
+};
+
+describe('sector flow', () => {
+    it('prints breadth and group averages under the sector table with its rule, only when given', () => {
+        const rendered = renderMarketWrapInput({
+            ...WRAP_INPUT,
+            sectorFlow: FLOW,
+        });
+
+        expect(rendered).toContain(
+            '## Sector flow (computed from the sector table)\nRule: these lines count the sector table'
+        );
+        expect(rendered).toContain(
+            '- Rising 8, falling 3, unchanged 0 of 11 sector rows'
+        );
+        expect(rendered).toContain(
+            '- 성장 (기술, 통신서비스, 경기소비재, 금융): average +1.12%'
+        );
+        expect(rendered.indexOf('## Sector flow')).toBeGreaterThan(
+            rendered.indexOf('## Sectors')
+        );
+        expect(renderMarketWrapInput(WRAP_INPUT)).not.toContain(
+            '## Sector flow'
+        );
+        expect(
+            renderMarketWrapInput({ ...KR_WRAP_INPUT, sectorFlow: FLOW })
+        ).toContain('- Rising 8, falling 3');
+    });
+
+    it('rejects broken counts and blank groups as invalid input', () => {
+        expect(
+            validateMarketWrapInput({ ...WRAP_INPUT, sectorFlow: FLOW })
+        ).toEqual([]);
+        expect(
+            validateMarketWrapInput({
+                ...WRAP_INPUT,
+                sectorFlow: {
+                    ...FLOW,
+                    advancing: 1.5,
+                    groups: [{ label: ' ', members: [], averageChangePct: '' }],
+                },
+            }).map(problem => [problem.field, problem.kind])
+        ).toEqual([
+            ['sectorFlow', 'invalid_input'],
+            ['sectorFlow.groups[0]', 'invalid_input'],
+        ]);
     });
 });
 

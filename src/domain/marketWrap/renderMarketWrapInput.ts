@@ -63,6 +63,29 @@ function renderReleasedEvents(input: MarketWrapInput): string[] {
     ];
 }
 
+/**
+ * The sector flow lines and their rule, printed under the sector table only
+ * when the consumer computed them, so an input without them renders as before.
+ */
+const SECTOR_FLOW_RULE =
+    'Rule: these lines count the sector table and average each group of the market page. Use them to say in words how the session moved across the market, in one sentence of the summary or the sectors_stocks paragraph: whether most sectors rose or fell, and which group led or lagged (for example money moving into growth or into defensive sectors). Copy a group average only when it is the point, and it counts toward the figure limit. Never give a reason for the rotation that no article states.';
+
+function renderSectorFlow(input: MarketWrapInput): string[] {
+    const flow = input.sectorFlow;
+    if (flow === undefined) return [];
+    const total = flow.advancing + flow.declining + flow.unchanged;
+    return [
+        '## Sector flow (computed from the sector table)',
+        SECTOR_FLOW_RULE,
+        `- Rising ${flow.advancing}, falling ${flow.declining}, unchanged ${flow.unchanged} of ${total} sector rows`,
+        ...flow.groups.map(
+            group =>
+                `- ${group.label} (${group.members.join(', ')}): average ${group.averageChangePct}`
+        ),
+        '',
+    ];
+}
+
 function isPrinted(text: string | null | undefined): text is string {
     return text !== undefined && text !== null && text.trim() !== '';
 }
@@ -334,6 +357,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         '## Sectors',
         ...renderRows(input.sectors),
         '',
+        ...renderSectorFlow(input),
         ...renderOptionalRows(
             '## Net buying by investor group (negative: net selling)',
             input.investorFlows

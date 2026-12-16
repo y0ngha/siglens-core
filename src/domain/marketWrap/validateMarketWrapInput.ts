@@ -104,6 +104,43 @@ function newsLabelProblems(
     ];
 }
 
+function isCount(value: number): boolean {
+    return Number.isInteger(value) && value >= 0;
+}
+
+/** A sector flow whose counts are not whole numbers or whose group has a blank name or average would print a broken line. */
+function sectorFlowProblems(
+    input: MarketWrapSessionInput
+): MarketWrapInputProblem[] {
+    if (input.session === 'preopen' || input.sectorFlow === undefined)
+        return [];
+    const flow = input.sectorFlow;
+    const counts =
+        isCount(flow.advancing) &&
+        isCount(flow.declining) &&
+        isCount(flow.unchanged)
+            ? []
+            : [
+                  invalid(
+                      'sectorFlow',
+                      'The counts must be whole numbers of zero or more.'
+                  ),
+              ];
+    const groups = flow.groups.flatMap((group, index) =>
+        blank(group.label) ||
+        blank(group.averageChangePct) ||
+        group.members.length === 0
+            ? [
+                  invalid(
+                      `sectorFlow.groups[${index}]`,
+                      'The label and average must not be empty, and the group needs members.'
+                  ),
+              ]
+            : []
+    );
+    return [...counts, ...groups];
+}
+
 function scheduleResultProblems(
     input: MarketWrapSessionInput
 ): MarketWrapInputProblem[] {
@@ -210,6 +247,7 @@ export function validateMarketWrapInput(
         ...expectationProblems(input),
         ...newsLabelProblems(input),
         ...scheduleResultProblems(input),
+        ...sectorFlowProblems(input),
     ];
     if (market === 'us') {
         return [
