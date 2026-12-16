@@ -425,7 +425,7 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 | `buildAgentTurnContext(input: AgentTurnContextInput): string` — 턴별 `## Now` 노트를 만든다: 사용자 현지 시각(요일·월~일 주 포함), 요일이 붙은 UTC·ET·KST 한 줄, US 줄(NYSE/Nasdaq: `open`·`closed`·`pre-market hours`·`after-hours`, 2026-12-06 21:00 ET부터는 야간 세션 상태, 거래일 저녁 20:00~21:00 ET의 `daily pause`(뒤에 야간 세션이 있을 때만), 일요일·휴장일 저녁 같은 시간의 `closed (overnight session from 21:00 ET)`까지 + 다음 개장/마감 시각과 남은 시간, 휴장일·반장 반영), `krSession`이 `scheduled`이면 KRX 줄. 각 개장/마감 시각은 그 시장의 시간대로 적고, 사용자의 시간대에서 시계가 다르게 보이면 요일을 붙여 사용자 시간대로도 함께 적는다(예: `09:30 ET (Fri 2026-11-20 23:30 KST)`) — 모델이 시간대를 직접 환산하지 않게 하기 위해서다. 상태 이름은 시계 구간(04:00 ET~개장, 마감~+4시간)만 가리키며 SIGLENS가 어떤 가격을 싣는지는 주장하지 않는다. 예외로 야간 세션 상태(거래일 전날 21:00 ET~그날 04:00 ET, 휴장일 전날·금요일 밤·토요일 없음, 일요일 21:00 ET 시작)는 SIGLENS 시세·차트가 04:00~20:00 ET만 다루고 야간 체결이 공식 종가를 정하지 않는다는 점을 함께 적는다. `etSessionStatus`는 `@deprecated`(무시), `krSession?: MarketSessionSpec`은 소비자가 넘긴다(KRX 달력은 소비자 소유). | `domain/agent/buildAgentSystemPrompt.ts` |
 | `composeAgentUserMessage(context, userMessage): string` — 그 노트를 최신 사용자 메시지 앞에 붙인다(`## Now … ## Message <text>`). 영속화는 이 결과가 아니라 평문 `userMessage`로 한다. | `domain/agent/buildAgentSystemPrompt.ts` |
 
-의도적으로 서버 전용이다. 두 함수(그리고 `buildAgentSystemPrompt`)는 `index.client.ts`에서 re-export하지 않는다 — provider 요청을 조립하는 일은 서버만 하기 때문이다. `splitAgentFollowUps`는 브라우저가 스트리밍된 답변 텍스트에서 follow-up 마커를 파싱하므로 client entry에 있다. 브라우저에서 프롬프트를 조립하는 코드는 없다.
+의도적으로 서버 전용이다. 두 함수(그리고 `buildAgentSystemPrompt`)는 `index.client.ts`에서 re-export하지 않는다 — provider 요청을 조립하는 일은 서버만 하기 때문이다. `splitAgentFollowUps`와 줄 단위 helper(`stripAgentFollowUpMarker`·`visibleAgentAnswerLineLength`·`formatAgentFollowUpLine`)는 브라우저가 스트리밍된 답변 텍스트에서 follow-up 마커를 파싱하므로 client entry에 있다. 브라우저에서 프롬프트를 조립하는 코드는 없다.
 
 `HistoryWindowOptions.stride?: number`(기본 `1`): `selectHistoryWindow`는 오래된 턴을 `stride` 단위 블록으로 버리며 `turns`…`turns + stride − 1`개 턴을 유지한다. 그래서 히스토리 prefix가 `stride`턴 동안 바이트 단위로 동일하게 유지된다. `runAgentTurn`은 `stride: 4`를 쓴다.
 
@@ -507,6 +507,7 @@ ai.siglens.io 에이전트의 도구 계약. 도구 명세·라우팅 행·도�
 | `estimateTokens(text)` — 보수적 토큰 추정(ASCII 약 3자/토큰, 비ASCII는 글자당 약 1.2토큰). `selectHistoryWindow` 예산에 쓴다. | `domain/agent/selectHistoryWindow.ts` |
 | `AGENT_PROMPT_VERSION` — core가 갖는 에이전트 시스템 프롬프트 틀의 문구가 바뀔 때 올리는 버전 문자열(도구 문구는 소비자의 `AgentToolSet.version`). 턴마다 로그에 남긴다. | `domain/agent/buildAgentSystemPrompt.ts` |
 | `AGENT_FOLLOW_UP_MARKER` — 에이전트가 후속 질문을 제안하는 마지막 줄을 여는 마커(`[[followups]]`). 양 entrypoint. | `domain/agent/agentFollowUps.ts` |
+| `splitAgentFollowUps`·`stripAgentFollowUpMarker`·`visibleAgentAnswerLineLength`·`formatAgentFollowUpLine` — 후속 질문 마커 처리. 마커는 대소문자와 흔한 변형(`follow-ups`·`follow_ups`·`follow ups`·`followup`, 괄호 안 공백)까지 읽는다. `splitAgentFollowUps(text)`는 위치와 상관없이 마커가 든 줄을 모두 본문에서 빼고(마커 앞의 글은 남기고, 꾸밈만 있으면 줄째로 뺀다) 항목이 있는 마지막 마커의 항목(최대 3개, 60자)을 돌려주며, 마커가 될 수 있는 끝줄 앞부분도 자른다. `stripAgentFollowUpMarker(line)`은 완성된 한 줄에서 마커를 뺀 글(꾸밈만 남으면 `null`), `visibleAgentAnswerLineLength(line)`은 쓰는 중인 줄에서 지금 보여도 되는 길이(줄 전체 보류면 `null`)다 — 스트리밍 소비자가 두 함수로 마커를 한 글자도 비추지 않는다. `formatAgentFollowUpLine(items)`는 같은 상한을 건 마커 줄(항목은 세로 막대로 잇고, 항목이 없으면 빈 문자열)을 만든다. **소비자 조치**: 없음(마커가 끝줄이 아닌 답변의 본문이 달라진다). 양 entrypoint. | `domain/agent/agentFollowUps.ts` |
 
 **에이전트 추천 질문 프롬프트 — 서버 entry 전용 (2 functions + 3 constants)**
 | Symbol | Source |

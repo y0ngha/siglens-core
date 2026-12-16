@@ -152,11 +152,14 @@ export type {
     OptionsExpirationFilter,
 } from './domain/types';
 
-// Agent — follow-up marker parser (browser-safe: pure function only). The chat
-// UI strips the trailing `[[followups]]` line from the streamed answer with it.
+// Agent — follow-up marker helpers (browser-safe: pure functions only). The chat
+// UI strips `[[followups]]` lines from the streamed answer with them.
 export {
     AGENT_FOLLOW_UP_MARKER,
+    formatAgentFollowUpLine,
     splitAgentFollowUps,
+    stripAgentFollowUpMarker,
+    visibleAgentAnswerLineLength,
 } from './domain/agent/agentFollowUps';
 export type { SplitAgentFollowUps } from './domain/agent/agentFollowUps';
 

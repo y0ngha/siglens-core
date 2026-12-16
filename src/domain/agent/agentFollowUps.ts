@@ -1,10 +1,10 @@
 import { findLastIndex } from '@/domain/arrayCompat';
 
 /**
- * Marker that opens the agent's last line when it offers follow-up questions:
- * `[[followups]] A | B | C`. The system prompt asks for exactly this shape;
- * the consumer strips the line from the visible answer and renders the items
- * as tappable suggestions.
+ * Marker that opens the agent's follow-up line: `[[followups]] A | B | C`.
+ * The system prompt asks for exactly this shape on the last line; the
+ * consumer strips the line from the visible answer and renders the items as
+ * tappable suggestions.
  */
 export const AGENT_FOLLOW_UP_MARKER = '[[followups]]';
 
@@ -16,57 +16,153 @@ const MAX_FOLLOW_UP_CHARS = 60;
 
 const FOLLOW_UP_SEPARATOR = '|';
 
-/** Marker characters that open any `[[...` line, including a half-streamed marker. */
-const MARKER_OPENER = '[[';
+/**
+ * The marker as the model actually writes it: any case, `follow-ups`,
+ * `follow_ups`, `follow ups`, singular `followup`, spaces inside the brackets.
+ */
+const MARKER_PATTERN = /\[\[\s*follow[\s_-]?ups?\s*\]\]/i;
+
+/** Characters the variants add; removed before a partial marker is compared. */
+const MARKER_VARIANT_CHARS = /[\s_-]/g;
+
+/** The two spellings every variant reduces to once its variant characters are removed. */
+const MARKER_SPELLINGS = ['[[followups]]', '[[followup]]'] as const;
 
 const MARKER_FIRST_CHAR = '[';
 
+/**
+ * A marker opening at the end of a line is looked for only in this many last
+ * characters. The longest common variant (`[[ follow-ups ]]`) is 16; a longer
+ * run of brackets and spaces is shown as text.
+ */
+const MAX_MARKER_OPENING_CHARS = 24;
+
+/** Markdown decoration and whitespace only (empty included): text with no content. */
+const DECORATION_ONLY = /^[\s>*_`#-]*$/;
+
+/** Emphasis and spaces around the items (`**[[followups]]** A | B**`). */
+const EDGE_DECORATION = /^[\s*_`]+|[\s*_`]+$/g;
+
+/** Separator characters and line breaks inside a follow-up item being formatted. */
+const ITEM_BREAKS = /[|\r\n]+/g;
+
+const WHITESPACE_RUN = /\s+/g;
+
 /** Result of {@link splitAgentFollowUps}: the visible answer and its follow-up suggestions. */
 export interface SplitAgentFollowUps {
-    /** The answer without the follow-up line. Identical to the input when there is none. */
+    /** The answer without its follow-up marker lines. Identical to the input when there is none. */
     body: string;
-    /** Up to three short follow-up questions; empty when the line is absent or malformed. */
+    /** Up to three short follow-up questions; empty when no marker has items. */
     followUps: string[];
 }
 
 function parseFollowUpItems(rest: string): string[] {
     return rest
+        .replace(EDGE_DECORATION, '')
         .split(FOLLOW_UP_SEPARATOR)
-        .map(item => item.trim())
+        .map(item => item.replace(EDGE_DECORATION, ''))
         .filter(item => item.length > 0)
         .slice(0, MAX_FOLLOW_UPS)
         .map(item => Array.from(item).slice(0, MAX_FOLLOW_UP_CHARS).join(''));
 }
 
+/** Whether `text` (from a `[` on) can still grow into a marker. */
+function isMarkerOpening(text: string): boolean {
+    const compact = text.toLowerCase().replace(MARKER_VARIANT_CHARS, '');
+    return MARKER_SPELLINGS.some(spelling => spelling.startsWith(compact));
+}
+
 /**
- * A trailing line that cannot be a complete marker line yet: a lone `[` or a
- * prefix of the marker (`[[`, `[[foll`, `[[followups]`) or the marker with no
- * item after it. While the answer streams, the line is still being written, so
- * showing it would flash raw bracket text; once the stream ends it either
- * completes (and parses) or is genuinely malformed.
+ * Index of the earliest `[` near the end of `line` from which the rest of the
+ * line can still grow into a marker, or `null`.
  */
-function isIncompleteMarkerLine(line: string): boolean {
-    // A lone `[` is the first character of the marker arriving.
-    if (line === MARKER_FIRST_CHAR) return true;
-    if (!line.startsWith(MARKER_OPENER)) return false;
-    if (AGENT_FOLLOW_UP_MARKER.startsWith(line)) return true;
-    return (
-        line.startsWith(AGENT_FOLLOW_UP_MARKER) &&
-        line.slice(AGENT_FOLLOW_UP_MARKER.length).trim() === ''
+function markerOpeningStart(line: string): number | null {
+    const from = Math.max(0, line.length - MAX_MARKER_OPENING_CHARS);
+    const start = Array.from(
+        { length: line.length - from },
+        (_, offset) => from + offset
+    ).find(
+        at =>
+            line.charAt(at) === MARKER_FIRST_CHAR &&
+            isMarkerOpening(line.slice(at))
     );
+    return start ?? null;
+}
+
+/**
+ * A finished line with its follow-up marker removed: the text before the
+ * marker, or `null` when only decoration (`- `, `**`, spaces) comes before it.
+ * A line without a marker is returned unchanged.
+ *
+ * Streaming consumers apply this to each finished line and
+ * {@link visibleAgentAnswerLineLength} to the line still being written; the
+ * text they show is then always a prefix of the answer with its markers
+ * removed.
+ *
+ * @param line - One finished line of the answer, without its line break.
+ * @returns The line to keep, or `null` to drop the whole line.
+ */
+export function stripAgentFollowUpMarker(line: string): string | null {
+    const match = MARKER_PATTERN.exec(line);
+    if (match === null) return line;
+    const before = line.slice(0, match.index);
+    return DECORATION_ONLY.test(before) ? null : before;
+}
+
+/**
+ * How much of a line that is still being written can be shown now. The line
+ * is cut before a marker (`앞 [[followups]] A` → 2) or before a `[` that can
+ * still grow into one (`앞 [[foll` → 2). The whole line is held (`null`) while
+ * only decoration comes before such a cut, and while the line is decoration
+ * only — a marker that follows drops the whole line.
+ *
+ * Each call scans the given line, so calling it on every chunk of a long line
+ * costs work proportional to the line's length per chunk.
+ *
+ * @param line - The unfinished last line of a streamed answer.
+ * @returns The number of characters to show, or `null` to hold the whole line.
+ */
+export function visibleAgentAnswerLineLength(line: string): number | null {
+    const match = MARKER_PATTERN.exec(line);
+    const cut = match !== null ? match.index : markerOpeningStart(line);
+    if (cut !== null) {
+        return DECORATION_ONLY.test(line.slice(0, cut)) ? null : cut;
+    }
+    return line.length > 0 && DECORATION_ONLY.test(line) ? null : line.length;
+}
+
+/**
+ * `lines` with the last non-empty line cut before a marker opening that is
+ * still being written (`[`, `[[foll`, `- [[follow-u`), or `null` when that line
+ * ends in none. The empty lines after it go with it.
+ */
+function cutTrailingMarkerOpening(lines: readonly string[]): string[] | null {
+    const lastIndex = findLastIndex(lines, line => line.trim() !== '');
+    if (lastIndex === -1) return null;
+    const lastLine = lines[lastIndex].trimEnd();
+    const start = markerOpeningStart(lastLine);
+    if (start === null) return null;
+    const before = lastLine.slice(0, start).trimEnd();
+    const head = lines.slice(0, lastIndex);
+    return DECORATION_ONLY.test(before) ? head : [...head, before];
 }
 
 /**
  * Split an assistant answer into its visible body and its follow-up
  * suggestions. Pure and total — never throws.
  *
- * Only the LAST non-empty line is considered. It must start with
- * {@link AGENT_FOLLOW_UP_MARKER}; the rest is split on `|`, trimmed, emptied
- * entries dropped, capped at 3 items of 60 characters. A marker that appears
- * anywhere else (mid-answer, mid-line) is ordinary text and the input is
- * returned unchanged with `followUps: []`. A trailing line that only starts to
- * look like the marker (streaming) is removed from the body with
- * `followUps: []` so it never shows as raw text.
+ * Every line that holds a marker is removed from the body, wherever it is:
+ * the model sometimes writes a line after the marker line, continues its last
+ * sentence on the marker's line, or puts list or emphasis decoration in front
+ * of it. The text before a marker stays; a line with only decoration before
+ * the marker is dropped. The marker matches in any case and with `follow-ups`,
+ * `follow_ups`, `follow ups`, `followup` and spaces inside the brackets.
+ *
+ * The follow-ups come from the last marker that has items: the rest of its
+ * line is split on `|`, trimmed of spaces and emphasis, emptied entries
+ * dropped, capped at 3 items of 60 characters. A last non-empty line that ends
+ * in what can still grow into a marker (streaming) is cut there, so it never
+ * shows as raw text. An answer with neither is returned unchanged.
  *
  * **Streaming:** the body is safe to render on every chunk, but a complete
  * marker line may still be growing (`[[followups]] A | B` can become
@@ -74,27 +170,58 @@ function isIncompleteMarkerLine(line: string): boolean {
  * follow-up chips only after the stream has completed.
  *
  * @param text - The assistant answer (complete or still streaming).
- * @returns The visible `body` and up to three `followUps`; `followUps` is empty when there is no valid marker line.
+ * @returns The visible `body` and up to three `followUps`; `followUps` is empty when no marker has items.
  */
 export function splitAgentFollowUps(text: string): SplitAgentFollowUps {
     const lines = text.split('\n');
-    const lastIndex = findLastIndex(lines, line => line.trim() !== '');
-    if (lastIndex === -1) return { body: text, followUps: [] };
+    const markers = lines.map(line => MARKER_PATTERN.exec(line));
+    const followUps = markers.reduce<string[]>((last, match, index) => {
+        if (match === null) return last;
+        const items = parseFollowUpItems(
+            lines[index].slice(match.index + match[0].length)
+        );
+        return items.length > 0 ? items : last;
+    }, []);
+    const hasMarker = markers.some(match => match !== null);
+    const kept = lines.flatMap((line, index) => {
+        if (markers[index] === null) return [line];
+        const stripped = stripAgentFollowUpMarker(line);
+        return stripped === null ? [] : [stripped.trimEnd()];
+    });
+    const cut = cutTrailingMarkerOpening(kept);
+    if (cut === null && !hasMarker) return { body: text, followUps };
+    return { body: (cut ?? kept).join('\n').trimEnd(), followUps };
+}
 
-    const lastLine = lines[lastIndex].trim();
-    const bodyWithout = (): string =>
-        lines.slice(0, lastIndex).join('\n').trimEnd();
-
-    if (isIncompleteMarkerLine(lastLine)) {
-        return { body: bodyWithout(), followUps: [] };
-    }
-    if (!lastLine.startsWith(AGENT_FOLLOW_UP_MARKER)) {
-        return { body: text, followUps: [] };
-    }
-
-    const followUps = parseFollowUpItems(
-        lastLine.slice(AGENT_FOLLOW_UP_MARKER.length)
-    );
-    if (followUps.length === 0) return { body: text, followUps: [] };
-    return { body: bodyWithout(), followUps };
+/**
+ * The follow-up line for `followUps`, in the shape {@link splitAgentFollowUps}
+ * reads back: `[[followups]] A | B`. Items get the same limits as parsing —
+ * the first 3 are taken before anything else (a long array is not walked),
+ * then `|` and line breaks become spaces, runs of whitespace collapse, and
+ * each item is cut at 60 characters. Items left empty are dropped; with none
+ * left the result is `''`.
+ *
+ * Consumers use it to put the line back on an answer whose follow-ups were
+ * split off, so a model reading the history still sees the marker line.
+ *
+ * @param followUps - Follow-up questions, possibly sent by a client.
+ * @returns The marker line without line breaks around it, or `''`.
+ */
+export function formatAgentFollowUpLine(followUps: readonly string[]): string {
+    const items = followUps
+        .slice(0, MAX_FOLLOW_UPS)
+        .map(item =>
+            Array.from(
+                item
+                    .replace(ITEM_BREAKS, ' ')
+                    .replace(WHITESPACE_RUN, ' ')
+                    .trim()
+            )
+                .slice(0, MAX_FOLLOW_UP_CHARS)
+                .join('')
+                .trim()
+        )
+        .filter(item => item.length > 0);
+    if (items.length === 0) return '';
+    return `${AGENT_FOLLOW_UP_MARKER} ${items.join(` ${FOLLOW_UP_SEPARATOR} `)}`;
 }

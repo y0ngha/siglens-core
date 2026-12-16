@@ -8,6 +8,9 @@ import {
     peekMacroBriefingCacheEntry,
     runAgentTurn,
     splitAgentFollowUps,
+    stripAgentFollowUpMarker,
+    visibleAgentAnswerLineLength,
+    formatAgentFollowUpLine,
     SWING_MIN_PCT,
     computeSwingHistory,
     AGENT_PRICE_STATS_DEFAULT_PERIOD,
@@ -175,13 +178,20 @@ describe('index — agent exports', () => {
         expect(typeof findUngroundedNumbers).toBe('function');
     });
 
-    it('후속 질문 마커·파서를 서버·브라우저 진입점 양쪽으로 내보낸다', () => {
+    it('후속 질문 마커와 그 helper를 서버·브라우저 진입점 양쪽으로 내보낸다', () => {
         expect(AGENT_FOLLOW_UP_MARKER).toBe('[[followups]]');
         expect(splitAgentFollowUps('본문\n[[followups]] A').followUps).toEqual([
             'A',
         ]);
         expect(clientApi.AGENT_FOLLOW_UP_MARKER).toBe(AGENT_FOLLOW_UP_MARKER);
         expect(clientApi.splitAgentFollowUps).toBe(splitAgentFollowUps);
+        expect(clientApi.stripAgentFollowUpMarker).toBe(
+            stripAgentFollowUpMarker
+        );
+        expect(clientApi.visibleAgentAnswerLineLength).toBe(
+            visibleAgentAnswerLineLength
+        );
+        expect(clientApi.formatAgentFollowUpLine).toBe(formatAgentFollowUpLine);
     });
 
     it('peekMacroBriefingCacheEntry를 서버 진입점으로 내보낸다', () => {

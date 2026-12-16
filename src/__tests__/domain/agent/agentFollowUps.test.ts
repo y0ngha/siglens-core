@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
     AGENT_FOLLOW_UP_MARKER,
+    formatAgentFollowUpLine,
     splitAgentFollowUps,
+    stripAgentFollowUpMarker,
+    visibleAgentAnswerLineLength,
 } from '@/domain/agent/agentFollowUps';
 
 const BODY = '결론입니다.\n\n- 근거 하나\n- 근거 둘';
@@ -60,28 +63,74 @@ describe('splitAgentFollowUps 함수는', () => {
         ).toEqual([exactly]);
     });
 
-    it('마지막이 아닌 줄의 마커는 일반 텍스트라 입력을 그대로 돌려준다', () => {
-        const text = '[[followups]] A | B\n그 뒤에 이어지는 본문입니다.';
-        expect(splitAgentFollowUps(text)).toEqual({
-            body: text,
-            followUps: [],
+    describe('마커가 마지막 줄이 아니거나 꾸밈과 함께 오면', () => {
+        it('마커 줄 뒤에 다른 줄이 와도 마커 줄을 빼고 항목을 돌려준다', () => {
+            expect(
+                splitAgentFollowUps(
+                    `${BODY}\n[[followups]] A | B\n출처: 회사 공시`
+                )
+            ).toEqual({
+                body: `${BODY}\n출처: 회사 공시`,
+                followUps: ['A', 'B'],
+            });
         });
-    });
 
-    it('줄 중간에 있는 마커는 무시한다', () => {
-        const text = '답변 끝에 [[followups]] A | B 가 붙었습니다.';
-        expect(splitAgentFollowUps(text)).toEqual({
-            body: text,
-            followUps: [],
+        it('마지막 문장과 같은 줄에 이어 쓴 마커는 마커부터 줄 끝까지 뺀다', () => {
+            expect(
+                splitAgentFollowUps('결론입니다. [[followups]] A | B')
+            ).toEqual({ body: '결론입니다.', followUps: ['A', 'B'] });
         });
-    });
 
-    it('항목이 하나도 남지 않는 마커 줄은 형식 오류라 입력을 그대로 돌려준다', () => {
-        // 끝이 마커 접두어가 아니라 항목 없이 닫힌 마커 + 구분자만 있는 경우.
-        const text = '본문\n[[followups]] | |';
-        expect(splitAgentFollowUps(text)).toEqual({
-            body: text,
-            followUps: [],
+        it.each([
+            '- [[followups]] A | B',
+            '> [[followups]] A | B',
+            '  * [[followups]] A | B',
+            '**[[followups]]** A | B',
+            '`[[followups]] A | B`',
+            '**[[followups]] A | B**',
+        ])(
+            '%s 처럼 꾸밈만 앞에 있으면 줄째로 빼고 꾸밈 없는 항목을 돌려준다',
+            line => {
+                expect(splitAgentFollowUps(`${BODY}\n${line}`)).toEqual({
+                    body: BODY,
+                    followUps: ['A', 'B'],
+                });
+            }
+        );
+
+        it.each([
+            '[[FOLLOWUPS]]',
+            '[[follow-ups]]',
+            '[[follow_ups]]',
+            '[[follow ups]]',
+            '[[followup]]',
+            '[[ followups ]]',
+        ])('%s 같은 변형도 마커로 읽는다', marker => {
+            expect(splitAgentFollowUps(`${BODY}\n${marker} A | B`)).toEqual({
+                body: BODY,
+                followUps: ['A', 'B'],
+            });
+        });
+
+        it('마커가 여럿이면 모두 빼고 항목이 있는 마지막 마커의 항목을 쓴다', () => {
+            expect(
+                splitAgentFollowUps(
+                    `[[followups]] 옛 질문\n${BODY}\n[[followups]] A | B\n[[followups]] | |`
+                )
+            ).toEqual({ body: BODY, followUps: ['A', 'B'] });
+        });
+
+        it('항목이 하나도 남지 않는 마커 줄도 본문에서 빼고 followUps는 비운다', () => {
+            expect(splitAgentFollowUps('본문\n[[followups]] | |')).toEqual({
+                body: '본문',
+                followUps: [],
+            });
+        });
+
+        it('CRLF 줄바꿈에서도 마커 줄을 뺀다', () => {
+            expect(
+                splitAgentFollowUps('본문\r\n[[followups]] A | B\r\n')
+            ).toEqual({ body: '본문', followUps: ['A', 'B'] });
         });
     });
 
@@ -110,6 +159,10 @@ describe('splitAgentFollowUps 함수는', () => {
             '[[followups]',
             '[[followups]]',
             '[[followups]]  ',
+            '[[FOLL',
+            '[[ follow-u',
+            '- [[follow',
+            '**[[',
         ])('%s 이면 본문에서 감추고 followUps는 비운다', partial => {
             expect(splitAgentFollowUps(`${BODY}\n\n${partial}`)).toEqual({
                 body: BODY,
@@ -117,7 +170,22 @@ describe('splitAgentFollowUps 함수는', () => {
             });
         });
 
-        it('마커 줄이 다 닫히기 전의 항목은 줄 전체를 파싱한다 (완료 전엔 칩을 그리지 않는다는 전제)', () => {
+        it('문장 끝에 이어 쓰는 중인 마커 앞부분은 그 앞에서 자른다', () => {
+            expect(splitAgentFollowUps(`${BODY}\n끝 문장. [[foll`)).toEqual({
+                body: `${BODY}\n끝 문장.`,
+                followUps: [],
+            });
+        });
+
+        it('마커가 될 수 없는 [ 로 끝나는 줄은 그대로 둔다', () => {
+            const text = `${BODY}\n참고 [1]`;
+            expect(splitAgentFollowUps(text)).toEqual({
+                body: text,
+                followUps: [],
+            });
+        });
+
+        it('마커 줄이 다 닫히기 전의 줄 전체를 파싱한다 (완료 전엔 칩을 그리지 않는다는 전제)', () => {
             expect(
                 splitAgentFollowUps(`${BODY}\n[[followups]] 지표별 근`)
             ).toEqual({ body: BODY, followUps: ['지표별 근'] });
@@ -150,5 +218,112 @@ describe('splitAgentFollowUps 함수는', () => {
         expect(
             splitAgentFollowUps(`${BODY}\n[[followups]] A | B\n\n\n`)
         ).toEqual({ body: BODY, followUps: ['A', 'B'] });
+    });
+});
+
+describe('stripAgentFollowUpMarker 함수는', () => {
+    it('마커가 없는 줄은 그대로 돌려준다', () => {
+        expect(stripAgentFollowUpMarker('본문 [1] 출처')).toBe('본문 [1] 출처');
+    });
+
+    it('마커 앞의 글은 남기고 마커부터 줄 끝까지 뺀다', () => {
+        expect(stripAgentFollowUpMarker('끝 문장. [[Follow-Ups]] A | B')).toBe(
+            '끝 문장. '
+        );
+    });
+
+    it.each([
+        '[[followups]] A',
+        '- [[followups]] A',
+        '**[[followups]]** A',
+        '  [[followups]]',
+    ])('꾸밈만 앞에 있는 마커 줄(%s)은 null이다', line => {
+        expect(stripAgentFollowUpMarker(line)).toBeNull();
+    });
+});
+
+describe('visibleAgentAnswerLineLength 함수는', () => {
+    describe('마커와 상관없는 줄은', () => {
+        it('줄 전체 길이를 돌려준다', () => {
+            expect(visibleAgentAnswerLineLength('평범한 줄')).toBe(5);
+            expect(visibleAgentAnswerLineLength('')).toBe(0);
+        });
+
+        it('마커가 될 수 없는 [ 는 보여 준다', () => {
+            expect(visibleAgentAnswerLineLength('참고 [1] 출처')).toBe(9);
+            expect(visibleAgentAnswerLineLength('[[1]]')).toBe(5);
+        });
+    });
+
+    describe('마커나 마커 앞부분이 있으면', () => {
+        it('그 앞까지만 보여 준다', () => {
+            expect(visibleAgentAnswerLineLength('끝 [[followups]] A')).toBe(2);
+            expect(visibleAgentAnswerLineLength('끝 [[FOLL')).toBe(2);
+            expect(visibleAgentAnswerLineLength('끝 [[ follow-u')).toBe(2);
+            expect(visibleAgentAnswerLineLength('끝 [')).toBe(2);
+        });
+
+        it('앞의 공백이 아니라 [ 에서 자른다', () => {
+            expect(visibleAgentAnswerLineLength('끝  [[f')).toBe(3);
+        });
+
+        it('꾸밈만 앞에 있으면 줄 전체를 보류한다', () => {
+            expect(visibleAgentAnswerLineLength('[')).toBeNull();
+            expect(visibleAgentAnswerLineLength('- [[foll')).toBeNull();
+            expect(
+                visibleAgentAnswerLineLength('**[[followups]]** A')
+            ).toBeNull();
+        });
+
+        it('마커 앞부분으로 보는 [ 는 줄 끝에서 24자 안에 있는 것뿐이다', () => {
+            // `[` 뒤에 공백만 오면 아직 마커가 될 수 있다. 24자를 넘기면 글로 보여 준다.
+            const opening = `[${' '.repeat(23)}`;
+            expect(visibleAgentAnswerLineLength(`끝 ${opening}`)).toBe(2);
+            expect(visibleAgentAnswerLineLength(`끝 ${opening} `)).toBe(27);
+        });
+    });
+
+    it('꾸밈뿐인 줄은 보류한다', () => {
+        expect(visibleAgentAnswerLineLength('- ')).toBeNull();
+        expect(visibleAgentAnswerLineLength('  ')).toBeNull();
+    });
+});
+
+describe('formatAgentFollowUpLine 함수는', () => {
+    it('항목을 마커 줄로 만들고 splitAgentFollowUps가 같은 항목으로 읽는다', () => {
+        const line = formatAgentFollowUpLine(['A', 'B']);
+        expect(line).toBe('[[followups]] A | B');
+        expect(splitAgentFollowUps(`${BODY}\n\n${line}`)).toEqual({
+            body: BODY,
+            followUps: ['A', 'B'],
+        });
+    });
+
+    it('구분자와 줄바꿈은 공백으로 바꾸고 공백을 하나로 줄인다', () => {
+        expect(formatAgentFollowUpLine(['a|b', 'c\r\n  d'])).toBe(
+            '[[followups]] a b | c d'
+        );
+    });
+
+    it('먼저 3개를 고른 뒤 빈 항목을 버린다', () => {
+        expect(formatAgentFollowUpLine([' ', 'A', 'B', 'C'])).toBe(
+            '[[followups]] A | B'
+        );
+    });
+
+    it('항목을 60자에서 자르고 splitAgentFollowUps의 상한과 같다', () => {
+        const long = '가'.repeat(80);
+        const items = [long, '나', '다', '라'];
+        const line = formatAgentFollowUpLine(items);
+        const parsed = splitAgentFollowUps(
+            `[[followups]] ${items.join(' | ')}`
+        );
+        expect(splitAgentFollowUps(line).followUps).toEqual(parsed.followUps);
+        expect(Array.from(parsed.followUps[0])).toHaveLength(60);
+    });
+
+    it('남는 항목이 없으면 빈 문자열이다', () => {
+        expect(formatAgentFollowUpLine([])).toBe('');
+        expect(formatAgentFollowUpLine(['|', '\n'])).toBe('');
     });
 });
