@@ -271,7 +271,7 @@ describe('market expectations', () => {
             buildMarketWrapPrompt({ ...WRAP_INPUT, expectations: [] }).dynamic
         ).toBe(plain);
         expect(plain).toContain(
-            '## Economic releases of the session\n- 도매 재고'
+            '## Economic releases of the session\nRule: these releases came out during the session'
         );
     });
 
@@ -332,8 +332,8 @@ describe('market expectations', () => {
 
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-15.1');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-15.1');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-16.1');
     });
 });
 

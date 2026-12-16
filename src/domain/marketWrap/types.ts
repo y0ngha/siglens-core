@@ -43,6 +43,30 @@ export interface MarketWrapRow {
     readonly note: string | null;
 }
 
+/** One sector group of the market page (e.g. 성장, 경기민감, 방어) and its members' average day change. */
+export interface MarketWrapSectorGroupMove {
+    /** Korean group name as the market page shows it. */
+    readonly label: string;
+    /** Korean names of the sector rows in the group, in table order. */
+    readonly members: readonly string[];
+    /** Average day change of the members, with sign and percent sign as displayed. */
+    readonly averageChangePct: string;
+}
+
+/**
+ * How the session moved across the sector table, computed by the consumer from
+ * the same sector ETFs the market page shows: how many rose or fell, and each
+ * page group's average. It lets the article say in words where the market
+ * leaned (growth, cyclical or defensive) instead of going through every row.
+ */
+export interface MarketWrapSectorFlow {
+    readonly advancing: number;
+    readonly declining: number;
+    readonly unchanged: number;
+    /** Empty when the market page shows no groups. */
+    readonly groups: readonly MarketWrapSectorGroupMove[];
+}
+
 /** An economic release published during the session. */
 export interface MarketWrapReleasedEvent {
     readonly name: string;
@@ -212,6 +236,8 @@ export interface MarketWrapInput {
     readonly earlyClose: boolean;
     readonly indices: readonly MarketWrapRow[];
     readonly sectors: readonly MarketWrapRow[];
+    /** Breadth and group averages of the sector table. Absent: no flow lines under the sectors. */
+    readonly sectorFlow?: MarketWrapSectorFlow;
     /** Non-index assets such as gold. */
     readonly assets: readonly MarketWrapRow[];
     /** Treasury yields. */

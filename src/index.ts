@@ -804,6 +804,8 @@ export type {
     MarketWrapReview,
     MarketWrapRow,
     MarketWrapScheduleItem,
+    MarketWrapSectorFlow,
+    MarketWrapSectorGroupMove,
     MarketWrapSession,
     MarketWrapTopicOf,
     MarketWrapSessionInput,

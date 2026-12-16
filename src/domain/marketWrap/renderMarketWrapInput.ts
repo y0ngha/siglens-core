@@ -37,16 +37,53 @@ export function renderSchedule(
     return items.length === 0 ? [NONE_LINE] : items.map(renderScheduleItem);
 }
 
+/**
+ * The rule of the released section travels with the data, printed only when a
+ * release is there, so an input without releases renders as it always did.
+ */
+const RELEASED_EVENTS_RULE =
+    "Rule: these releases came out during the session, and the reader was told they were scheduled, so the article gives their results. In the macro paragraph (or drivers when the summary ties the day's move to a release), write each notable one, at most 3, with its result and its forecast copied exactly as printed, and say in words whether the result came in above, below or in line with the forecast when the line prints both. Never compute a difference. Use a printed interpretation only on its own line.";
+
 function renderReleasedEvents(input: MarketWrapInput): string[] {
     if (input.releasedEvents.length === 0) return [NONE_LINE];
-    return input.releasedEvents.map(event => {
-        const parts = [`result ${event.actual}`];
-        if (event.estimate !== null) parts.push(`forecast ${event.estimate}`);
-        if (event.previous !== null) parts.push(`previous ${event.previous}`);
-        const note =
-            event.interpretation === null ? '' : ` | ${event.interpretation}`;
-        return `- ${event.name}: ${parts.join(', ')}${note}`;
-    });
+    return [
+        RELEASED_EVENTS_RULE,
+        ...input.releasedEvents.map(event => {
+            const parts = [`result ${event.actual}`];
+            if (event.estimate !== null)
+                parts.push(`forecast ${event.estimate}`);
+            if (event.previous !== null)
+                parts.push(`previous ${event.previous}`);
+            const note =
+                event.interpretation === null
+                    ? ''
+                    : ` | ${event.interpretation}`;
+            return `- ${event.name}: ${parts.join(', ')}${note}`;
+        }),
+    ];
+}
+
+/**
+ * The sector flow lines and their rule, printed under the sector table only
+ * when the consumer computed them, so an input without them renders as before.
+ */
+const SECTOR_FLOW_RULE =
+    'Rule: these lines count the sector table and average each group of the market page. Use them to say in words how the session moved across the market, in one sentence of the summary or the sectors_stocks paragraph: whether most sectors rose or fell, and which group led or lagged (for example money moving into growth or into defensive sectors). Copy a group average only when it is the point, and it counts toward the figure limit. Never give a reason for the rotation that no article states.';
+
+function renderSectorFlow(input: MarketWrapInput): string[] {
+    const flow = input.sectorFlow;
+    if (flow === undefined) return [];
+    const total = flow.advancing + flow.declining + flow.unchanged;
+    return [
+        '## Sector flow (computed from the sector table)',
+        SECTOR_FLOW_RULE,
+        `- Rising ${flow.advancing}, falling ${flow.declining}, unchanged ${flow.unchanged} of ${total} sector rows`,
+        ...flow.groups.map(
+            group =>
+                `- ${group.label} (${group.members.join(', ')}): average ${group.averageChangePct}`
+        ),
+        '',
+    ];
 }
 
 function isPrinted(text: string | null | undefined): text is string {
@@ -169,7 +206,7 @@ function earningsResultRule(mode: ScheduleResultsMode): string {
         mode === 'close'
             ? 'inside the sectors_stocks paragraph (or drivers when it fits better)'
             : 'inside the premarket paragraph (or overnight_futures when that paragraph is not written), as results of last night (간밤에 발표된 실적)';
-    return `Rule: these are results reported ${mode === 'close' ? 'during the session' : 'after the previous close, overnight'}, not articles: no outlet, no id, and no reported-speech words (전했어요, 밝혔어요, 에 따르면). Write the ones that moved a stock or matter to investors, at most 3, ${where}, and skip the rest: do not list them all. For each, say how the result stood against its estimate (예상보다 높았어요, 낮았어요, 비슷했어요) and the share-price reaction, using only what that line prints, with every number copied exactly as printed. Never compute a difference, a surprise percentage or a growth rate, never state a figure the line does not print, and never give a reason for the reaction. Reviewer: report a figure of the draft that no line prints as number, and a reason or outlook for a result as unsupported_fact.`;
+    return `Rule: these are results reported ${mode === 'close' ? "during the session or after the previous close (each line says when; the reaction printed is this session's)" : 'after the previous close, overnight'}, not articles: no outlet, no id, and no reported-speech words (전했어요, 밝혔어요, 에 따르면). Write the ones that moved a stock or matter to investors, at most 3, ${where}, and skip the rest: do not list them all. For each, say how the result stood against its estimate (예상보다 높았어요, 낮았어요, 비슷했어요) and the share-price reaction, using only what that line prints, with every number copied exactly as printed. Never compute a difference, a surprise percentage or a growth rate, never state a figure the line does not print, and never give a reason for the reaction. Reviewer: report a figure of the draft that no line prints as number, and a reason or outlook for a result as unsupported_fact.`;
 }
 
 function remarksRule(mode: ScheduleResultsMode): string {
@@ -200,7 +237,7 @@ export function renderScheduleResults(
             ? []
             : [
                   mode === 'close'
-                      ? '## Earnings reported during the session (not articles)'
+                      ? '## Earnings reported during the session or after the previous close (not articles)'
                       : '## Earnings reported overnight, after the previous close (not articles)',
                   earningsResultRule(mode),
                   ...earnings.map(item => `- ${item.label}: ${item.detail}`),
@@ -320,6 +357,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         '## Sectors',
         ...renderRows(input.sectors),
         '',
+        ...renderSectorFlow(input),
         ...renderOptionalRows(
             '## Net buying by investor group (negative: net selling)',
             input.investorFlows
@@ -347,7 +385,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         ...renderMissing(input),
         ...renderActiveIssues(input, 'drivers'),
         ...renderUsOvernight(input.usOvernight),
-        '## Earlier summaries (not sources for a cause)',
+        '## Earlier summaries (written before or during the session; not sources for a cause or a figure)',
         ...renderEarlierSummaries(input),
         '',
         ...renderNewsWindow(input),

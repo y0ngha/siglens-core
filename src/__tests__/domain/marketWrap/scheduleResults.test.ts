@@ -64,7 +64,7 @@ describe('schedule results in the prompts', () => {
     ])('%s prints the close blocks with their rules and ids', (_n, build) => {
         const { dynamic } = build();
         expect(dynamic).toContain(
-            '## Earnings reported during the session (not articles)'
+            '## Earnings reported during the session or after the previous close (not articles)'
         );
         expect(dynamic).toContain(
             '- 엔비디아: 주당순이익 1.23달러(예상 1.10달러)'

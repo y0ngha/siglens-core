@@ -48,12 +48,12 @@ import {
 
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
-        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-15.1');
-        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-15.1');
-        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-15.2');
-        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-15.2');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-15.1');
-        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-15.2');
+        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-16.1');
+        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-16.1');
+        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-16.2');
+        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-16.2');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
+        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-16.2');
     });
 });
 

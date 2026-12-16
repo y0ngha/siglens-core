@@ -1,6 +1,8 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
     WRITER_ACTIVE_ISSUES,
+    WRITER_ARTICLE_FIGURES,
+    WRITER_FOCUS,
     WRITER_NEWS_PARAGRAPH,
     WRITER_NO_PIPELINE,
     WRITER_NO_RAW_UNITS,
@@ -20,7 +22,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-15.1';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-16.1';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -57,6 +59,10 @@ ${WRITER_ACTIVE_ISSUES}
 ${WRITER_OUTLETS}
 
 ${WRITER_NEWS_PARAGRAPH}
+
+${WRITER_FOCUS}
+
+${WRITER_ARTICLE_FIGURES}
 
 ${WRITER_NO_RAW_UNITS}
 

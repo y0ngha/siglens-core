@@ -62,3 +62,20 @@ export const WRITER_NEWS_PARAGRAPH = `# News paragraph
 /** Reviewer rule for every market article: the news paragraph. */
 export const REVIEW_NEWS_PARAGRAPH = `# News paragraph
 - A news paragraph is allowed. Report as unsourced_cause a news item that names no outlet (or writes 보도에 따르면 for an aggregator) or whose article id is not in "sourceIds", as unsupported_fact an item the cited article does not support or a date the input does not print, and as writing a news paragraph that retells a story another paragraph already told or reads as a bare list of headlines. A news paragraph that gives a cause for a market move is an unsourced_cause issue unless the cited article says so.`;
+
+/** Writer rule for every market article: a few figures, the standout move and its reason. */
+export const WRITER_FOCUS = `# What mattered, not every figure
+- The page shows every table beside the article, so the article tells the reader what mattered: the move that stood out (an index, a sector or a stock) and the reason an article gives for it. Open the summary and each paragraph with that move and, when an article supports it, its reason, never with a run of figures.
+- Use the 2 or 3 figures that matter most in the summary and at most 3 figures in a paragraph (a figure is a move, level, amount or probability; dates and times do not count). A sentence that lists the moves of several rows one after another (sectors, investor groups, exchange rates, yields, commodities, indexes) restates a table: name the one or two rows that stood out and leave the rest to the table.
+- Investor flows: name only the group whose buying or selling stood out, in one clause. An exchange rate, a yield or another asset is written only when it moved notably or an article ties it to the day; otherwise leave it out, and never add a sentence that only explains what a rate move means.
+- Market expectations: for each line write only the outcome with the highest printed probability and that probability, never every outcome of the line, and write at most 2 lines.`;
+
+/** Writer rule for every market article: a stock's figure comes from an article and keeps its direction. */
+export const WRITER_ARTICLE_FIGURES = `# Figures from articles and earlier summaries
+- A price, move or level of a stock that no table prints may come only from an article, and it keeps that article's direction: a stock the article says fell is never written as rising. Write it as reported by that outlet and put the article id in "sourceIds". When the article's title and summary disagree on the figure or its direction, or the article does not say whether the figure is the close, leave the figure out and say in words only what the article reports.
+- The market briefing, the news digest and the other earlier summaries were written before or during the session, so a price or move they print can be an intraday figure. Never take a price, a move or a level from them, and never write one of their figures as the close.`;
+
+/** Reviewer rule for every market article: a restated table, an outcome dump and an article figure's direction. */
+export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
+- Report as writing a sentence that only lists the moves of several table rows one after another (sectors, investor groups, exchange rates, yields, commodities), a paragraph with more than 3 figures (moves, levels, amounts or probabilities; dates and times do not count), a sentence that only explains what an exchange-rate move means, and an expectations sentence that goes through every outcome of a line instead of the one with the highest printed probability.
+- A stock price, move or level that no table prints must come from a cited article. Report as unsupported_fact one whose direction or figure differs from that article (for example 올랐어요 when the article says the stock fell), and as number one taken from the market briefing or the news digest or that only an earlier summary prints.`;

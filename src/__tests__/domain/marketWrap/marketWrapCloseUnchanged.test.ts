@@ -22,8 +22,10 @@ function sha256(text: string): string {
  * version is bumped on purpose. The hashes were taken from the 3.7.1 prompts
  * (MARKET_WRAP_PROMPT_VERSION 2026-12-11.6); the writer and review system
  * hashes were retaken at 2026-12-11.7 (pipeline wording, active issues, outlets)
- * the writer system hash again at 2026-12-11.8 (raw unit letters), and the writer
- * system, review system and writer schema hashes at 2026-12-15.1 (news topic).
+ * the writer system hash again at 2026-12-11.8 (raw unit letters), the writer
+ * system, review system and writer schema hashes at 2026-12-15.1 (news topic),
+ * and every writer and review hash at 2026-12-16.1 (fewer figures, article
+ * figures, released results, earlier-summary and earnings headings).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -39,36 +41,36 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer system',
             () => buildMarketWrapPrompt(WRAP_INPUT).system,
-            'bdb9497a7bb3dfdfe82a38fffeba640de4472567fa12d77cfa8e6ee41610caa2',
+            '64ad4f303ea1c0ea8c12a8d87976ba5cb940e3effefb57a8e2248cca22ec7aee',
         ],
         [
             'writer dynamic',
             () => buildMarketWrapPrompt(WRAP_INPUT).dynamic,
-            'f7b80017fd5b2231e5c79bdede33a339838f8bfe4e963eddd87a198497a589be',
+            'd0d0769446dd14a9a3e3ec819619f885b868e756b0766ecc51e2bc9bfe16a34b',
         ],
         [
             'writer dynamic with expectations',
             () => buildMarketWrapPrompt(WRAP_INPUT_WITH_EXPECTATIONS).dynamic,
-            '7ff5c5b42a15f0ecf1ea9f2c2e00dd0a113a8009d51151700d4460040051e6e3',
+            '676acccb7f977f0084e5f595eb8356355b0cd864b87dbf6cafa02706cdd21424',
         ],
         [
             'writer dynamic on a rewrite',
             () =>
                 buildMarketWrapPrompt(WRAP_INPUT, rewriteIssues, GOOD_NARRATIVE)
                     .dynamic,
-            'ce24bd42a0455d6ea1b63011000a9db43063eb316d317e8921668dcec2e57161',
+            'e3f350387732a8597cf2e58e9b082e53d38198db038186f303d93781a3d2aa1b',
         ],
         [
             'review system',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).system,
-            'a648825087d452f6cae0bc920269a19819cd27fee7f798138caa77a46691568b',
+            '6fefbc2cde43c1597b9c281003781db5ac97fadf9869b079294758799ac16911',
         ],
         [
             'review dynamic',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).dynamic,
-            '2d26a3be488f6cafb9ad4d6f380646a0a13ea7f77c1b648cabd96d6b17b54294',
+            '8714371a02c4669f5ec1217b1538963752d0113441abb11050e93f3fc274e445',
         ],
         [
             'writer response schema',
