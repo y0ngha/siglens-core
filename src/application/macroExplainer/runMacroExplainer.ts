@@ -1,6 +1,9 @@
 import { asObject, asString } from '@/domain/analysis/normalizePrimitives';
 import { DEEPSEEK_V4_1_PRO_MODEL } from '@/application/chat/constants';
-import { callAndNormalize } from '@/application/marketWrap/callWrapModel';
+import {
+    callAndNormalize,
+    MACRO_EXPLAINER_MODEL,
+} from '@/application/marketWrap/callWrapModel';
 import type {
     MacroExplainerPromptVersions,
     MacroExplainerVerificationRecord,
@@ -175,8 +178,9 @@ function readAudit(answer: unknown): MacroExplainerAuditResult {
  * check already blocks.
  *
  * Both model calls use `deepseek-v4.1-pro` with reasoning on, the server key and
- * no provider fallback (the call shape of `runMarketWrap`). The verifier is the
- * same model with a different prompt, so a different-model read audit belongs in
+ * no provider fallback (the call shape of `runMarketWrap`, which uses Flash with
+ * reasoning off). The verifier is the same model with a different prompt, so a
+ * different-model read audit belongs in
  * `options.audit`. `sourcesUsed` of the returned draft is computed by code from
  * the sections' `sourceIds`, in input order; the writer's own list is only
  * checked for unknown ids. Numbers must appear in the documents or the computed
@@ -220,6 +224,7 @@ export async function runMacroExplainer(
     const truncated = truncatedSourceIds(input);
 
     const written = await callAndNormalize(
+        MACRO_EXPLAINER_MODEL,
         buildMacroExplainerPrompt(input),
         MACRO_EXPLAINER_RESPONSE_SCHEMA,
         WRITE_CORRELATION_ID,
@@ -258,6 +263,7 @@ export async function runMacroExplainer(
 
     const sentences = splitDraftSentences(draft);
     const verified = await callAndNormalize(
+        MACRO_EXPLAINER_MODEL,
         buildMacroExplainerVerifyPrompt(input, sentences),
         MACRO_EXPLAINER_VERIFY_RESPONSE_SCHEMA,
         VERIFY_CORRELATION_ID,

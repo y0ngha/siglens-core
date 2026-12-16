@@ -1,5 +1,7 @@
-import { DEEPSEEK_V4_1_PRO_MODEL } from '@/application/chat/constants';
-import { callAndNormalize } from '@/application/marketWrap/callWrapModel';
+import {
+    callAndNormalize,
+    MARKET_ARTICLE_MODEL,
+} from '@/application/marketWrap/callWrapModel';
 import type {
     MarketIssueBriefAttempt,
     RunMarketIssueBriefOptions,
@@ -119,6 +121,7 @@ async function runAttempt(
     signal: AbortSignal | undefined
 ): Promise<MarketIssueBriefAttempt> {
     const brief: MarketIssueBrief | null = await callAndNormalize(
+        MARKET_ARTICLE_MODEL,
         buildMarketIssueBriefPrompt(
             input,
             previousIssues,
@@ -133,6 +136,7 @@ async function runAttempt(
     if (brief === null) return { brief, check: null, review: null };
     const scoped = scopeKoreaImplication(brief, input);
     const review: MarketIssueBriefReview = await callAndNormalize(
+        MARKET_ARTICLE_MODEL,
         buildMarketIssueBriefReviewPrompt(input, scoped),
         MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA,
         REVIEW_CORRELATION_ID,
@@ -156,8 +160,8 @@ async function runAttempt(
  * 2 sentences per line and 5 in all, in 해요체): compose, deterministic check, review, and at most one rewrite with the
  * found issues fed back.
  *
- * Both model calls use `deepseek-v4.1-pro` with reasoning on, the server key and
- * no provider fallback (the same call shape as `runMarketWrap`). The reviewer is
+ * Both model calls use `deepseek-v4.1-flash` with reasoning off, the server key
+ * and no provider fallback (the same call shape as `runMarketWrap`). The reviewer is
  * the same model as the writer with a different prompt, so it fails closed: a
  * reply it cannot read counts as `fail`. The deterministic check is the market
  * wrap's (ungrounded numbers including the magnitude of a printed negative,
@@ -190,7 +194,7 @@ export async function runMarketIssueBrief(
     let previousIssues: readonly MarketIssueBriefIssue[] | undefined;
     let previousDraft: MarketIssueBrief | null = null;
     const meta: Pick<RunMarketIssueBriefResult, 'model' | 'promptVersions'> = {
-        model: DEEPSEEK_V4_1_PRO_MODEL,
+        model: MARKET_ARTICLE_MODEL.model,
         promptVersions: {
             write: MARKET_ISSUE_BRIEF_PROMPT_VERSION,
             review: MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION,
