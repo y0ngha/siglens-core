@@ -260,10 +260,35 @@ export function renderArticles(
 ): string[] {
     if (articles.length === 0) return [NONE_LINE];
     return articles.flatMap(article => [
-        `[id: ${article.id}] outlet: ${article.publisher}`,
+        article.publishedLabel === undefined
+            ? `[id: ${article.id}] outlet: ${article.publisher}`
+            : `[id: ${article.id}] outlet: ${article.publisher}, published: ${article.publishedLabel}`,
         `title: ${article.title}`,
         `summary: ${article.summary}`,
     ]);
+}
+
+/**
+ * @internal
+ * The period the articles cover, with the weekend rule when the window spans a
+ * break. Left out when the consumer passes no window, so an input without one
+ * renders exactly as before.
+ */
+export function renderNewsWindow(
+    input: Pick<MarketWrapInput, 'newsWindow'>
+): string[] {
+    const window = input.newsWindow;
+    if (window === undefined) return [];
+    return [
+        '## News window',
+        `The articles cover the news since ${window.sinceLabel}.`,
+        ...(window.spansBreak
+            ? [
+                  'This window spans a weekend or a market holiday: the news paragraph gathers what happened while the market was closed, by day, in date order.',
+              ]
+            : []),
+        '',
+    ];
 }
 
 /**
@@ -325,6 +350,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         '## Earlier summaries (not sources for a cause)',
         ...renderEarlierSummaries(input),
         '',
+        ...renderNewsWindow(input),
         '## Articles (the only sources for a cause)',
         ...renderArticles(input.articles),
     ].join('\n');

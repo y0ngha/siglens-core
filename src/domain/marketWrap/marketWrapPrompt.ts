@@ -1,6 +1,7 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
     WRITER_ACTIVE_ISSUES,
+    WRITER_NEWS_PARAGRAPH,
     WRITER_NO_PIPELINE,
     WRITER_NO_RAW_UNITS,
     WRITER_OUTLETS,
@@ -19,7 +20,7 @@ import type {
  * Bump whenever the writer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_PROMPT_VERSION = '2026-12-12.2';
+export const MARKET_WRAP_PROMPT_VERSION = '2026-12-15.1';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of one stock market for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -32,6 +33,7 @@ const SYSTEM = `You write the daily after-the-close wrap-up of one stock market 
 - paragraphs: 3 to 6 paragraphs, each 1 to 3 lines of one or two sentences (5 sentences at most per paragraph, see the writing rules). Each paragraph has one topic. Keep this order. Each topic appears once: never write two paragraphs with the same topic; put everything on that topic into one paragraph and use a new line inside it when the subject shifts.
   - drivers: what moved the market that day, from the index table and the articles.
   - sectors_stocks: which sectors and stocks stood out, from the sector table and the articles. Name at most 3 rising and 3 falling sectors (the biggest movers, or the leading theme); never go through every sector row, because the page already shows the full table.
+  - news: other notable news of the day that the paragraphs above did not use, from the articles (see News paragraph below). Write this paragraph only when at least two articles carry such news.
   - macro: economic releases of the session, Treasury yields and other assets.
   - expectations: what markets expect, only from the "Market expectations" section of the input (see Market expectations below). Write this paragraph only when that section is present.
   - next_session: what is scheduled for the next trading day (economic releases, earnings, ex-dividend dates).
@@ -53,6 +55,8 @@ ${WRITER_NO_PIPELINE}
 ${WRITER_ACTIVE_ISSUES}
 
 ${WRITER_OUTLETS}
+
+${WRITER_NEWS_PARAGRAPH}
 
 ${WRITER_NO_RAW_UNITS}
 

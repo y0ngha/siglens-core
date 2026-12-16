@@ -1,5 +1,8 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
-import { REVIEW_PIPELINE_ISSUES_OUTLETS } from '@/domain/marketWrap/marketWrapSharedRules';
+import {
+    REVIEW_NEWS_PARAGRAPH,
+    REVIEW_PIPELINE_ISSUES_OUTLETS,
+} from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketWrapKrReviewPrompt } from '@/domain/marketWrap/marketWrapKrReviewPrompt';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import type {
@@ -12,7 +15,7 @@ import type {
  * Bump whenever the reviewer prompt text changes (same convention as
  * `AGENT_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_WRAP_REVIEW_PROMPT_VERSION = '2026-12-12.2';
+export const MARKET_WRAP_REVIEW_PROMPT_VERSION = '2026-12-15.1';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the session data an article was written from and the draft article (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -36,6 +39,8 @@ Report one issue per problem, with one of these kinds:
 Report these as writing (soft), only in clear cases: a summary sentence that repeats a paragraph sentence (the summary should be the gist, not a copy); a sectors_stocks paragraph that goes through all or nearly all sector rows instead of naming the 2 or 3 biggest gainers and losers; an index level or other table number repeated across the summary and paragraphs without a reason.
 
 ${REVIEW_PIPELINE_ISSUES_OUTLETS}
+
+${REVIEW_NEWS_PARAGRAPH}
 
 ${ARTICLE_REVIEWER_WRITING_RULES}
 

@@ -22,7 +22,8 @@ function sha256(text: string): string {
  * version is bumped on purpose. The hashes were taken from the 3.7.1 prompts
  * (MARKET_WRAP_PROMPT_VERSION 2026-12-11.6); the writer and review system
  * hashes were retaken at 2026-12-11.7 (pipeline wording, active issues, outlets)
- * and the writer system hash again at 2026-12-11.8 (raw unit letters).
+ * the writer system hash again at 2026-12-11.8 (raw unit letters), and the writer
+ * system, review system and writer schema hashes at 2026-12-15.1 (news topic).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -38,7 +39,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer system',
             () => buildMarketWrapPrompt(WRAP_INPUT).system,
-            '6f41660cd54c2d2501c85e4a89c7f8bdde00e959c44e4e96620bd7167e0c02ae',
+            'bdb9497a7bb3dfdfe82a38fffeba640de4472567fa12d77cfa8e6ee41610caa2',
         ],
         [
             'writer dynamic',
@@ -61,7 +62,7 @@ describe('after-the-close prompts stay byte-identical', () => {
             'review system',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).system,
-            '39bcec38cd215230c61118a3536787049a573b742fb47ee8f50a5177b59b319b',
+            'a648825087d452f6cae0bc920269a19819cd27fee7f798138caa77a46691568b',
         ],
         [
             'review dynamic',
@@ -72,7 +73,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer response schema',
             () => JSON.stringify(MARKET_WRAP_RESPONSE_SCHEMA),
-            'a0363a9cc5a440a658ac56d086d5807fc3d905b60cbc674db0191f0b52b3e1cd',
+            'e362c0e522e6a9f64d72681bab963d10a0a9099356f518b5c972dbef8196f4b5',
         ],
         [
             'review response schema',

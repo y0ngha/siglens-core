@@ -21,6 +21,7 @@ export const MARKET_WRAP_MAX_ISSUE_TEXT_LENGTH = 300;
 export const MARKET_WRAP_TOPICS: readonly MarketWrapTopic[] = [
     'drivers',
     'sectors_stocks',
+    'news',
     'macro',
     'expectations',
     'next_session',
@@ -30,11 +31,12 @@ export const MARKET_WRAP_TOPICS: readonly MarketWrapTopic[] = [
 export const MARKET_PREOPEN_MIN_PARAGRAPHS = 2;
 
 /** Most paragraphs a pre-open article may have; the normalizer drops the rest. */
-export const MARKET_PREOPEN_MAX_PARAGRAPHS = 4;
+export const MARKET_PREOPEN_MAX_PARAGRAPHS = 5;
 
 /** Pre-open paragraph topics in the order the article presents them. */
 export const MARKET_PREOPEN_TOPICS: readonly MarketWrapPreopenTopic[] = [
     'overnight_futures',
+    'news',
     'premarket',
     'today_schedule',
     'expectations',

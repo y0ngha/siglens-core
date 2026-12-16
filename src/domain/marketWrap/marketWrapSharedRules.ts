@@ -50,3 +50,15 @@ export const REVIEW_PIPELINE_ISSUES_OUTLETS = `# Pipeline wording, active issues
 /** Reviewer rule for the Korean articles: duplicated "nothing scheduled" and the FX-only schedule paragraph. */
 export const KR_REVIEW_SCHEDULE = `# Schedule paragraphs
 - Report as writing a "nothing notable is scheduled" statement made twice (in another paragraph and in the schedule paragraph), and as other a next_session or today_schedule paragraph that holds only the exchange rate or other unrelated content and no release, earnings or ex-dividend date. A paragraph that is one short sentence saying nothing notable is scheduled is correct.`;
+
+/** Writer rule for every market article: the news paragraph and the news window. */
+export const WRITER_NEWS_PARAGRAPH = `# News paragraph
+- The news paragraph tells the reader the other notable news of the articles: 2 to 4 items on different subjects, from different outlets where the articles allow. Use only articles that no other paragraph of the article used, and never retell a story another paragraph told.
+- Each item says what its article reports, names the outlet as the Naming an outlet rules say, and puts the article id in "sourceIds". Write sentences, not a list of headlines, and never stretch an article beyond what it says.
+- Never give a cause for a market move in this paragraph; a cause belongs in the paragraph about that move.
+- When the input has a "News window" section that says the window spans a weekend or a market holiday, this paragraph gathers what happened while the market was closed: pick items from different days, put them in date order, and name each day as the article's published label prints it. Never write a date or weekday the input does not print.
+- Without at least two such articles, leave the paragraph out.`;
+
+/** Reviewer rule for every market article: the news paragraph. */
+export const REVIEW_NEWS_PARAGRAPH = `# News paragraph
+- A news paragraph is allowed. Report as unsourced_cause a news item that names no outlet (or writes 보도에 따르면 for an aggregator) or whose article id is not in "sourceIds", as unsupported_fact an item the cited article does not support or a date the input does not print, and as writing a news paragraph that retells a story another paragraph already told or reads as a bare list of headlines. A news paragraph that gives a cause for a market move is an unsourced_cause issue unless the cited article says so.`;
