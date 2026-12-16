@@ -1,6 +1,8 @@
 import { ARTICLE_WRITER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
     WRITER_ACTIVE_ISSUES,
+    WRITER_ARTICLE_FIGURES,
+    WRITER_FOCUS,
     WRITER_NEWS_PARAGRAPH,
     WRITER_NO_PIPELINE,
     WRITER_NO_RAW_UNITS,
@@ -22,7 +24,7 @@ import type {
  * Bump whenever the pre-open writer prompt text changes (same convention as
  * `MARKET_WRAP_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-15.2';
+export const MARKET_PREOPEN_PROMPT_VERSION = '2026-12-16.2';
 
 const SYSTEM = `You write the short pre-open note of one stock market for a Korean stock-analysis site. It is published before the regular session opens. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
@@ -63,6 +65,10 @@ ${WRITER_NEWS_PARAGRAPH}
 ${WRITER_PREOPEN_LEAD}
 
 ${WRITER_PREOPEN_NEWS}
+
+${WRITER_FOCUS}
+
+${WRITER_ARTICLE_FIGURES}
 
 ${WRITER_NO_RAW_UNITS}
 

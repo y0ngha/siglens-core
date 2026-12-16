@@ -17,7 +17,7 @@ export const KR_WRITER_STYLE = `# Style (Korean)
 /** What the Korean sections of the data mean and how to write them. */
 export const KR_DATA_NOTES = `# Korean market data
 - Net buying by investor group (외국인, 기관, 개인) is printed as a signed amount: a plus sign is net buying (순매수), a minus sign is net selling (순매도). Write 순매수 or 순매도 with the amount without a sign ("-3,200억원" becomes "3,200억원 순매도"). The word must match the printed sign. Copy the unit as printed. Say nothing about who is buying when the section is absent.
-- Exchange rates are won per foreign unit. A rate that rose means the won is weaker, a rate that fell means the won is stronger. Write the move as "원/달러 환율이 0.31% 올랐어요" and, when it helps the reader, the plain meaning (원화 가치는 내렸어요). The direction word must match the printed sign.
+- Exchange rates are won per foreign unit. A rate that rose means the won is weaker, a rate that fell means the won is stronger. Write the move as "원/달러 환율이 0.31% 올랐어요". The direction word must match the printed sign. Write no sentence that only explains what the move means for the won (원화 가치는 내렸어요).
 - The "U.S. session overnight" section is context for the Korean market. State what the U.S. market did as the section prints it. It is never a reason for a Korean move: say a U.S. move lifted or pulled down a Korean index only when an article in the input says so.
 - Net buying of investor groups and exchange rates explain nothing by themselves. Describe them, and say why they moved only when an article says so.`;
 
