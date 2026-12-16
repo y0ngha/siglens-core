@@ -1,5 +1,15 @@
 # Changelog
 
+# [3.15.0](https://github.com/y0ngha/siglens-core/compare/v3.14.1...v3.15.0) (2026-12-16)
+
+### Bug Fixes
+
+* 후속 질문 마커를 위치·꾸밈·변형과 상관없이 뺀다 ([#473](https://github.com/y0ngha/siglens-core/issues/473)) ([6ee82a7](https://github.com/y0ngha/siglens-core/commit/6ee82a7a7ed748df24603da5f59cb5dcc8b0403f))
+
+### Features
+
+* 시황 글에 주요 뉴스 단락과 뉴스 기간 추가 ([#472](https://github.com/y0ngha/siglens-core/issues/472)) ([b1e342a](https://github.com/y0ngha/siglens-core/commit/b1e342ad20a51c43034ad0d1d74ab997a599fba1))
+
 ## [3.14.1](https://github.com/y0ngha/siglens-core/compare/v3.14.0...v3.14.1) (2026-12-12)
 
 ### Bug Fixes
