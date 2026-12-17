@@ -194,6 +194,7 @@ export function renderActiveIssues(
 }
 
 type ScheduleResultsInput = {
+    readonly market?: MarketWrapInput['market'];
     readonly todayEarnings?: readonly MarketWrapEarningsResult[];
     readonly remarks?: readonly MarketWrapRemark[];
 };
@@ -209,12 +210,40 @@ function earningsResultRule(mode: ScheduleResultsMode): string {
     return `Rule: these are results reported ${mode === 'close' ? "during the session or after the previous close (each line says when; the reaction printed is this session's)" : 'after the previous close, overnight'}, not articles: no outlet, no id, and no reported-speech words (전했어요, 밝혔어요, 에 따르면). Write the ones that moved a stock or matter to investors, at most 3, ${where}, and skip the rest: do not list them all. For each, say how the result stood against its estimate (예상보다 높았어요, 낮았어요, 비슷했어요) and the share-price reaction, using only what that line prints, with every number copied exactly as printed. Never compute a difference, a surprise percentage or a growth rate, never state a figure the line does not print, and never give a reason for the reaction. Reviewer: report a figure of the draft that no line prints as number, and a reason or outlook for a result as unsupported_fact.`;
 }
 
+/**
+ * The Korean variant: provisional results (잠정 실적) companies filed on DART. There
+ * is no estimate to compare with, and DART gives only the filing date, not the
+ * time, so a printed share-price move is the day's move and never a reaction.
+ */
+function krEarningsResultRule(mode: ScheduleResultsMode): string {
+    const where =
+        mode === 'close'
+            ? 'inside the sectors_stocks paragraph (or drivers when it fits better)'
+            : 'inside the premarket paragraph (write it for these results even when the pre-market table is empty), as results filed after the previous session (전 거래일 이후 공시된 잠정 실적)';
+    const move =
+        mode === 'close'
+            ? " A line may print the stock's move in this session (정규장): state it as that day's move, never as a reaction to the results (실적 발표 후, 실적에 힘입어, 실적 영향으로), because the filing may have come after the close."
+            : '';
+    return `Rule: these are provisional results (잠정 실적) that companies filed on DART ${mode === 'close' ? 'on the session date' : 'since the previous session'}, not articles: no outlet, no id, and no reported-speech words (전했어요, 밝혔어요, 에 따르면). The filing time is not known. Write the ones of the largest companies or with the most notable change, at most 3, ${where}, and skip the rest: do not list them all. For each, say that the company filed provisional results (잠정 실적을 공시했어요) and give the figures and the changes from a year earlier (전년 동기 대비) exactly as that line prints them, with the basis it prints (연결 or 별도). There is no estimate: never say a result beat, missed or matched expectations (예상보다, 시장 기대, 컨센서스), and never call it 어닝 서프라이즈 or 어닝 쇼크.${move} Never compute a difference, a margin or a growth rate, never state a figure the line does not print, and never give a reason for a result. Reviewer: report a figure of the draft that no line prints as number, and a comparison with an estimate, a reason, an outlook or a price reaction for a result as unsupported_fact.`;
+}
+
 function remarksRule(mode: ScheduleResultsMode): string {
     const where =
         mode === 'close'
             ? "in the macro paragraph (or drivers when the summary links it to the day's move)"
             : "in the overnight_futures paragraph (or today_schedule when it fits today's schedule), as what was said overnight (간밤에 나온 발언)";
     return `Rule: each item below is a stored article summary of what the person said, and its id is a source id. Write a remark only when it matters to investors (monetary policy, rates, trade, the economy), ${where}, and skip the rest: do not report every remark. Always attribute it with the outlet printed on the item, as "<outlet>에 따르면 <person>은 ~라고 말했어요" in your own words without quotation marks, and put that item\'s id in the paragraph\'s "sourceIds". State only what the summary says: add no word the person did not say, no cause, no effect on prices and no outlook. Name each speaker with the role printed next to the name on first mention (e.g. 신현송 한국은행 총재, or the short form 한은 총재), and never replace a given role with a title you made up such as 인사 (a printed role that is itself 연준 인사 is written as given). A remark sentence states only what the person said: a number or market move in the summary that is not the person's own statement (an index level, a price change) is never attributed to the person. When the printed outlet is an aggregator or portal, write 보도에 따르면 without a name. Write nothing about a person who has no item here. Reviewer: report a remark written without attribution or without its item id in sourceIds as unsourced_cause, and a remark that goes beyond its summary as unsupported_fact.`;
+}
+
+function earningsHeading(mode: ScheduleResultsMode, kr: boolean): string {
+    if (kr) {
+        return mode === 'close'
+            ? '## Provisional results filed on DART on the session date (not articles)'
+            : '## Provisional results filed on DART since the previous session (not articles)';
+    }
+    return mode === 'close'
+        ? '## Earnings reported during the session or after the previous close (not articles)'
+        : '## Earnings reported overnight, after the previous close (not articles)';
 }
 
 /**
@@ -227,6 +256,7 @@ export function renderScheduleResults(
     input: ScheduleResultsInput,
     mode: ScheduleResultsMode
 ): string[] {
+    const kr = input.market === 'kr';
     const earnings: readonly MarketWrapEarningsResult[] =
         input.todayEarnings ?? [];
     const remarks: readonly MarketWrapRemark[] = (input.remarks ?? []).filter(
@@ -236,10 +266,8 @@ export function renderScheduleResults(
         ...(earnings.length === 0
             ? []
             : [
-                  mode === 'close'
-                      ? '## Earnings reported during the session or after the previous close (not articles)'
-                      : '## Earnings reported overnight, after the previous close (not articles)',
-                  earningsResultRule(mode),
+                  earningsHeading(mode, kr),
+                  kr ? krEarningsResultRule(mode) : earningsResultRule(mode),
                   ...earnings.map(item => `- ${item.label}: ${item.detail}`),
                   '',
               ]),
