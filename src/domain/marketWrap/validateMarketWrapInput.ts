@@ -141,6 +141,23 @@ function sectorFlowProblems(
     return [...counts, ...groups];
 }
 
+/** A large-cap stock row with a blank name or price would print a broken line; the caller leaves such a row out. */
+function stockMoveProblems(
+    input: MarketWrapSessionInput
+): MarketWrapInputProblem[] {
+    if (input.session === 'preopen') return [];
+    return (input.stockMoves ?? []).flatMap((row, index) =>
+        blank(row.label) || blank(row.value)
+            ? [
+                  invalid(
+                      `stockMoves[${index}]`,
+                      'The label and the value must not be empty; leave the row out.'
+                  ),
+              ]
+            : []
+    );
+}
+
 function scheduleResultProblems(
     input: MarketWrapSessionInput
 ): MarketWrapInputProblem[] {
@@ -248,6 +265,7 @@ export function validateMarketWrapInput(
         ...newsLabelProblems(input),
         ...scheduleResultProblems(input),
         ...sectorFlowProblems(input),
+        ...stockMoveProblems(input),
     ];
     if (market === 'us') {
         return [
