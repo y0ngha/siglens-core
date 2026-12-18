@@ -42,6 +42,14 @@ const FAIL = JSON.stringify({
 
 type Scripted = string | Error;
 
+/** The attempt budget of `runMarketWrap`: the first draft and three rewrites. */
+const MAX_ATTEMPTS = 4;
+
+/** `count` copies of one scripted reply. */
+function repeat(count: number, reply: Scripted): Scripted[] {
+    return Array.from({ length: count }, () => reply);
+}
+
 function script(writes: Scripted[], reviews: Scripted[]): void {
     const queues: Record<string, Scripted[]> = {
         'market:preopen': [...writes],
@@ -121,10 +129,7 @@ describe('runMarketWrap for a pre-open input', () => {
     });
 
     it('treats a reply with only close topics as an unusable draft, then data_only', async () => {
-        script(
-            [narrativeReply(GOOD_NARRATIVE), narrativeReply(GOOD_NARRATIVE)],
-            []
-        );
+        script(repeat(MAX_ATTEMPTS, narrativeReply(GOOD_NARRATIVE)), []);
 
         const result = await runMarketWrap(PREOPEN_INPUT);
 
@@ -141,7 +146,10 @@ describe('runMarketWrap for a pre-open input', () => {
             ...GOOD_PREOPEN_NARRATIVE,
             summary: '선물은 높게 거래됩니다.',
         };
-        script([narrativeReply(formal), narrativeReply(formal)], [PASS, PASS]);
+        script(
+            repeat(MAX_ATTEMPTS, narrativeReply(formal)),
+            repeat(MAX_ATTEMPTS, PASS)
+        );
 
         const result = await runMarketWrap(PREOPEN_INPUT);
 

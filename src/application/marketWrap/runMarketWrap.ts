@@ -64,8 +64,18 @@ import type {
 
 const LOG_TAG = '[RunMarketWrap]' as const;
 
-/** The first draft and at most one rewrite. */
-const MAX_ATTEMPTS = 2;
+/**
+ * The first draft and at most three rewrites.
+ *
+ * Two attempts were enough while the articles ran on DeepSeek Pro with reasoning,
+ * whose rewrite fixed what the review found. On Flash with reasoning off
+ * (2026-12-16) every close article from 12-16 to 12-18 used both attempts and
+ * ended in `data_only`, while a Flash round (write and review) takes about 5 to
+ * 10 s and a few thousand tokens. Two more rewrites cost well under a minute of
+ * the caller's 12-minute deadline. Revisit this before moving the articles back
+ * to a slow model: four Pro rounds would not fit that deadline.
+ */
+const MAX_ATTEMPTS = 4;
 
 const WRITE_CORRELATION_ID = 'market:wrap';
 const REVIEW_CORRELATION_ID = 'market:wrap-review';
@@ -216,7 +226,7 @@ async function runAttempt(
 /**
  * Writes the after-the-close wrap-up of one session, or the short pre-open note
  * when `input.session` is `'preopen'`: compose, deterministic
- * check, review, and at most one rewrite with the found issues fed back.
+ * check, review, and at most three rewrites with the found issues fed back.
  *
  * Both model calls use `deepseek-v4.1-flash` with reasoning off, the server key
  * and no provider fallback. The reviewer is the same model as the writer with a
@@ -228,7 +238,7 @@ async function runAttempt(
  * last attempt the draft is published with them kept in `verification`.
  *
  * Returns `published` with the approved narrative, or `data_only` (`narrative:
- * null`) when no draft passed both the check and the review within two attempts.
+ * null`) when no draft passed both the check and the review within four attempts.
  * A draft that cannot be parsed counts as a failed attempt.
  *
  * The pre-open note has its own writer and reviewer prompts and versions (

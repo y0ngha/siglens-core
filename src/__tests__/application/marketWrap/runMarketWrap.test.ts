@@ -66,6 +66,14 @@ const WRITING_FAIL = JSON.stringify({
 
 type Scripted = string | Error;
 
+/** The attempt budget of `runMarketWrap`: the first draft and three rewrites. */
+const MAX_ATTEMPTS = 4;
+
+/** `count` copies of one scripted reply. */
+function repeat(count: number, reply: Scripted): Scripted[] {
+    return Array.from({ length: count }, () => reply);
+}
+
 /** Answers each call from a per-role queue, keyed by the call's correlationId. */
 function script(writes: Scripted[], reviews: Scripted[]): void {
     const queues: Record<string, Scripted[]> = {
@@ -172,31 +180,25 @@ describe('runMarketWrap', () => {
 
     it('publishes on the final attempt when only writing issues remain, keeping them in verification', async () => {
         script(
-            [
-                narrativeReply(CHOPPY_NARRATIVE),
-                narrativeReply(CHOPPY_NARRATIVE),
-            ],
-            [WRITING_FAIL, WRITING_FAIL]
+            repeat(MAX_ATTEMPTS, narrativeReply(CHOPPY_NARRATIVE)),
+            repeat(MAX_ATTEMPTS, WRITING_FAIL)
         );
 
         const result = await runMarketWrap(WRAP_INPUT);
 
         expect(result.status).toBe('published');
         expect(result.narrative).toEqual(CHOPPY_NARRATIVE);
-        expect(result.verification.attempts).toHaveLength(2);
-        const last = result.verification.attempts[1];
+        expect(result.verification.attempts).toHaveLength(MAX_ATTEMPTS);
+        const last = result.verification.attempts[MAX_ATTEMPTS - 1];
         expect(last.check?.issues.map(i => i.kind)).toEqual(['writing']);
         expect(last.review?.issues.map(i => i.kind)).toEqual(['writing']);
     });
 
     it('still falls to data_only on the final attempt when a blocking issue sits next to a writing one', async () => {
-        script(
-            [
-                narrativeReply(CHOPPY_NARRATIVE),
-                narrativeReply(CHOPPY_NARRATIVE),
-            ],
-            [WRITING_FAIL, FAIL]
-        );
+        script(repeat(MAX_ATTEMPTS, narrativeReply(CHOPPY_NARRATIVE)), [
+            ...repeat(MAX_ATTEMPTS - 1, WRITING_FAIL),
+            FAIL,
+        ]);
 
         const result = await runMarketWrap(WRAP_INPUT);
 
@@ -228,30 +230,42 @@ describe('runMarketWrap', () => {
         expect(callsOf('market:wrap')[1].prompt).toContain('summary (tone): ');
     });
 
-    it('falls to data_only when the rewrite fails too', async () => {
-        script([narrativeReply(), narrativeReply()], [FAIL, FAIL]);
+    it('keeps rewriting after a failed rewrite and publishes the third draft that passes', async () => {
+        script(repeat(3, narrativeReply()), [FAIL, FAIL, PASS]);
 
         const result = await runMarketWrap(WRAP_INPUT);
 
-        expect(result.status).toBe('data_only');
-        expect(result.narrative).toBeNull();
-        expect(result.verification.attempts).toHaveLength(2);
-        expect(mockCall).toHaveBeenCalledTimes(4);
+        expect(result.status).toBe('published');
+        expect(result.verification.attempts).toHaveLength(3);
+        expect(callsOf('market:wrap')[2].prompt).toContain(
+            'REVIEWER-REASON-MARKER'
+        );
     });
 
-    it('makes no third attempt after a failed rewrite', async () => {
+    it('falls to data_only when every rewrite fails too', async () => {
         script(
-            [
-                narrativeReply(FORMAL_NARRATIVE),
-                narrativeReply(FORMAL_NARRATIVE),
-            ],
-            [PASS, PASS]
+            repeat(MAX_ATTEMPTS, narrativeReply()),
+            repeat(MAX_ATTEMPTS, FAIL)
         );
 
         const result = await runMarketWrap(WRAP_INPUT);
 
         expect(result.status).toBe('data_only');
-        expect(callsOf('market:wrap')).toHaveLength(2);
+        expect(result.narrative).toBeNull();
+        expect(result.verification.attempts).toHaveLength(MAX_ATTEMPTS);
+        expect(mockCall).toHaveBeenCalledTimes(MAX_ATTEMPTS * 2);
+    });
+
+    it('makes no attempt past the budget after failed rewrites', async () => {
+        script(
+            repeat(MAX_ATTEMPTS, narrativeReply(FORMAL_NARRATIVE)),
+            repeat(MAX_ATTEMPTS, PASS)
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('data_only');
+        expect(callsOf('market:wrap')).toHaveLength(MAX_ATTEMPTS);
     });
 
     it('is data_only without a rewrite when the review reply cannot be read', async () => {
@@ -302,16 +316,25 @@ describe('runMarketWrap', () => {
         );
     });
 
-    it('is data_only when neither reply holds a usable article, without calling the reviewer', async () => {
-        script(['{"summary":"","paragraphs":[]}', 'nonsense'], []);
+    it('is data_only when no reply holds a usable article, without calling the reviewer', async () => {
+        script(
+            [
+                '{"summary":"","paragraphs":[]}',
+                ...repeat(MAX_ATTEMPTS - 1, 'nonsense'),
+            ],
+            []
+        );
 
         const result = await runMarketWrap(WRAP_INPUT);
 
         expect(result.status).toBe('data_only');
-        expect(result.verification.attempts).toEqual([
-            { narrative: null, check: null, review: null },
-            { narrative: null, check: null, review: null },
-        ]);
+        expect(result.verification.attempts).toEqual(
+            Array.from({ length: MAX_ATTEMPTS }, () => ({
+                narrative: null,
+                check: null,
+                review: null,
+            }))
+        );
         expect(callsOf('market:wrap-review')).toHaveLength(0);
     });
 
