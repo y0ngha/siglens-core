@@ -329,7 +329,7 @@ describe('runMarketWrap', () => {
 
         expect(result.status).toBe('data_only');
         expect(result.verification.attempts).toEqual(
-            repeat(MAX_ATTEMPTS, 'x').map(() => ({
+            Array.from({ length: MAX_ATTEMPTS }, () => ({
                 narrative: null,
                 check: null,
                 review: null,

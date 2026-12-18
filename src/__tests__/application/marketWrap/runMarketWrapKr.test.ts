@@ -35,6 +35,9 @@ beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
+/** The attempt budget of `runMarketWrap`: the first draft and three rewrites. */
+const MAX_ATTEMPTS = 4;
+
 function scriptReplies(write: string): void {
     mockCall.mockImplementation(async (options: { correlationId: string }) =>
         options.correlationId.endsWith('-review') ? PASS : write
@@ -93,7 +96,7 @@ describe('runMarketWrap with market kr', () => {
 
         expect(result.status).toBe('data_only');
         expect(result.market).toBe('kr');
-        expect(promptsOf('market:wrap')).toHaveLength(4);
+        expect(promptsOf('market:wrap')).toHaveLength(MAX_ATTEMPTS);
     });
 
     it('reports market us for a U.S. input', async () => {
