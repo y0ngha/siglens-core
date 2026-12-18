@@ -270,9 +270,11 @@ export interface MarketWrapInput {
      */
     readonly activeIssues?: readonly MarketWrapActiveIssue[];
     /**
-     * Results of companies that reported during the session (the U.S. article; the
-     * Korean one does not use it yet). Absent or empty: no block. The article may
-     * state only what each `detail` prints.
+     * Results of companies that reported during the session. For the U.S. article
+     * these are earnings against estimates with the share-price reaction; for the
+     * Korean one (`market: 'kr'`) they are provisional results (잠정 실적) filed on
+     * DART on the session date, with no estimate and no known filing time. Absent
+     * or empty: no block. The article may state only what each `detail` prints.
      */
     readonly todayEarnings?: readonly MarketWrapEarningsResult[];
     /**
@@ -346,8 +348,9 @@ export interface MarketWrapPreopenInput {
      */
     readonly activeIssues?: readonly MarketWrapActiveIssue[];
     /**
-     * Results reported after the previous close, overnight (the U.S. note; the
-     * Korean one does not use it yet). Same meaning as {@link MarketWrapInput.todayEarnings}.
+     * Results reported after the previous close: overnight earnings for the U.S.
+     * note, provisional results (잠정 실적) filed on DART since the previous
+     * session for the Korean one. Same meaning as {@link MarketWrapInput.todayEarnings}.
      */
     readonly todayEarnings?: readonly MarketWrapEarningsResult[];
     /** What officials said overnight. Same meaning as {@link MarketWrapInput.remarks}. */

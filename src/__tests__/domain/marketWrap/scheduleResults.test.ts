@@ -28,6 +28,13 @@ const EARNINGS: MarketWrapEarningsResult[] = [
     },
 ];
 
+const KR_EARNINGS: MarketWrapEarningsResult[] = [
+    {
+        label: '삼성전자',
+        detail: '연결 기준 잠정 실적: 매출 79조 원(전년 동기 대비 +8.2%), 영업이익 10조 원(전년 동기 대비 +40.1%), 정규장 +2.10%',
+    },
+];
+
 const REMARKS: MarketWrapRemark[] = [
     {
         speaker: '제롬 파월',
@@ -49,10 +56,6 @@ const WITH = { todayEarnings: EARNINGS, remarks: REMARKS };
 describe('schedule results in the prompts', () => {
     it.each([
         ['US close', () => buildMarketWrapPrompt({ ...WRAP_INPUT, ...WITH })],
-        [
-            'KR close',
-            () => buildMarketWrapKrPrompt({ ...KR_WRAP_INPUT, ...WITH }),
-        ],
         [
             'US review',
             () =>
@@ -81,10 +84,6 @@ describe('schedule results in the prompts', () => {
             'US pre-open',
             () => buildMarketPreopenPrompt({ ...PREOPEN_INPUT, ...WITH }),
         ],
-        [
-            'KR pre-open',
-            () => buildMarketPreopenKrPrompt({ ...KR_PREOPEN_INPUT, ...WITH }),
-        ],
     ])('%s prints the overnight blocks', (_n, build) => {
         const { dynamic } = build();
         expect(dynamic).toContain(
@@ -94,6 +93,49 @@ describe('schedule results in the prompts', () => {
         expect(dynamic).toContain('간밤에 발표된 실적');
         expect(dynamic).toContain('간밤에 나온 발언');
         expect(dynamic).toContain('  [id: r1] outlet: 로이터');
+    });
+
+    it('KR close prints the provisional results block with the KR rule', () => {
+        const { dynamic } = buildMarketWrapKrPrompt({
+            ...KR_WRAP_INPUT,
+            todayEarnings: KR_EARNINGS,
+            remarks: REMARKS,
+        });
+        expect(dynamic).toContain(
+            '## Provisional results filed on DART on the session date (not articles)'
+        );
+        expect(dynamic).toContain('- 삼성전자: 연결 기준 잠정 실적');
+        expect(dynamic).toContain('잠정 실적을 공시했어요');
+        expect(dynamic).toContain('The filing time is not known.');
+        expect(dynamic).toContain('never as a reaction to the results');
+        expect(dynamic).toContain('어닝 서프라이즈');
+        expect(dynamic).toContain('sectors_stocks');
+        expect(dynamic).not.toContain('## Earnings reported');
+        expect(dynamic).not.toContain('예상보다 높았어요');
+        expect(dynamic).toContain('## What officials said during the session');
+    });
+
+    it('KR pre-open prints the provisional results block in the premarket paragraph', () => {
+        const { dynamic } = buildMarketPreopenKrPrompt({
+            ...KR_PREOPEN_INPUT,
+            todayEarnings: KR_EARNINGS,
+            remarks: REMARKS,
+        });
+        expect(dynamic).toContain(
+            '## Provisional results filed on DART since the previous session (not articles)'
+        );
+        expect(dynamic).toContain('전 거래일 이후 공시된 잠정 실적');
+        expect(dynamic).toContain('even when the pre-market table is empty');
+        expect(dynamic).not.toContain('간밤에 발표된 실적');
+        expect(dynamic).not.toContain('never as a reaction to the results');
+        expect(dynamic).toContain('간밤에 나온 발언');
+    });
+
+    it('KR pre-open prompt lets the premarket paragraph carry the results', () => {
+        const { system } = buildMarketPreopenKrPrompt(KR_PREOPEN_INPUT);
+        expect(system).toContain(
+            'or the input has the provisional results block'
+        );
     });
 
     it('leaves the blocks out when absent, empty, or when no remark has items', () => {
