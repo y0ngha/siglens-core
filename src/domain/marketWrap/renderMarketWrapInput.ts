@@ -86,6 +86,24 @@ function renderSectorFlow(input: MarketWrapInput): string[] {
     ];
 }
 
+/**
+ * The large-cap stock block and its rule, printed under the sector flow only
+ * when the consumer passes stock rows, so an input without them renders as before.
+ */
+const STOCK_MOVES_RULE =
+    "Rule: these are the closing prices and day changes of the market's largest companies, as the market page lists them, not articles: no outlet, no id. In the sectors_stocks paragraph, name the ones that moved most or matter to the day, at most 3, with the price or change copied exactly as printed, and skip the rest: do not list them all. A move is a fact, not a cause: give a reason for a stock's move only when an article states it, and cite that article's id. Never compute a difference, an average or a ranking figure, and never state a figure no line prints. Reviewer: report a figure of the draft that no line prints as number, and a reason for a stock's move that no article states as unsourced_cause.";
+
+function renderStockMoves(input: MarketWrapInput): string[] {
+    const rows = input.stockMoves ?? [];
+    if (rows.length === 0) return [];
+    return [
+        '## Large-cap stocks (closing price and day change; not articles)',
+        STOCK_MOVES_RULE,
+        ...renderRows(rows),
+        '',
+    ];
+}
+
 function isPrinted(text: string | null | undefined): text is string {
     return text !== undefined && text !== null && text.trim() !== '';
 }
@@ -386,6 +404,7 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         ...renderRows(input.sectors),
         '',
         ...renderSectorFlow(input),
+        ...renderStockMoves(input),
         ...renderOptionalRows(
             '## Net buying by investor group (negative: net selling)',
             input.investorFlows

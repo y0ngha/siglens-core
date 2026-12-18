@@ -238,6 +238,15 @@ export interface MarketWrapInput {
     readonly sectors: readonly MarketWrapRow[];
     /** Breadth and group averages of the sector table. Absent: no flow lines under the sectors. */
     readonly sectorFlow?: MarketWrapSectorFlow;
+    /**
+     * Closing price and day change of the market's largest companies, as the
+     * market page lists them (for example `- 애플: 251.30달러 (+1.20%)`). Each
+     * `label` is the company's Korean name and `note` may name its sector. Absent
+     * or empty: no block, and the prompts render as they always did. The article
+     * may name the notable ones in `sectors_stocks`, with a reason only from an
+     * article.
+     */
+    readonly stockMoves?: readonly MarketWrapRow[];
     /** Non-index assets such as gold. */
     readonly assets: readonly MarketWrapRow[];
     /** Treasury yields. */
