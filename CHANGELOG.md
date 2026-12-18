@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.17.1](https://github.com/y0ngha/siglens-core/compare/v3.17.0...v3.17.1) (2026-12-18)
+
+### Bug Fixes
+
+* 시황 글 검토에서 군더더기·용어는 가벼운 지적으로 두고 금지 부호는 코드가 고친다 ([#479](https://github.com/y0ngha/siglens-core/issues/479)) ([1932fef](https://github.com/y0ngha/siglens-core/commit/1932fefb12c9e9faaf4f0cd2f684cf18f004f88d))
+* 시황 글이 flash로 쓸 때 다시 쓰기를 세 번까지 한다 ([#478](https://github.com/y0ngha/siglens-core/issues/478)) ([6ea5f44](https://github.com/y0ngha/siglens-core/commit/6ea5f44dac6ed866de27fca45451175a46018ef8)), closes [#475](https://github.com/y0ngha/siglens-core/issues/475)
+
 # [3.17.0](https://github.com/y0ngha/siglens-core/compare/v3.16.0...v3.17.0) (2026-12-18)
 
 ### Features
