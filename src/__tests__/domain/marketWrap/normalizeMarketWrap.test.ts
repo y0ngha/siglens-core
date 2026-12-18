@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeMarketWrap } from '@/domain/marketWrap/normalizeMarketWrap';
+import {
+    normalizeMarketWrap,
+    replaceBannedPunctuation,
+} from '@/domain/marketWrap/normalizeMarketWrap';
 import { normalizeMarketWrapReview } from '@/domain/marketWrap/normalizeMarketWrapReview';
 import {
     GOOD_NARRATIVE,
@@ -121,6 +124,61 @@ describe('normalizeMarketWrap', () => {
         ['unparseable text', 'sorry, I cannot do that'],
     ])('is null for %s', (_name, raw) => {
         expect(normalizeMarketWrap(raw)).toBeNull();
+    });
+});
+
+describe('replaceBannedPunctuation', () => {
+    it.each([
+        ['선물·옵션 동시 만기예요.', '선물, 옵션 동시 만기예요.'],
+        [
+            '조선ㆍ방산ㆍ전력기기가 올랐어요.',
+            '조선, 방산, 전력기기가 올랐어요.',
+        ],
+        ['나스닥 — 기술주가 이끌었어요.', '나스닥, 기술주가 이끌었어요.'],
+        [
+            '지수가 올랐어요―대형주 덕분이에요.',
+            '지수가 올랐어요, 대형주 덕분이에요.',
+        ],
+        [
+            '· 지수가 올랐어요 —\n업종은 엇갈렸어요.',
+            '지수가 올랐어요\n업종은 엇갈렸어요.',
+        ],
+    ])('makes a middle dot or an em dash a comma: %s', (text, expected) => {
+        expect(replaceBannedPunctuation(text)).toBe(expected);
+    });
+
+    it.each([
+        ['“관세를 낮춘다”고 말했어요.', '관세를 낮춘다고 말했어요.'],
+        ['"엔비디아"가 올랐어요.', '엔비디아가 올랐어요.'],
+        ['「반도체」와 『조선』이에요.', '반도체와 조선이에요.'],
+        ['‘깜짝 실적’을 냈어요.', '깜짝 실적을 냈어요.'],
+    ])('drops quotation marks and keeps the words: %s', (text, expected) => {
+        expect(replaceBannedPunctuation(text)).toBe(expected);
+    });
+
+    it('keeps an apostrophe, an exclamation mark and ordinary text', () => {
+        expect(replaceBannedPunctuation('McDonald’s가 올랐어요!')).toBe(
+            'McDonald’s가 올랐어요!'
+        );
+    });
+});
+
+describe('normalizeMarketWrap punctuation', () => {
+    it('replaces banned punctuation in the summary and every body', () => {
+        const result = normalizeMarketWrap({
+            summary: '“선물·옵션” 만기예요.',
+            paragraphs: [paragraph('drivers', '나스닥 — 기술주가 올랐어요.')],
+        });
+        expect(result).toEqual({
+            summary: '선물, 옵션 만기예요.',
+            paragraphs: [
+                {
+                    topic: 'drivers',
+                    body: '나스닥, 기술주가 올랐어요.',
+                    sourceIds: [],
+                },
+            ],
+        });
     });
 });
 

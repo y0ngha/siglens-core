@@ -32,6 +32,7 @@ import { buildMarketWrapReviewPrompt } from '@/domain/marketWrap/marketWrapRevie
 import {
     KR_REVIEW_SCHEDULE,
     KR_WRITER_SCHEDULE,
+    REVIEW_TONE_WRITING_KINDS,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import { renderMarketWrapInput } from '@/domain/marketWrap/renderMarketWrapInput';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
@@ -49,9 +50,9 @@ import {
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
         expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-17.1');
-        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-17.1');
+        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-18.1');
         expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-17.1');
-        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-17.1');
+        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-18.1');
         expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
         expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-16.2');
     });
@@ -202,6 +203,17 @@ describe('rules shared by all eight market-wrap prompts', () => {
         (_i, prompt) => {
             expect(prompt.system).toContain(
                 '# Pipeline wording, active issues and outlets'
+            );
+        }
+    );
+
+    it.each(reviewers.map((prompt, i) => [i, prompt] as const))(
+        'reviewer %i blocks only register, hype and exclamation marks as tone',
+        (_i, prompt) => {
+            expect(prompt.system).toContain(REVIEW_TONE_WRITING_KINDS);
+            expect(prompt.system).not.toContain('an em dash, a middle dot');
+            expect(prompt.system).not.toContain(
+                'also inflated, filler or hedging wording'
             );
         }
     );

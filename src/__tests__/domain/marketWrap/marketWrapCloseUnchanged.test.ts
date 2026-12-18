@@ -24,8 +24,10 @@ function sha256(text: string): string {
  * hashes were retaken at 2026-12-11.7 (pipeline wording, active issues, outlets)
  * the writer system hash again at 2026-12-11.8 (raw unit letters), the writer
  * system, review system and writer schema hashes at 2026-12-15.1 (news topic),
- * and every writer and review hash at 2026-12-16.1 (fewer figures, article
- * figures, released results, earlier-summary and earnings headings).
+ * every writer and review hash at 2026-12-16.1 (fewer figures, article
+ * figures, released results, earlier-summary and earnings headings), and the
+ * review system hash at review version 2026-12-18.1 (tone blocks only register,
+ * hype and exclamation marks; filler, hedging and jargon are writing).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -64,7 +66,7 @@ describe('after-the-close prompts stay byte-identical', () => {
             'review system',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).system,
-            '6fefbc2cde43c1597b9c281003781db5ac97fadf9869b079294758799ac16911',
+            '561fa188f35d474bf0d03297796f8611e803a95711b62593b787e961680a786a',
         ],
         [
             'review dynamic',

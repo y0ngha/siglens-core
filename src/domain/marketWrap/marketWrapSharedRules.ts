@@ -79,3 +79,14 @@ export const WRITER_ARTICLE_FIGURES = `# Figures from articles and earlier summa
 export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
 - Report as writing a sentence that only lists the moves of several table rows one after another (sectors, investor groups, exchange rates, yields, commodities), a paragraph with more than 3 figures (moves, levels, amounts or probabilities; dates and times do not count), a sentence that only explains what an exchange-rate move means, and an expectations sentence that goes through every outcome of a line instead of the one with the highest printed probability.
 - A stock price, move or level that no table prints must come from a cited article. Report as unsupported_fact one whose direction or figure differs from that article (for example 올랐어요 when the article says the stock fell), and as number one taken from the market briefing or the news digest or that only an earlier summary prints.`;
+
+/**
+ * Reviewer kinds `tone` and `writing` for every market article, so the four
+ * reviewer prompts cannot drift apart. Only a wrong register, hype words and an
+ * exclamation mark block: filler, hedging and jargon are `writing` (soft), as in
+ * `ARTICLE_REVIEWER_WRITING_RULES`. Banned punctuation (em dash, middle dot,
+ * quotation marks) is no reviewer kind: `normalizeMarketWrap` replaces it before
+ * the check and the review see the draft.
+ */
+export const REVIEW_TONE_WRITING_KINDS = `- tone: not 해요체 (the sentences must end politely in 요; 합니다체 and plain 한다체 are wrong), hype, inflated or dramatic words (see Writing quality below), or an exclamation mark.
+- writing: a soft writing-quality problem: filler or hedging wording, jargon an ordinary investor would not know, over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, or a missing line break at a subject shift (see Writing quality below). Report only clear cases; when in doubt, do not report.`;
