@@ -1,5 +1,12 @@
 # Changelog
 
+# [3.17.0](https://github.com/y0ngha/siglens-core/compare/v3.16.0...v3.17.0) (2026-12-18)
+
+### Features
+
+* 시황 마감 글 입력에 대형주 종가·등락 블록을 더한다 ([#477](https://github.com/y0ngha/siglens-core/issues/477)) ([5985aee](https://github.com/y0ngha/siglens-core/commit/5985aee927df56282c41b5b2f5086e23fd22a198))
+* 한국 시황 글에 DART 잠정 실적 블록과 규칙을 더한다 ([#476](https://github.com/y0ngha/siglens-core/issues/476)) ([20f69d6](https://github.com/y0ngha/siglens-core/commit/20f69d6a12d8177f0153976ab848a7d8ee491d67))
+
 # [3.16.0](https://github.com/y0ngha/siglens-core/compare/v3.15.0...v3.16.0) (2026-12-16)
 
 ### Bug Fixes
