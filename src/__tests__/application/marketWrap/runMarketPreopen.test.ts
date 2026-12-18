@@ -122,7 +122,7 @@ describe('runMarketWrap for a pre-open input', () => {
 
     it('treats a reply with only close topics as an unusable draft, then data_only', async () => {
         script(
-            [narrativeReply(GOOD_NARRATIVE), narrativeReply(GOOD_NARRATIVE)],
+            Array.from({ length: 4 }, () => narrativeReply(GOOD_NARRATIVE)),
             []
         );
 
@@ -141,7 +141,10 @@ describe('runMarketWrap for a pre-open input', () => {
             ...GOOD_PREOPEN_NARRATIVE,
             summary: '선물은 높게 거래됩니다.',
         };
-        script([narrativeReply(formal), narrativeReply(formal)], [PASS, PASS]);
+        script(
+            Array.from({ length: 4 }, () => narrativeReply(formal)),
+            Array.from({ length: 4 }, () => PASS)
+        );
 
         const result = await runMarketWrap(PREOPEN_INPUT);
 

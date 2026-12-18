@@ -82,7 +82,7 @@ describe('runMarketWrap with market kr', () => {
         );
     });
 
-    it('rewrites once, then falls back to data_only, on a Korean draft that fails the check', async () => {
+    it('rewrites up to the attempt budget, then falls back to data_only, on a Korean draft that fails the check', async () => {
         const formal = {
             ...GOOD_KR_NARRATIVE,
             summary: '코스피는 올랐습니다. 코스닥은 내렸어요.',
@@ -93,7 +93,7 @@ describe('runMarketWrap with market kr', () => {
 
         expect(result.status).toBe('data_only');
         expect(result.market).toBe('kr');
-        expect(promptsOf('market:wrap')).toHaveLength(2);
+        expect(promptsOf('market:wrap')).toHaveLength(4);
     });
 
     it('reports market us for a U.S. input', async () => {
