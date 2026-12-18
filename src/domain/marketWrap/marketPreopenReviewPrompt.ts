@@ -3,6 +3,7 @@ import {
     REVIEW_FOCUS_FIGURES,
     REVIEW_NEWS_PARAGRAPH,
     REVIEW_PIPELINE_ISSUES_OUTLETS,
+    REVIEW_TONE_WRITING_KINDS,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketPreopenKrReviewPrompt } from '@/domain/marketWrap/marketPreopenKrReviewPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
@@ -17,7 +18,7 @@ import type {
  * Bump whenever the pre-open reviewer prompt text changes (same convention as
  * `MARKET_WRAP_REVIEW_PROMPT_VERSION`). The consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-16.2';
+export const MARKET_PREOPEN_REVIEW_PROMPT_VERSION = '2026-12-18.1';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the pre-open data a short note was written from and the draft note (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -27,8 +28,7 @@ Report one issue per problem, with one of these kinds:
 - unsourced_cause: the draft says why something happened (because of, after, driven by, thanks to), for a futures move or a pre-market mover, and no article in the data says so; or the sentence names an outlet that is not the outlet of an article that says it; or the paragraph's sourceIds do not include the article it relies on. The previous-session recap is a summary, not a source: a cause that only it supports is unsourced.
 - number: a number that the data does not print (a difference, spread, sum, count, converted time or other calculation), a number attached to the wrong item, or a number that differs from the printed one by more than rounding.
 - advice_or_prediction: advice to buy, sell, hold or watch, advice to the reader, a forecast of where prices or the session will go, or a promise. A scheduled event and its printed forecast are not predictions. A probability copied from the "Market expectations" section and attributed to its source (futures price, prediction-market participants) is not a prediction either; a forecast of the draft's own is.
-- tone: not 해요체 (the sentences must end politely in 요; 합니다체 and plain 한다체 are wrong), hype or exclamation marks, an em dash, a middle dot, a quotation mark of any kind, or jargon an ordinary investor would not know; also inflated, filler or hedging wording (see Writing quality below).
-- writing: a soft writing-quality problem (over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, a missing line break at a subject shift; see Writing quality below). Report only clear cases; when in doubt, do not report.
+${REVIEW_TONE_WRITING_KINDS}
 - other: anything else that makes the draft unfit to publish, for example a paragraph topic that is not one of overnight_futures, news, premarket, today_schedule, expectations.
 
 # Sign convention

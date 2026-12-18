@@ -1,3 +1,5 @@
+import { REVIEW_TONE_WRITING_KINDS } from '@/domain/marketWrap/marketWrapSharedRules';
+
 /**
  * @internal
  * Rule blocks shared by the four Korean (KRX) article prompts: the close writer, the
@@ -75,8 +77,7 @@ Report one issue per problem, with one of these kinds:
 - unsourced_cause: the draft says why something happened (because of, after, driven by, thanks to) and no article in the data says so; or the sentence names an outlet that is not the outlet of an article that says it; or the paragraph's sourceIds do not include the article it relies on. ${extraCause}
 - number: a number that the data does not print (a difference, spread, sum, count, streak, converted time or other calculation), a number attached to the wrong item, or a number that differs from the printed one by more than rounding.
 - advice_or_prediction: advice to buy, sell, hold or watch, advice to the reader, a forecast of where prices or the market will go, or a promise. A scheduled event and its printed forecast are not predictions. A probability copied from the "Market expectations" section and attributed to its source (futures price, prediction-market participants) is not a prediction either; a forecast of the draft's own is.
-- tone: not 해요체 (the sentences must end politely in 요; 합니다체 and plain 한다체 are wrong), hype or exclamation marks, an em dash, a middle dot, a quotation mark of any kind, or jargon an ordinary investor would not know; also inflated, filler or hedging wording (see Writing quality below).
-- writing: a soft writing-quality problem (over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, a missing line break at a subject shift; see Writing quality below). Report only clear cases; when in doubt, do not report.
+${REVIEW_TONE_WRITING_KINDS}
 - other: anything else that makes the draft unfit to publish.`;
 }
 
