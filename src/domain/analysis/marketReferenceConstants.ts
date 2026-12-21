@@ -45,11 +45,11 @@ export const RATIO_TO_PERCENT = 100;
 
 /**
  * @internal Timeframes whose prompt carries the wider-structure landmarks
- * (`selectWideStructureLevels`). On these the farthest printed level sits close to the price
- * (a median 1.7 ATR(14) on daily bars) and within 20 bars the price trades past it on at least
- * one side in most sample bars (1Hour 63%, 4Hour 81%, 1Day 90%, 1Week 93%). On 5Min (14%) and
- * 15Min (36%) the printed lists mostly cover the next bars, so nothing is added there. 30Min
- * was not measured and is left out too.
+ * (`selectWideStructureLevels`). On these the printed lists are filled by levels scaled to one
+ * bar (the prior bar's pivots, bands, short averages), so the farthest printed level sits
+ * close to the price. On the short intraday timeframes the same lists hold levels scaled to
+ * a whole session, many bars away, so nothing is added there. No committed measurement backs
+ * the split (issue #480 records the offline one).
  */
 export const WIDE_STRUCTURE_TIMEFRAMES: Readonly<Record<Timeframe, boolean>> = {
     '5Min': false,
