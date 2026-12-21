@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.18.1](https://github.com/y0ngha/siglens-core/compare/v3.18.0...v3.18.1) (2026-12-21)
+
+### Bug Fixes
+
+* 시황 글 검토가 눈에 띈 행과 출처 밝힌 뉴스를 막지 않게 한다 ([#483](https://github.com/y0ngha/siglens-core/issues/483)) ([1cb297d](https://github.com/y0ngha/siglens-core/commit/1cb297d51854aca883b5c226672d0753b5184ded))
+
 # [3.18.0](https://github.com/y0ngha/siglens-core/compare/v3.17.1...v3.18.0) (2026-12-21)
 
 ### Features
