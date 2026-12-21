@@ -636,7 +636,8 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p10');
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p37');
+        // The technical version has moved on since (p38, wider structure); the other eleven
+        // families still carry their p37-set versions.
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
         expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p13');
         expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p13');
@@ -1200,7 +1201,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 p37이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p38이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1261,7 +1262,8 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // 옮겨진 손절을 exit·riskReward 본문에 반영.
         // p36 (2026-11-28): "손절은 코드가 설정" 문구를 시키던 문장 제거, 본문 손절을 실효 손절로 맞춘다.
         // p37 (2026-12-04): 한국어 산문 문체(해요체, 가운데 점·em dash 금지) 공유 블록.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p37');
+        // p38 (#480): 1시간·4시간·일봉·주봉에 장기 창의 먼 구조 레벨 블록과 계획 가격 제외 규칙.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p38');
     });
 });
 

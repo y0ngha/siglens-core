@@ -1382,9 +1382,17 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * (`p8`). Every symbol, tier, timeframe and locale regenerates on first read, so deploy outside
  * U.S. and Korean market hours and with the prewarm's model capacity in mind.
  *
+ * `p38` — wider structure (#480). On `1Hour`, `4Hour`, `1Day` and `1Week` the market reference
+ * ends with a `### Wider Structure` block (landmarks from the long horizon window at least two
+ * ATR from the close, at most three per side) and the Analysis Request gains the rule that keeps
+ * them out of entryPrices, stopLoss and takeProfitPrices. `5Min`, `15Min` and `30Min` prompts are
+ * byte-identical to `p37`, but the constant has no per-timeframe axis, so every technical key
+ * (with its peek and overall keys) goes cold at once. Deploy outside U.S. and Korean market hours
+ * with the prewarm's model capacity in mind.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p37' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p38' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest

@@ -1647,6 +1647,26 @@ export interface ReferenceLevels {
     resistance: ReferenceLevel[];
 }
 
+/**
+ * @internal
+ * Landmarks beyond the printed level lists, from the long horizon window
+ * (`selectWideStructureLevels`). Prompt context only: they never enter `MarketReference`,
+ * the stop and target candidates or the plan checks. Each `price` is the printed price and
+ * `distancePercent` is measured from it.
+ */
+export interface WideStructureLevels {
+    /** Bars of the long horizon window the landmarks come from. */
+    windowBars: number;
+    /** Last close the sides and distances are measured from. */
+    close: number;
+    /** ATR(14) of the same bars, the unit of the distance floor and of each row's distance. */
+    atr: number;
+    /** Landmarks above the close, nearest first (possibly empty). */
+    resistance: ReferenceLevel[];
+    /** Landmarks below the close, nearest first (possibly empty). */
+    support: ReferenceLevel[];
+}
+
 /** @internal Optional per-horizon overrides for indicator level collection. */
 export interface IndicatorLevelOptions {
     /** Volume profile to use (e.g. a window-local recompute). Defaults to indicators.volumeProfile. */

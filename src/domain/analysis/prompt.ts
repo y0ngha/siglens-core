@@ -138,6 +138,7 @@ import type {
     MarketEvent,
     PositionBucket,
     PriorAnalysis,
+    WideStructureLevels,
 } from '@/domain/types';
 import { computeAnalysisTrend } from '@/domain/analysis/analysisTrend';
 import { formatDeterministicMetricsSection } from '@/domain/analysis/confluenceSection';
@@ -177,6 +178,8 @@ import {
     computeMarketReference,
     formatFibRatio,
 } from '@/domain/analysis/marketReference';
+import { WIDE_STRUCTURE_MIN_ATR_DISTANCE } from '@/domain/analysis/marketReferenceConstants';
+import { selectWideStructureLevels } from '@/domain/analysis/wideStructureLevels';
 import { lastOf } from '@/domain/analysis/analysisUtils';
 import { formatFearGreedSection } from '@/domain/analysis/fearGreedSection';
 import { formatMarketEventsSection } from '@/domain/analysis/marketEventsSection';
@@ -1311,6 +1314,59 @@ export const formatPivotTableLine = (
     return parts.length === 0 ? '' : `Pivot table: ${parts.join(' | ')}`;
 };
 
+/** @internal Heading prefix of the wider-structure block — exported so tests reference it (CONVENTIONS.md#TE-3). */
+export const WIDE_STRUCTURE_HEADING = '### Wider Structure';
+
+/**
+ * @internal
+ * The `### Wider Structure` block: landmarks beyond the printed level lists, from the long
+ * horizon window (`selectWideStructureLevels`). Its own heading and `Above the close:` /
+ * `Below the close:` rows (never `Resistance (above):` / `Support (below):`, and the label
+ * before the price), so no reader of the level lists, stop candidates or pivots takes a row
+ * for one of theirs. A side with no landmark says so instead of vanishing. `''` when there is
+ * no list (a timeframe outside the set, or no usable close or ATR).
+ */
+export const formatWideStructureBlock = (
+    wide: WideStructureLevels | null,
+    quoting: PriceQuoting
+): string => {
+    if (wide === null) return '';
+    const floor = spellSmallInteger(WIDE_STRUCTURE_MIN_ATR_DISTANCE);
+    const rows = (
+        levels: readonly ReferenceLevel[],
+        direction: 'above' | 'below'
+    ): string[] =>
+        levels.length === 0
+            ? [
+                  `- none: the long-term window has no further landmark ${floor} ATR or more ${direction} the close`,
+              ]
+            : levels.map(
+                  level =>
+                      `- ${level.label} at ${formatQuotedPrice(level.price, quoting)}${formatSmcDistanceSuffix(level.price, wide.close, wide.atr)}`
+              );
+    return [
+        `${WIDE_STRUCTURE_HEADING} — long-term window (${wide.windowBars} bars)`,
+        `Landmarks beyond the level lists above, from the long-term window: its swing highs and lows, its dominant Fibonacci leg, MA120 and MA200, each at least ${floor} ATR(${ATR_DEFAULT_PERIOD}) from the last close, nearest first. They are reference points, not measured supports or resistances: nothing in the data says the price stops at one. Use them only to describe the wider range the price sits in, in summary and as wider reference levels in keyLevels. Never use them as entryPrices, stopLoss or takeProfitPrices, and never call them strong, firm or key.`,
+        'Above the close:',
+        ...rows(wide.resistance, 'above'),
+        'Below the close:',
+        ...rows(wide.support, 'below'),
+    ].join('\n');
+};
+
+/**
+ * @internal
+ * The Analysis Request rule that goes with the `### Wider Structure` block, printed only when
+ * the block is (DOM-8), so a prompt without it keeps its bytes. It carves the landmarks out of
+ * the plan fields even when the model lists one in keyLevels, which the Contingent Plan Mandate
+ * would otherwise turn into a plan price (DOM-9).
+ */
+export const WIDE_STRUCTURE_RULE = [
+    '',
+    '### Wider Structure Levels',
+    `- The rows under ${WIDE_STRUCTURE_HEADING} in ## Market Reference lie beyond the printed level lists and are reference points, not measured supports or resistances. Use them only to describe the wider range the price sits in, in summary and as wider reference levels in keyLevels. Never use one as entryPrices, stopLoss or takeProfitPrices, even when it also appears in keyLevels, and never call one strong, firm or key.`,
+].join('\n');
+
 // Design C (skills-to-system split): only the always_on skill digests move to
 // the byte-stable prefix. ANTI_FABRICATION_GUARDRAIL carries no symbol/skill
 // content and would be cacheable in isolation, but restoring it to its
@@ -1322,7 +1378,8 @@ const formatMarketReferenceSection = (
     timeframe: Timeframe,
     quoting: PriceQuoting,
     assetClass: AssetClass,
-    currentPrice: number | null
+    currentPrice: number | null,
+    wide: WideStructureLevels | null
 ): string =>
     [
         MARKET_REFERENCE_HEADER,
@@ -1340,6 +1397,9 @@ const formatMarketReferenceSection = (
             )
         ),
         formatPivotTableLine(reference.pivots, quoting),
+        // After the level lists and the pivot table, so the far landmarks read as their own
+        // list and never as rows of the long-term block.
+        formatWideStructureBlock(wide, quoting),
     ]
         .filter(line => line !== '')
         .join('\n');
@@ -2272,6 +2332,7 @@ const buildAnalysisRequest = (
     computed: ComputedCardsInPrompt,
     timeframe: Timeframe,
     weekProgress: PeriodProgress | null,
+    wideStructurePrinted: boolean,
     locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE
 ): string => {
     const patternListInstruction =
@@ -2419,6 +2480,7 @@ const buildAnalysisRequest = (
         FIELD_GUIDANCE_PREFACE,
         buildFieldGuidanceBody(),
         weekProgress === null ? '' : formatUnfinishedWeekRule(weekProgress),
+        wideStructurePrinted ? WIDE_STRUCTURE_RULE : '',
         indicatorGuideInstruction,
         patternListInstruction,
         strategyInstruction,
@@ -3055,6 +3117,15 @@ export function buildAnalysisPrompt({
         timeframe,
         { assetClass, currency, clock: marketClock }
     );
+    // Prompt-only: the far landmarks never join `marketReference`, so the stop and target
+    // candidates, `printedSupportPrices` and the plan checks read exactly what they read before.
+    const wideStructure = selectWideStructureLevels(
+        bars,
+        indicators,
+        timeframe,
+        marketReference,
+        quoting
+    );
     // Every drawable overlay candidate for this prompt — printed into `## Chart Overlay Candidates (computed)` below and
     // handed back to the caller so `resolveChartOverlays` can join the
     // model's referenced ids against this exact list after the call.
@@ -3131,6 +3202,7 @@ export function buildAnalysisPrompt({
         },
         timeframe,
         weekProgress,
+        wideStructure !== null,
         locale
     );
 
@@ -3262,7 +3334,8 @@ export function buildAnalysisPrompt({
             timeframe,
             quoting,
             assetClass,
-            bars.length > 0 ? bars[bars.length - 1].close : null
+            bars.length > 0 ? bars[bars.length - 1].close : null,
+            wideStructure
         ),
         // Placed after the reference levels its spacing block quotes: the model reads the
         // inputs before the conclusions computed from them.
