@@ -40,6 +40,63 @@ describe('buildTrendlineCandidates', () => {
         expect(out.filter(c => c.id.startsWith('tl:support:'))).toEqual([]);
     });
 
+    it('rejects a line one wick pierces by more than 1 ATR, even with no close break', () => {
+        // Support 100 (idx1) → 104 (idx3) → 108 (idx5) runs at 114 on the last bar
+        // (idx8). Its low dips to 112.5 (1.5 ATR under) but it closes at 116: no
+        // close break at all, and as the last bar it confirms no new pivot.
+        const base = risingBars();
+        const withWick = base.map((b, i) =>
+            i === 8 ? { ...b, low: 112.5, close: 116 } : b
+        );
+        const ids = (bars: typeof base) =>
+            buildTrendlineCandidates(bars, 1, FMT)
+                .filter(c => c.id.startsWith('tl:support:'))
+                .map(c => c.id);
+        expect(ids(base)).toContain('tl:support:1:5');
+        expect(ids(withWick)).not.toContain('tl:support:1:5');
+    });
+
+    it('keeps a line a wick only grazes within 1 ATR', () => {
+        const base = risingBars();
+        const grazed = base.map((b, i) =>
+            i === 8 ? { ...b, low: 113.5, close: 116 } : b
+        );
+        expect(
+            buildTrendlineCandidates(grazed, 1, FMT).map(c => c.id)
+        ).toContain('tl:support:1:5');
+    });
+
+    // Mirror of `risingBars` around 220: falling highs 120 → 116 → 112, so the
+    // resistance through idx1·idx3·idx5 runs at 106 on the last bar (idx8).
+    const fallingBars = () =>
+        risingBars().map(b => ({
+            ...b,
+            open: 220 - b.open,
+            high: 220 - b.low,
+            low: 220 - b.high,
+            close: 220 - b.close,
+        }));
+    const resistanceIds = (bars: ReturnType<typeof fallingBars>) =>
+        buildTrendlineCandidates(bars, 1, FMT)
+            .filter(c => c.id.startsWith('tl:resistance:'))
+            .map(c => c.id);
+
+    it('rejects a resistance one high pierces by more than 1 ATR, even with no close break', () => {
+        const base = fallingBars();
+        const spiked = base.map((b, i) =>
+            i === 8 ? { ...b, high: 107.5, close: 104 } : b
+        );
+        expect(resistanceIds(base)).toContain('tl:resistance:1:5');
+        expect(resistanceIds(spiked)).not.toContain('tl:resistance:1:5');
+    });
+
+    it('keeps a resistance a high only grazes within 1 ATR', () => {
+        const grazed = fallingBars().map((b, i) =>
+            i === 8 ? { ...b, high: 106.5, close: 104 } : b
+        );
+        expect(resistanceIds(grazed)).toContain('tl:resistance:1:5');
+    });
+
     it('drops flat lines', () => {
         const flat = makeHLBars([
             [102, 101],
@@ -74,7 +131,8 @@ describe('buildTrendlineCandidates', () => {
         // Lows P0..P6 at indices 1,3,5,7,9,11,13. P0/P1/P5/P6 sit exactly on
         // one ascending line (y = 100 + (x-1)) so any pair among them touches
         // all 4; P2/P3 are far off (their own lines get invalidated by
-        // subsequent closes breaking them); P4 sits off the P0-P1 line so
+        // subsequent closes breaking them); P4 sits above the P0-P1 line
+        // (a low under it would pierce the support and invalidate it) so
         // pairs through it only pick up 2-3 touches. 10 distinct valid
         // support lines exist; only the top 3 (by touches, tie-broken by the
         // more recent anchor) survive the cap.
@@ -88,7 +146,7 @@ describe('buildTrendlineCandidates', () => {
             [310, 309], // peak
             [301, 300], // P3 low=300, idx7 (off line)
             [320, 319], // peak
-            [106, 105], // P4 low=105, idx9 (off line)
+            [116, 115], // P4 low=115, idx9 (off line, above it)
             [130, 129], // peak
             [111, 110], // P5 low=110, idx11 (on line)
             [140, 139], // peak
