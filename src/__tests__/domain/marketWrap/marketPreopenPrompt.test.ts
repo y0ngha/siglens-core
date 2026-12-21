@@ -48,7 +48,7 @@ describe('pre-open prompt versions', () => {
 
     it('is a separate constant from the close versions', () => {
         expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-18.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-21.1');
     });
 });
 

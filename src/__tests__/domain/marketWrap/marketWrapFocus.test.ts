@@ -80,6 +80,13 @@ describe('few figures, the standout move and article figures', () => {
         }
     );
 
+    it('does not report the standout rows the writer is asked to name as a restated table', () => {
+        expect(REVIEW_FOCUS_FIGURES).toContain(
+            'Naming the rows that stood out with their figures'
+        );
+        expect(REVIEW_FOCUS_FIGURES).toContain('goes through 4 or more rows');
+    });
+
     it('limits figures and expectation outcomes', () => {
         expect(WRITER_FOCUS).toContain('at most 3 figures in a paragraph');
         expect(WRITER_FOCUS).toContain(

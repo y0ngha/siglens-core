@@ -333,7 +333,7 @@ describe('market expectations', () => {
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
         expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-18.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-21.1');
     });
 });
 
@@ -433,6 +433,9 @@ describe('missing data channel', () => {
             .find(line => line.startsWith('- unsupported_fact:'));
         expect(unsupported).toContain('Unavailable data');
         expect(unsupported).toContain('"none scheduled"');
+        expect(unsupported).toContain(
+            'a source that is not listed there (for example no economic release when only earnings is unavailable) is not this issue'
+        );
     });
 });
 

@@ -84,6 +84,12 @@ describe('news paragraph rules', () => {
         });
     });
 
+    it('does not report attributed items on different subjects as a list of headlines', () => {
+        expect(REVIEW_NEWS_PARAGRAPH).toContain(
+            'items on different subjects need no connective'
+        );
+    });
+
     it('keeps the news window in the data, not in the system prompt', () => {
         const prompt = buildMarketWrapPrompt(WRAP_WITH_WINDOW);
 
