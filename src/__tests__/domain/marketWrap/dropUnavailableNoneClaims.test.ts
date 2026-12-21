@@ -38,10 +38,7 @@ describe('dropUnavailableNoneClaims', () => {
         );
 
         expect(dropUnavailableNoneClaims(draft, ['ex_dividend'])).toEqual(
-            narrative(
-                '코스피가 1.2% 올랐어요.',
-                '자동차가 많이 올랐어요.'
-            )
+            narrative('코스피가 1.2% 올랐어요.', '자동차가 많이 올랐어요.')
         );
     });
 
@@ -103,10 +100,7 @@ describe('dropUnavailableNoneClaims', () => {
     });
 
     it('keeps a none claim about a source that loaded', () => {
-        const draft = narrative(
-            '코스피가 올랐어요.',
-            '배당락 일정이 없어요.'
-        );
+        const draft = narrative('코스피가 올랐어요.', '배당락 일정이 없어요.');
 
         expect(dropUnavailableNoneClaims(draft, ['earnings'])).toBe(draft);
     });
