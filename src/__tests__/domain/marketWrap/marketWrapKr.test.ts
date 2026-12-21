@@ -218,6 +218,30 @@ describe('rules shared by all eight market-wrap prompts', () => {
         }
     );
 
+    it.each(reviewers.map((prompt, i) => [i, prompt] as const))(
+        'reviewer %i does not report a none claim about a loaded source',
+        (_i, prompt) => {
+            const unsupported = prompt.system
+                .split('\n')
+                .find(line => line.startsWith('- unsupported_fact:'));
+            expect(unsupported).toContain(
+                'a source that is not listed there (for example no economic release when only earnings is unavailable) is not this issue'
+            );
+        }
+    );
+
+    it.each(reviewers.map((prompt, i) => [i, prompt] as const))(
+        'reviewer %i lets standout rows and attributed news items stand',
+        (_i, prompt) => {
+            expect(prompt.system).toContain(
+                'Naming the rows that stood out with their figures'
+            );
+            expect(prompt.system).toContain(
+                'items on different subjects need no connective'
+            );
+        }
+    );
+
     it('only the Korean prompts carry the schedule-paragraph rule', () => {
         for (const prompt of [
             writers[2],
