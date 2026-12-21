@@ -58,6 +58,37 @@ describe('dropUnavailableNoneClaims', () => {
         );
     });
 
+    it('collapses the blank lines left around a removed line into one', () => {
+        const draft = narrative(
+            '코스피가 올랐어요.',
+            '환율은 내렸어요.\n\n배당락 일정이 없어요.\n\n금은 올랐어요.'
+        );
+
+        expect(dropUnavailableNoneClaims(draft, ['ex_dividend'])).toEqual(
+            narrative(
+                '코스피가 올랐어요.',
+                '환율은 내렸어요.\n\n금은 올랐어요.'
+            )
+        );
+    });
+
+    it('drops a middle paragraph left empty and keeps the order of the rest', () => {
+        const draft = narrative(
+            '코스피가 올랐어요.',
+            '자동차가 많이 올랐어요.',
+            '실적 발표 일정이 없어요.',
+            '환율은 내렸어요.'
+        );
+
+        expect(dropUnavailableNoneClaims(draft, ['earnings'])).toEqual(
+            narrative(
+                '코스피가 올랐어요.',
+                '자동차가 많이 올랐어요.',
+                '환율은 내렸어요.'
+            )
+        );
+    });
+
     it('drops a paragraph left empty', () => {
         const draft = narrative(
             '코스피가 올랐어요.',
@@ -112,6 +143,17 @@ describe('dropUnavailableNoneClaims', () => {
         );
 
         expect(dropUnavailableNoneClaims(draft, ['earnings'])).toBe(draft);
+    });
+
+    it('keeps a sentence that states another fact after a none form', () => {
+        const draft = narrative(
+            '코스피가 올랐어요.',
+            '배당락 일정이 없는 대신 코스피는 1.2% 올랐어요. 실적 발표 일정은 없고 환율은 내렸어요.'
+        );
+
+        const missing = ['earnings', 'ex_dividend'];
+
+        expect(dropUnavailableNoneClaims(draft, missing)).toBe(draft);
     });
 
     it('keeps a sentence about the missing source that is not a none claim', () => {

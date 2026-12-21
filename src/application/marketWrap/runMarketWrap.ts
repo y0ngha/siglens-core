@@ -9,8 +9,8 @@ import type {
     RunMarketWrapResult,
 } from '@/application/marketWrap/types';
 import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
-import { dropUnavailableNoneClaims } from '@/domain/marketWrap/dropUnavailableNoneClaims';
 import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
+import { dropUnavailableNoneClaims } from '@/domain/marketWrap/dropUnavailableNoneClaims';
 import {
     buildMarketPreopenKrPrompt,
     MARKET_PREOPEN_KR_PROMPT_VERSION,

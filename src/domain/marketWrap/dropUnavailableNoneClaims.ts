@@ -19,10 +19,12 @@ const SOURCE_TERMS: Readonly<Partial<Record<string, RegExp>>> = {
 const SCHEDULE_WORD_RE = /일정|예정|발표|공시|배당락/;
 
 /**
- * A present "there is none" form. The past form (`없었어요`) is a fact of the
- * session and stays; so does `없이` ("큰 변동 없이"), which is not a none claim.
+ * A sentence that ends in a present "there is none" form. Only the sentence end
+ * counts, so a sentence that also states another fact ("배당락 일정이 없는 대신
+ * 코스피는 올랐어요") stays. The past form (`없었어요`) is a fact of the session and
+ * stays too, and so does `없이` ("큰 변동 없이").
  */
-const NONE_CLAIM_RE = /없(?:어요|습니다|는|고|으며|는데|어서)/;
+const NONE_CLAIM_RE = /없(?:어요|습니다)[.?]?$/;
 
 function isNoneClaim(sentence: string, terms: readonly RegExp[]): boolean {
     return (
@@ -49,16 +51,17 @@ function dropFromLine(line: string, terms: readonly RegExp[]): string | null {
  * line breaks (and a blank line between blocks) stay as they were.
  */
 function dropFromText(text: string, terms: readonly RegExp[]): string {
-    return text
-        .split('\n')
-        .flatMap(line => {
-            if (line.trim() === '') return [line];
-            const kept = dropFromLine(line, terms);
-            return kept === null ? [] : [kept];
-        })
-        .join('\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
+    const lines = text.split('\n');
+    const kept = lines.flatMap(line => {
+        if (line.trim() === '') return [line];
+        const rest = dropFromLine(line, terms);
+        return rest === null ? [] : [rest];
+    });
+    const unchanged =
+        kept.length === lines.length &&
+        kept.every((line, index) => line === lines[index]);
+    if (unchanged) return text;
+    return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /**
@@ -72,8 +75,8 @@ function dropFromText(text: string, terms: readonly RegExp[]): string {
  * each one cost an attempt. Leaving the topic out is what the prompts ask for, so
  * code does it instead.
  *
- * A sentence is removed only when it has a present none form (`없어요`,
- * `없습니다`, `없고`...), a schedule word (`일정`, `예정`, `발표`, `공시`,
+ * A sentence is removed only when it ends in a present none form (`없어요`,
+ * `없습니다`), has a schedule word (`일정`, `예정`, `발표`, `공시`,
  * `배당락`) and the word of a missing source (`실적` for `earnings`, `배당` for
  * `ex_dividend`). A paragraph left empty is dropped. When the summary would be
  * left empty, or no paragraph would remain, the draft is returned unchanged so the
