@@ -9,6 +9,7 @@ import type {
     RunMarketWrapResult,
 } from '@/application/marketWrap/types';
 import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
+import { dropUnavailableNoneClaims } from '@/domain/marketWrap/dropUnavailableNoneClaims';
 import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
 import {
     buildMarketPreopenKrPrompt,
@@ -200,7 +201,7 @@ async function runAttempt(
     previousDraft: MarketWrapAnyNarrative | null,
     signal: AbortSignal | undefined
 ): Promise<MarketWrapAttempt<MarketWrapSession>> {
-    const narrative: MarketWrapAnyNarrative | null = await callAndNormalize(
+    const draft: MarketWrapAnyNarrative | null = await callAndNormalize(
         MARKET_ARTICLE_MODEL,
         route.writePrompt(previousIssues, previousDraft ?? undefined),
         route.writeSchema,
@@ -209,7 +210,8 @@ async function runAttempt(
         raw => normalizeMarketWrap(raw, route.session),
         LOG_TAG
     );
-    if (narrative === null) return { narrative, check: null, review: null };
+    if (draft === null) return { narrative: null, check: null, review: null };
+    const narrative = dropUnavailableNoneClaims(draft, input.missing);
     const check = checkMarketWrapDraft(narrative, input);
     const review: MarketWrapReview = await callAndNormalize(
         MARKET_ARTICLE_MODEL,
@@ -232,6 +234,9 @@ async function runAttempt(
  * and no provider fallback. The reviewer is the same model as the writer with a
  * different prompt, so it fails closed: a reply it cannot read counts as `fail`.
  * There is no cache; the caller runs this once per session.
+ *
+ * Before the check, a sentence that says a source listed in `input.missing` has
+ * nothing scheduled is removed from the draft (`dropUnavailableNoneClaims`).
  *
  * A `writing` issue (soft: sentence count, length, connectives, line breaks)
  * triggers a rewrite like any other, but when only `writing` issues remain on the

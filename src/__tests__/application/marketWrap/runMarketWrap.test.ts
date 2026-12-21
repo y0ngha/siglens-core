@@ -338,6 +338,32 @@ describe('runMarketWrap', () => {
         expect(callsOf('market:wrap-review')).toHaveLength(0);
     });
 
+    it('removes a none claim about a missing source before the check and the review', async () => {
+        const withClaim: MarketWrapNarrative = {
+            ...GOOD_NARRATIVE,
+            paragraphs: GOOD_NARRATIVE.paragraphs.map((paragraph, index) =>
+                index === 2
+                    ? {
+                          ...paragraph,
+                          body: `${paragraph.body}\n배당락 일정은 없어요.`,
+                      }
+                    : paragraph
+            ),
+        };
+        script([narrativeReply(withClaim)], [PASS]);
+
+        const result = await runMarketWrap({
+            ...WRAP_INPUT,
+            missing: ['ex_dividend'],
+        });
+
+        expect(result.status).toBe('published');
+        expect(result.narrative).toEqual(GOOD_NARRATIVE);
+        expect(callsOf('market:wrap-review')[0].prompt).not.toContain(
+            '배당락 일정은 없어요'
+        );
+    });
+
     describe('provider errors', () => {
         const outage = Object.assign(new Error('DeepSeek 503'), {
             status: 503,
