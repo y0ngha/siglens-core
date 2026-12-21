@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.18.0](https://github.com/y0ngha/siglens-core/compare/v3.17.1...v3.18.0) (2026-12-21)
+
+### Features
+
+* 장기 구간에 먼 구조 레벨 목록을 따로 싣는다 (1시간·4시간·일봉·주봉) ([#481](https://github.com/y0ngha/siglens-core/issues/481)) ([2da438e](https://github.com/y0ngha/siglens-core/commit/2da438efbe5eaff67afc917a0899c7744713b3b7))
+
 ## [3.17.1](https://github.com/y0ngha/siglens-core/compare/v3.17.0...v3.17.1) (2026-12-18)
 
 ### Bug Fixes
