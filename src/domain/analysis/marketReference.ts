@@ -3,6 +3,7 @@ import type {
     Bar,
     CamarillaPivotLevels,
     CurrencyCode,
+    FibonacciProjection,
     HorizonKey,
     HorizonReference,
     IndicatorResult,
@@ -10,6 +11,7 @@ import type {
     MarketSessionSpec,
     PriceVsLevel,
     ReferenceLevel,
+    SMCResult,
     SMCSwingPoint,
     StandardPivotLevels,
     Timeframe,
@@ -305,10 +307,65 @@ function buildStructure(
  * (`high − ratio·range`) go negative on a deep down-leg, and any other family
  * can in principle emit 0; such a value is not a level, so it never reaches
  * `splitBySide` (and from there the prompt lists, stop candidates and agent
- * tools). `toLevel` applies the same rule to indicator levels.
+ * tools). `toLevel` applies the same rule to indicator levels, and the wider-structure
+ * landmarks reuse this predicate.
+ *
+ * @internal
  */
-const isPositiveLevel = (level: ReferenceLevel): boolean =>
+export const isPositiveLevel = (level: ReferenceLevel): boolean =>
     Number.isFinite(level.price) && level.price > 0;
+
+/**
+ * @internal The swing highs and lows of a trailing window that starts at bar `startIndex`: the
+ * one window filter the horizon blocks and the wider-structure landmarks share.
+ */
+export const swingsWithinWindow = (
+    smc: SMCResult,
+    startIndex: number
+): Pick<SMCResult, 'swingHighs' | 'swingLows'> => ({
+    swingHighs: smc.swingHighs.filter(s => s.index >= startIndex),
+    swingLows: smc.swingLows.filter(s => s.index >= startIndex),
+});
+
+/** @internal The `Fib …%` and `Fib ext …%` levels of one Fibonacci projection (none without one). */
+export const fibProjectionLevels = (
+    fib: FibonacciProjection | null,
+    currentPrice: number
+): ReferenceLevel[] =>
+    fib
+        ? [
+              ...fib.retracements.map(r =>
+                  makeReferenceLevel(
+                      r.price,
+                      `Fib ${formatFibRatio(r.ratio)}`,
+                      'fib_retracement',
+                      currentPrice
+                  )
+              ),
+              ...fib.extensions.map(e =>
+                  makeReferenceLevel(
+                      e.price,
+                      `Fib ext ${formatFibRatio(e.ratio)}`,
+                      'fib_extension',
+                      currentPrice
+                  )
+              ),
+          ]
+        : [];
+
+/** @internal The `Swing high` and `Swing low` levels of a window's swings, highs first. */
+export const swingReferenceLevels = (
+    swingHighs: readonly SMCSwingPoint[],
+    swingLows: readonly SMCSwingPoint[],
+    currentPrice: number
+): ReferenceLevel[] => [
+    ...swingHighs.map(s =>
+        makeReferenceLevel(s.price, 'Swing high', 'swing_high', currentPrice)
+    ),
+    ...swingLows.map(s =>
+        makeReferenceLevel(s.price, 'Swing low', 'swing_low', currentPrice)
+    ),
+];
 
 function buildHorizon(
     bars: Bar[],
@@ -327,12 +384,8 @@ function buildHorizon(
     const lastBar = windowLen > 0 ? barWindow[windowLen - 1] : null;
     const currentPrice = lastBar?.close ?? 0;
 
-    const windowSwingHighs = indicators.smc.swingHighs.filter(
-        s => s.index >= startIndex
-    );
-    const windowSwingLows = indicators.smc.swingLows.filter(
-        s => s.index >= startIndex
-    );
+    const { swingHighs: windowSwingHighs, swingLows: windowSwingLows } =
+        swingsWithinWindow(indicators.smc, startIndex);
     // A window shorter than the profile's usual minimum (the short horizon is 20-26 bars
     // against 30) used to yield `null` always. It now builds from its own full window,
     // with proportionally fewer rows; a window cut short by missing bars still gets none,
@@ -355,26 +408,7 @@ function buildHorizon(
     };
     // The window's dominant swing pair, so the three horizons can resolve to different legs.
     const fib = computeDominantFibonacciProjection(windowSmc);
-    const fibLevels: ReferenceLevel[] = fib
-        ? [
-              ...fib.retracements.map(r =>
-                  makeReferenceLevel(
-                      r.price,
-                      `Fib ${formatFibRatio(r.ratio)}`,
-                      'fib_retracement',
-                      currentPrice
-                  )
-              ),
-              ...fib.extensions.map(e =>
-                  makeReferenceLevel(
-                      e.price,
-                      `Fib ext ${formatFibRatio(e.ratio)}`,
-                      'fib_extension',
-                      currentPrice
-                  )
-              ),
-          ]
-        : [];
+    const fibLevels = fibProjectionLevels(fib, currentPrice);
 
     // ABC extension — a separate, longer-tail swing triplet from the same
     // window: only renders once a real retracement
@@ -412,19 +446,11 @@ function buildHorizon(
               )
           )
         : [];
-    const swingLevels: ReferenceLevel[] = [
-        ...windowSwingHighs.map(s =>
-            makeReferenceLevel(
-                s.price,
-                'Swing high',
-                'swing_high',
-                currentPrice
-            )
-        ),
-        ...windowSwingLows.map(s =>
-            makeReferenceLevel(s.price, 'Swing low', 'swing_low', currentPrice)
-        ),
-    ];
+    const swingLevels = swingReferenceLevels(
+        windowSwingHighs,
+        windowSwingLows,
+        currentPrice
+    );
 
     // Anchor AVWAP to the window's most significant (price-extreme) swings:
     // the highest-priced swing high and the lowest-priced swing low.

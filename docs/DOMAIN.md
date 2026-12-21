@@ -1205,6 +1205,7 @@ function buildAnalysisPrompt(options: BuildAnalysisPromptOptions): TechnicalAsse
   3. 서술적 추세 구조 (descriptive) — 가격 vs MA60/MA200, EMA 정렬, 스윙 구조(HH_HL/LH_LL/mixed), ADX, 효율비, 레짐(trending/ranging). **방향 예측이 아니라 사실 기술이다.**
 - **side 분리.** 레벨은 현재가 기준 support(아래)/resistance(위)로 나눠 nearest-first로 노출하며, AI는 정확한 레퍼런스 가격을 keyLevels에 **재사용**(arithmetic hallucination 제거)하거나 패턴·SMC·볼륨에서 직접 도출한다 — 둘 다 강제가 아니다.
 - **0 이하 가격은 레벨이 아니다.** 깊은 하락 레그의 fib/ABC 확장(`high − ratio·range`)처럼 0 이하로 떨어진 값은 `buildHorizon`이 `splitBySide` 전에 걸러낸다. 호라이즌 레벨 목록·`printedLevelsOnSide`(손절 후보 포함)·fib 오버레이 선 어디에도 나오지 않고, `Fib table:`은 같은 값을 `N/A`로 계속 출력한다.
+- **넓은 구조 (`### Wider Structure`, 1Hour·4Hour·1Day·1Week만).** 호라이즌 목록은 쪽당 가까운 6개라 긴 타임프레임에서는 실린 가장 먼 레벨도 가격에 가깝다. `selectWideStructureLevels`(`domain/analysis/wideStructureLevels.ts`, `@internal`)가 장기 호라이즌 창의 스윙 고/저, 그 창의 주된 피보 되돌림·확장(ABC 제외), 최신 MA120·MA200에서 종가로부터 ATR(14) 2배 이상(포함) 떨어진 레벨을 찍히는 가격으로 고르고, 가까운 순으로 같은 쪽의 `printedLevelsOnSide` 레벨이나 이미 남긴 레벨과 0.25 ATR 안(포함)이면 건너뛰며 쪽당 최대 3개를 둔다. ATR(14)을 잴 수 없거나 종가가 유한한 양수가 아니면 목록이 없고(`null`), 빈 쪽은 프롬프트가 "none"으로 적는다. 이 목록은 `MarketReference`에 들어가지 않아 `printedLevelsOnSide`·`### Stop & Target Spacing`·손절 보정·플랜 점검·레벨 사다리와 분리된다. 이 레벨들은 커밋된 실측 표가 없어 지켜지는 비율을 주장하지 않는다. 프롬프트는 요약과 keyLevels의 넓은 참고 레벨로만 쓰고 entryPrices·stopLoss·takeProfitPrices에는 쓰지 않게 한다. 5Min·15Min·30Min 프롬프트는 바이트가 그대로다.
 - **`classifyTrend`는 별개.** 시그널/대시보드용 `classifyTrend`(`domain/signals/`)는 이 레이어와 무관한 독립 관심사로 변경 없이 유지된다.
 
 ### 응답 형식 (JSON)

@@ -43,6 +43,33 @@ export const MAX_REFERENCE_LEVELS_PER_SIDE = 6;
 /** @internal Factor converting a fraction to a percentage (distance %, fib ratio labels). */
 export const RATIO_TO_PERCENT = 100;
 
+/**
+ * @internal Timeframes whose prompt carries the wider-structure landmarks
+ * (`selectWideStructureLevels`). On these the farthest printed level sits close to the price
+ * (a median 1.7 ATR(14) on daily bars) and within 20 bars the price trades past it on at least
+ * one side in most sample bars (1Hour 63%, 4Hour 81%, 1Day 90%, 1Week 93%). On 5Min (14%) and
+ * 15Min (36%) the printed lists mostly cover the next bars, so nothing is added there. 30Min
+ * was not measured and is left out too.
+ */
+export const WIDE_STRUCTURE_TIMEFRAMES: Readonly<Record<Timeframe, boolean>> = {
+    '5Min': false,
+    '15Min': false,
+    '30Min': false,
+    '1Hour': true,
+    '4Hour': true,
+    '1Day': true,
+    '1Week': true,
+};
+/** @internal A wider-structure landmark lies at least this many ATR(14) from the last close (inclusive). */
+export const WIDE_STRUCTURE_MIN_ATR_DISTANCE = 2;
+/**
+ * @internal A wider-structure candidate within this many ATR(14) of a printed level on its
+ * side, or of a landmark already kept, is skipped (inclusive).
+ */
+export const WIDE_STRUCTURE_DEDUPE_ATR = 0.25;
+/** @internal Wider-structure landmarks kept per side, nearest first. */
+export const MAX_WIDE_STRUCTURE_LEVELS_PER_SIDE = 3;
+
 /** @internal Short EMA period for the trend-structure EMA stack. */
 export const EMA_STACK_SHORT_PERIOD = 9;
 /** @internal Long EMA period for the trend-structure EMA stack. */
