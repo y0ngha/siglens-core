@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.18.2](https://github.com/y0ngha/siglens-core/compare/v3.18.1...v3.18.2) (2026-12-21)
+
+### Bug Fixes
+
+* 꼬리가 1 ATR 넘게 뚫은 추세선 후보를 버린다 ([#484](https://github.com/y0ngha/siglens-core/issues/484)) ([0fa78ef](https://github.com/y0ngha/siglens-core/commit/0fa78efd45248d47c844a6c2223e9d5c157177f9))
+
 ## [3.18.1](https://github.com/y0ngha/siglens-core/compare/v3.18.0...v3.18.1) (2026-12-21)
 
 ### Bug Fixes
