@@ -61,7 +61,10 @@ function dropFromText(text: string, terms: readonly RegExp[]): string {
         kept.length === lines.length &&
         kept.every((line, index) => line === lines[index]);
     if (unchanged) return text;
-    return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return kept
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
 }
 
 /**
