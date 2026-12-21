@@ -94,6 +94,14 @@ export const TRENDLINE_TOUCH_ATR_MULT = 0.25;
 export const TRENDLINE_BREAK_ATR_MULT = 0.5;
 /** @internal Break bars at or above this count invalidate the line. */
 export const TRENDLINE_MAX_BREAK_BARS = 2;
+/**
+ * @internal A single bar whose wick (high for resistance, low for support) pierces the line
+ * by more than this many ATR invalidates it outright. The close rule above lets one bar through,
+ * so without this a resistance drawn from a lower high ran under a sharper later high
+ * (MU 5Min, 2026-12: a line from 813 through 807 passed 1.7 ATR under the 811 spike); the line
+ * a chartist draws goes through that spike instead, and that line is also a candidate.
+ */
+export const TRENDLINE_WICK_BREAK_ATR_MULT = 1;
 /** @internal Best lines kept per side (support / resistance). */
 export const TRENDLINE_CANDIDATES_PER_SIDE = 3;
 

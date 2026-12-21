@@ -15,6 +15,7 @@ import {
     TRENDLINE_CANDIDATES_PER_SIDE,
     TRENDLINE_MAX_BREAK_BARS,
     TRENDLINE_TOUCH_ATR_MULT,
+    TRENDLINE_WICK_BREAK_ATR_MULT,
 } from '@/domain/overlays/constants';
 import { formatOverlayPoint } from '@/domain/overlays/format';
 
@@ -50,7 +51,15 @@ function scoreLine(
     const lineAt = (x: number) => p1.price + slope * (x - p1.index);
 
     let breaks = 0;
+    // From p1 on, anchors and every bar between them included: a pivot on the line
+    // is within the wick limit by construction, so only a bar the line runs under
+    // (resistance) or over (support) trips it.
     for (let i = p1.index; i < bars.length; i++) {
+        const wickGap =
+            side === 'support'
+                ? lineAt(i) - bars[i].low
+                : bars[i].high - lineAt(i);
+        if (wickGap > TRENDLINE_WICK_BREAK_ATR_MULT * atr) return null;
         const gap = bars[i].close - lineAt(i);
         if (
             side === 'support'
@@ -98,7 +107,8 @@ function toCandidate(
  * @internal
  * Two-pivot trendline candidates over the screener window:
  * rising support through lows, falling resistance through highs, invalidated
- * by repeated closes through the line, ranked by touches then recency.
+ * by repeated closes through the line or by one wick far through it, ranked by
+ * touches then recency.
  */
 export function buildTrendlineCandidates(
     bars: readonly Bar[],
