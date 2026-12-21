@@ -50,9 +50,9 @@ import {
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
         expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-17.1');
-        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-18.1');
+        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-21.1');
         expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-17.1');
-        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-18.1');
+        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-21.1');
         expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
         expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-16.2');
     });
@@ -214,6 +214,30 @@ describe('rules shared by all eight market-wrap prompts', () => {
             expect(prompt.system).not.toContain('an em dash, a middle dot');
             expect(prompt.system).not.toContain(
                 'also inflated, filler or hedging wording'
+            );
+        }
+    );
+
+    it.each(reviewers.map((prompt, i) => [i, prompt] as const))(
+        'reviewer %i does not report a none claim about a loaded source',
+        (_i, prompt) => {
+            const unsupported = prompt.system
+                .split('\n')
+                .find(line => line.startsWith('- unsupported_fact:'));
+            expect(unsupported).toContain(
+                'a source that is not listed there (for example no economic release when only earnings is unavailable) is not this issue'
+            );
+        }
+    );
+
+    it.each(reviewers.map((prompt, i) => [i, prompt] as const))(
+        'reviewer %i lets standout rows and attributed news items stand',
+        (_i, prompt) => {
+            expect(prompt.system).toContain(
+                'Naming the rows that stood out with their figures'
+            );
+            expect(prompt.system).toContain(
+                'items on different subjects need no connective'
             );
         }
     );

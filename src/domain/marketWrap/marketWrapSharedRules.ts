@@ -61,7 +61,7 @@ export const WRITER_NEWS_PARAGRAPH = `# News paragraph
 
 /** Reviewer rule for every market article: the news paragraph. */
 export const REVIEW_NEWS_PARAGRAPH = `# News paragraph
-- A news paragraph is allowed. Report as unsourced_cause a news item that names no outlet (or writes 보도에 따르면 for an aggregator) or whose article id is not in "sourceIds", as unsupported_fact an item the cited article does not support or a date the input does not print, and as writing a news paragraph that retells a story another paragraph already told or reads as a bare list of headlines. A news paragraph that gives a cause for a market move is an unsourced_cause issue unless the cited article says so.`;
+- A news paragraph is allowed. Report as unsourced_cause a news item that names no outlet (or writes 보도에 따르면 for an aggregator) or whose article id is not in "sourceIds", as unsupported_fact an item the cited article does not support or a date the input does not print, and as writing a news paragraph that retells a story another paragraph already told or reads as a bare list of headlines (an item that is a title fragment or does not say what its article reports). Two to four items on different subjects, each a sentence that says what its article reports and names the outlet, is the paragraph the writer is asked for: items on different subjects need no connective, so do not report them as a list of headlines. A news paragraph that gives a cause for a market move is an unsourced_cause issue unless the cited article says so.`;
 
 /** Writer rule for every market article: a few figures, the standout move and its reason. */
 export const WRITER_FOCUS = `# What mattered, not every figure
@@ -78,6 +78,7 @@ export const WRITER_ARTICLE_FIGURES = `# Figures from articles and earlier summa
 /** Reviewer rule for every market article: a restated table, an outcome dump and an article figure's direction. */
 export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
 - Report as writing a sentence that only lists the moves of several table rows one after another (sectors, investor groups, exchange rates, yields, commodities), a paragraph with more than 3 figures (moves, levels, amounts or probabilities; dates and times do not count), a sentence that only explains what an exchange-rate move means, and an expectations sentence that goes through every outcome of a line instead of the one with the highest printed probability.
+- Naming the rows that stood out with their figures (the 2 or 3 biggest gainers or losers, the investor group whose flow stood out), as the writer is asked to, is not a restated table, even in one sentence. Report a sentence as a restated table only when it goes through 4 or more rows, or through rows none of which stood out.
 - A stock price, move or level that no table prints must come from a cited article. Report as unsupported_fact one whose direction or figure differs from that article (for example 올랐어요 when the article says the stock fell), and as number one taken from the market briefing or the news digest or that only an earlier summary prints.`;
 
 /**
