@@ -24,7 +24,6 @@ import { CounterStoreUnavailableError } from '@/domain/ports/counterStore';
 import { createCounterStore } from '@/infrastructure/usage/counterStore';
 
 const NOW = new Date('2026-09-12T23:30:00Z');
-const originalEnv = process.env;
 
 describe('createCounterStore', () => {
     beforeEach(() => {
@@ -37,14 +36,11 @@ describe('createCounterStore', () => {
                 decr: mockDecr,
             };
         });
-        process.env = {
-            ...originalEnv,
-            UPSTASH_REDIS_REST_URL: 'https://redis.test',
-            UPSTASH_REDIS_REST_TOKEN: 'token',
-        };
+        vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://redis.test');
+        vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'token');
     });
     afterEach(() => {
-        process.env = originalEnv;
+        vi.unstubAllEnvs();
     });
 
     it('day 버킷 키는 UTC 날짜, INCR 후 EXPIRE NX', async () => {
@@ -106,7 +102,8 @@ describe('createCounterStore', () => {
     });
 
     it('failurePolicy closed + config 없음: consume이 CounterStoreUnavailableError로 reject, remaining 0, 마커 로그', async () => {
-        process.env = { ...originalEnv };
+        vi.stubEnv('UPSTASH_REDIS_REST_URL', undefined);
+        vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', undefined);
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const store = createCounterStore({
             prefix: 'p',
@@ -143,7 +140,8 @@ describe('createCounterStore', () => {
     });
 
     it('failurePolicy open + config 없음: consume true, remaining limit, 경고 없음', async () => {
-        process.env = { ...originalEnv };
+        vi.stubEnv('UPSTASH_REDIS_REST_URL', undefined);
+        vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', undefined);
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const store = createCounterStore({
             prefix: 'p',
@@ -153,6 +151,7 @@ describe('createCounterStore', () => {
         });
         await expect(store.consume('u1', 5)).resolves.toBe(true);
         await expect(store.remaining('u1', 5)).resolves.toBe(5);
+        expect(mockRedisConstructor).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
         warn.mockRestore();
     });
@@ -197,7 +196,8 @@ describe('createCounterStore', () => {
     });
 
     it('refund: config 없음이면 Redis 호출 없이 resolve', async () => {
-        process.env = { ...originalEnv };
+        vi.stubEnv('UPSTASH_REDIS_REST_URL', undefined);
+        vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', undefined);
         const store = createCounterStore({
             prefix: 'p',
             period: 'day',

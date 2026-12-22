@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFmpConfig, tryReadFmpConfig } from '@/infrastructure/fmp/config';
 
 describe('readFmpConfig', () => {
+    beforeEach(() => {
+        vi.stubEnv('FMP_API_KEY', undefined);
+    });
+
     afterEach(() => {
-        delete process.env.FMP_API_KEY;
+        vi.unstubAllEnvs();
     });
 
     it('FMP_API_KEY가 없으면 에러를 던진다', () => {
@@ -11,14 +15,18 @@ describe('readFmpConfig', () => {
     });
 
     it('FMP_API_KEY가 설정되면 apiKey를 반환한다', () => {
-        process.env.FMP_API_KEY = 'fmp-key';
+        vi.stubEnv('FMP_API_KEY', 'fmp-key');
         expect(readFmpConfig()).toEqual({ apiKey: 'fmp-key' });
     });
 });
 
 describe('tryReadFmpConfig', () => {
+    beforeEach(() => {
+        vi.stubEnv('FMP_API_KEY', undefined);
+    });
+
     afterEach(() => {
-        delete process.env.FMP_API_KEY;
+        vi.unstubAllEnvs();
     });
 
     it('FMP_API_KEY가 없으면 null을 반환한다', () => {
@@ -26,7 +34,7 @@ describe('tryReadFmpConfig', () => {
     });
 
     it('FMP_API_KEY가 설정되면 apiKey를 반환한다', () => {
-        process.env.FMP_API_KEY = 'fmp-key';
+        vi.stubEnv('FMP_API_KEY', 'fmp-key');
         expect(tryReadFmpConfig()).toEqual({ apiKey: 'fmp-key' });
     });
 });
