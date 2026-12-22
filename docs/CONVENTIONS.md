@@ -86,6 +86,9 @@ function calculateRSI(closes: number[], period: number): (number | null)[] { ...
 //    arr.toReversed() → arr.slice().reverse()
 //    arr.findLast(fn) / findLastIndex(fn) → findLast(arr, fn) / findLastIndex(arr, fn) from @/domain/arrayCompat
 //    `yarn typecheck` enforces this via tsconfig.client.json (lib ES2022). Server-only code keeps ES2023.
+//    No regex lookbehind there either ((?<=…), (?<!…)): Safari before iOS 16.4 cannot read it, and one
+//    such pattern stops the whole module from loading. Use matchAllFrom from @/domain/regexCompat.
+//    `yarn verify:dist` enforces this on the built files.
 // ❌ arr.splice(i, 1)        ✅ arr.filter((_, idx) => idx !== i)
 // Applies to: push, pop, shift, unshift, splice, reverse, sort
 
