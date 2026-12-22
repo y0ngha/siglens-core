@@ -4657,7 +4657,11 @@ export interface OverallAnalysisResponse {
      * field existed stay valid.
      */
     investorFlowsBulletsKo?: string[];
-    /** 4-axis synthesis conclusion block, one or two paragraphs (Korean output). */
+    /**
+     * 4-axis synthesis conclusion. Entries from template `p14` on hold three paragraphs split by
+     * a blank line: the verdict, where the axes agree or conflict, and what would change it.
+     * Older entries hold one or two, and a model can still miss the shape, so split defensively.
+     */
     integratedConclusionKo: string;
     /** Scenario analysis (bullish / neutral / bearish). */
     scenarios: OverallScenario[];

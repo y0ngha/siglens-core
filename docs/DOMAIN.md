@@ -1329,7 +1329,9 @@ interface AnalysisResponse {
 보존한다.
 
 제한이 켜진 경우 허용되지 않은 필드는 `null`로 대체한다. 예외적으로
-`confidenceWeight`는 기존 숫자 타입을 유지하기 위해 `0`으로 대체한다. consumer는
+`confidenceWeight`는 기존 숫자 타입을 유지하기 위해 `0`으로 대체한다. 등급이 읽을 수 있는
+산문(`summary`, 패턴·전략 `summary`)은 문장을 남기되, 가려진 가격을 말하는 숫자만 `•••`로
+바꾼다(`lockedPriceProse.ts`). 종가와 패턴 카드의 가격은 등급이 이미 보므로 그대로다. consumer는
 `lockedInfoDepth`를 보고 잠금 표시를 렌더링할 수 있다. 기본 매핑은 다음과 같다.
 
 ```

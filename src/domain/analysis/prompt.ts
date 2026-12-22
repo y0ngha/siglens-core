@@ -1956,6 +1956,23 @@ export const PLAN_VOCABULARY_BOUNDARY = [
 ] as const;
 
 /**
+ * @internal
+ * Which figures the summary may quote. The price ladder is printed right next to the
+ * summary, yet a daily summary measured in December 2026 (1,900 characters) carried 44 prices
+ * and percentages, so the sentences read as a table. The rule names the allowed prices
+ * instead of asking for "fewer": the older "explain practical meaning, not raw values" line
+ * was already there and did not hold.
+ *
+ * Other rules ask for figures wherever they are cited: a level with its number, an MA spread,
+ * a retracement depth, a pattern's measured rate. For the summary field this rule wins over all
+ * of them, and it says so itself because the model reads them far apart. The short-term sell-off
+ * check is the one exception: its Measured line is quoted whole, since the rate means nothing
+ * without its number, and it does not use up the one percentage.
+ */
+export const SUMMARY_NUMBERS_RULE =
+    "- Numbers: the screen prints the price levels right beside the summary, so the sentences carry the meaning and not the figures. Quote a price only for the nearest support, the nearest resistance and the snapshot price, each once, and quote at most one percentage. For the summary this rule wins over every other rule or skill format that asks to quote a figure (another level, an average, a band, an MA spread, a retracement depth, a target, a pattern's measured rate): say it in words without its figure, or leave it out. The exact figures belong in keyLevels, priceTargets, strategyResults and actionRecommendation. One exception: when the Short-term sell-off check is cited, quote its Measured line as its own rule asks; its figures do not count toward the one percentage.";
+
+/**
  * Per-field content guidance for the few AnalysisResponse fields whose unique
  * semantic instruction lives ONLY here. The response schema enforces the
  * structure of every field (names, types, enums, nesting), so a JSON skeleton
@@ -1974,7 +1991,7 @@ const ANALYSIS_FIELD_GUIDANCE: Record<
     string
 > = {
     summary:
-        'A comprehensive, accessible Korean markdown summary that synthesizes ALL findings (indicators, patterns, volume profile, skills, strategies) into plain language a non-technical user can understand. Instead of stating raw indicator values, explain their practical meaning (e.g., instead of RSI is overbought at 75, say the stock has risen quickly and may be due for a pause). Answer: What is happening with this stock, and which price levels and conditions decide what comes next? Use \\n\\n between paragraphs, and use short bullet lists only when they improve readability.',
+        'A comprehensive, accessible Korean markdown summary that synthesizes ALL findings (indicators, patterns, volume profile, skills, strategies) into plain language a non-technical user can understand. Instead of stating raw indicator values, explain their practical meaning (e.g., instead of RSI is overbought at 75, say the stock has risen quickly and may be due for a pause). Answer: What is happening with this stock, and which price levels and conditions decide what comes next? Quote prices and percentages only as the Numbers rule of ### Summary Writing Checklist allows. Use \\n\\n between paragraphs, and use short bullet lists only when they improve readability.',
     strategyResults:
         "Each entry's summary is Korean markdown text with each **label**: value on its own line, grouped into readable paragraphs using \\n\\n where context changes.",
     actionRecommendation:
@@ -2157,11 +2174,12 @@ const analysisGuidelines = (locale: AnalysisLocale): string =>
         '2. SUMMARIZE key indicator findings — explain practical meaning, not raw values (e.g., "주가가 빠르게 올라 단기 조정 가능성이 있어요" not "RSI is 75").',
         '3. REPORT detected chart/candle patterns and what they typically predict.',
         '4. INCLUDE strategy conclusions — for each strategy in strategyResults, state its finding (e.g., MACD/MA cycle stage, divergence detection result, mean reversion signal, breakout setup, Fibonacci level, Elliott wave position). If a strategy contradicts the dominant trend, explicitly state the conflict.',
-        '5. DESCRIBE key support/resistance levels and their significance.',
+        '5. DESCRIBE the nearest support and the nearest resistance, and what a move past each one would change.',
         '6. ASSESS risk — warning signs and what could go wrong.',
         '7. CONCLUDE: "What is happening with this stock, and which price levels and conditions decide what comes next?"',
         '- Use \\n\\n between topic paragraphs. Never write a single long paragraph.',
         '- Prefer 3 to 5 short paragraphs. Each paragraph should cover one context: trend, signals, levels, risk, conclusion.',
+        SUMMARY_NUMBERS_RULE,
         '- If signals conflict, state the mixed picture and which side has more independent indicator groups agreeing.',
         '',
         ...PLAN_VOCABULARY_BOUNDARY,
