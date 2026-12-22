@@ -46,7 +46,6 @@ const BASELINE: Readonly<Record<string, number>> = {
     'src/domain/analysis/baseRateCards.ts': 3,
     'src/domain/analysis/candle-labels.ts': 2,
     'src/domain/analysis/confidence.ts': 1,
-    'src/domain/analysis/indicatorState.ts': 1,
     'src/domain/analysis/newsPrompt.ts': 4,
     'src/domain/analysis/normalize.ts': 5,
     'src/domain/analysis/normalizeCards.ts': 4,

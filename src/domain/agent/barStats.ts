@@ -1,3 +1,4 @@
+import { volumeVsAverage } from '@/domain/analysis/relativeVolume';
 import { findLastIndex } from '@/domain/arrayCompat';
 import { calculateMA } from '@/domain/indicators/ma';
 import { findMaCrosses, type MaCrossScan } from '@/domain/indicators/maCrosses';
@@ -24,8 +25,6 @@ type OrderedBars = readonly Bar[];
 
 const SECONDS_TO_MS = 1000;
 const ISO_DATE_LENGTH = 10;
-/** Volume baseline window of {@link computeBarChangeStats}: the 20 completed bars before the last one. */
-const VOLUME_BASELINE_BARS = 20;
 /** Fixed SMA period behind {@link BarChangeStats.ma50DistanceRatio}. */
 const FIXED_MA_PERIOD = 50;
 
@@ -380,23 +379,10 @@ export function computeBarChangeStats<K extends string>(
         })
     ) as Record<K, number | null>;
 
-    const prevVolumes = bars
-        .slice(-(VOLUME_BASELINE_BARS + 1), -1)
-        .map(b => b.volume);
-    const lastVolume = lastOrNull(bars.map(b => b.volume));
-    const avgVolume =
-        prevVolumes.length === VOLUME_BASELINE_BARS &&
-        prevVolumes.every(Number.isFinite)
-            ? prevVolumes.reduce((sum, v) => sum + v, 0) / prevVolumes.length
-            : null;
-    const volumeVsAvg20 =
-        !options.partialPeriod &&
-        lastVolume !== null &&
-        Number.isFinite(lastVolume) &&
-        avgVolume !== null &&
-        avgVolume > 0
-            ? lastVolume / avgVolume
-            : null;
+    const volumes = bars.map(b => b.volume);
+    const volumeVsAvg20 = options.partialPeriod
+        ? null
+        : volumeVsAverage(volumes.at(-1), volumes.slice(0, -1));
 
     // ATR is a ratio OF price (atr / price), not a distance from a base like
     // the other ratios, so `ratioVs` (which computes (atr - price) / price)

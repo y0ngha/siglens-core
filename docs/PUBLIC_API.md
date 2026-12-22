@@ -400,6 +400,11 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 |---|---|
 | `classifyMaStack(indicators, periods = MA_DEFAULT_PERIODS)` — 각 MA 시리즈의 **마지막 원소**(최신 봉)를 기간 순서대로 비교. 기간이 커질수록 엄격히 감소하면 `'bullish'`(MA5 > MA20 > MA60 …), 엄격히 증가하면 `'bearish'`, 그 외(동률 포함) `'mixed'`. 마지막 원소가 없거나 `null`/비유한인 기간은 제외하며 이전 값으로 대체하지 않는다. 유효 값이 2개 미만이면 `null`. Returns `MaStackDirection \| null`. 내부 `classifyEmaStack`(가격 + EMA 2개 → `EmaStackState`, `null` 없음)과 달리 가격을 제외하고 설정된 MA 기간 전부를 본다. | `domain/analysis/trendStructure.ts` |
 
+**상대 거래량 (1)** — 소비자의 기본 분석 화면이 쓴다. **서버 전용**(index.client 미노출: 브라우저에서 쓰는 소비자가 아직 없다, API-1 비대칭).
+| Symbol | Source |
+|---|---|
+| `computeRelativeVolume(bars, timeframe, clock)` — 마지막으로 **끝난** 봉의 거래량을 그 앞 20봉 평균으로 나눈 배수(`1.5` = 평소보다 50% 많음). `clock`(`MarketReferenceClock`) 시점에 아직 차고 있는 봉은 건너뛴다: 덜 찬 거래량은 늘 평균보다 작게 읽히기 때문이다. 일봉은 그날 정규장 마감 뒤, 주봉은 그 주 마지막 세션 마감 뒤, 분봉은 봉 길이가 지나면, 그리고 정규장에서 시작한 봉은 정규장이 닫혀도 끝난 봉이다(시간외에 시작한 봉은 제 길이를 다 채워야 한다). 24시간 시장(`CRYPTO_SESSION`)의 일봉에는 마감이 없어 마지막 봉을 늘 건너뛴다. 끝난 봉이 21개 미만이거나, 창 안에 비유한 값이 있거나, 평균이 0이면 `null`. 프롬프트의 `Volume` 줄과 같은 정의다(그 줄은 마지막 봉을 그대로 쓴다). | `domain/analysis/relativeVolume.ts` |
+
 **대시보드 헬퍼 (3)**
 | Symbol | Source |
 |---|---|
@@ -407,13 +412,14 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 | `computeStockSignalResult` | `domain/dashboard.ts` |
 | `lookbackIsoFromNow` | `domain/dashboard.ts` |
 
-**시장 세션 (Market session) (4)**
+**시장 세션 (Market session) (5)**
 | Symbol | Source |
 |---|---|
 | `isEtRegularSessionOpen(now)` — DST-safe US 정규장(09:30–16:00 ET, 마감 정각 제외) 개장 여부. | `domain/utils.ts` |
 | `getEtSessionStatus(now)` — `'weekend' \| 'open' \| 'closed'` 3-state 세션 분류. | `domain/utils.ts` |
 | `getSessionStatus(spec, now)` — 임의의 `MarketSessionSpec`에 대해 `MarketSessionStatus`를 반환하는 spec-driven 버전. DST-safe. (`MarketSessionStatus`는 `EtSessionStatus`의 별칭으로 동일한 타입.) | `domain/session.ts` |
 | `isRegularSessionOpen(spec, now)` — `getSessionStatus`를 boolean으로 래핑한 편의 함수. `boolean`을 반환한다 (`getSessionStatus(...) === 'open'`). | `domain/session.ts` |
+| `nextRegularSessionBoundaryMs(spec, now, boundary, offsetMinutes?)` — `now`보다 뒤에 오는 가장 이른 정규장 개장(`'open'`) 또는 마감(`'close'`) 순간의 UTC epoch ms. 주말과 휴장일을 건너뛰고 반장은 그날의 실제 마감을 쓴다. 그래서 장중의 `'close'`는 오늘 마감, 마감 후에는 다음 거래일 마감이다. `offsetMinutes`는 경계에 더할 분(기본 0)이다. `spec`은 `kind: 'scheduled'`만 받는다. 탐색 상한 안에 거래일이 없으면 `null`(잘못된 스펙). **서버 전용**(index.client 미노출: 브라우저 소비자가 아직 없다, API-1 비대칭). | `domain/session.ts` |
 
 > **@internal (not exported)**: `secondsUntilNextRegularOpen`·`secondsUntilNextRegularClose`·`secondsUntilNextUtcMidnight` (`domain/utils.ts`) — bars·analysis 캐시 TTL 계산 전용으로 cache config 내부에서만 사용. `nextRegularSessionBoundaryMs`·`localSessionParts` (`domain/session.ts`) — 세션 스펙 기반 다음 개장/마감 계산과 `getSessionStatus` 내부 헬퍼.
 

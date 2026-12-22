@@ -447,6 +447,7 @@ export type { PullbackEventCaveatInput } from './domain/types';
 export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';
+export { computeRelativeVolume } from './domain/analysis/relativeVolume';
 export {
     OVERLAY_LEVEL_LABELS,
     STRATEGY_KIND_SOURCE_REF,
@@ -533,6 +534,7 @@ export {
     CRYPTO_SESSION,
     getSessionStatus,
     isRegularSessionOpen,
+    nextRegularSessionBoundaryMs,
 } from './domain/session';
 
 // NYSE 거래소 캘린더 — 휴장일·반장을 계산으로 판정한다 (외부 API 없음).

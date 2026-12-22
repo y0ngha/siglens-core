@@ -15,6 +15,7 @@ import {
     formatSignedNumber,
     type PriceQuoting,
 } from '@/domain/analysis/promptFormat';
+import { volumeVsAverage } from '@/domain/analysis/relativeVolume';
 import { classifyStackOrder } from '@/domain/analysis/trendStructure';
 import { MA_CYCLE_PERIODS } from '@/domain/analysis/cycleConstants';
 import type {
@@ -389,34 +390,16 @@ function macdCycleLine(
 
 // ─── Volume vs 20-bar average ──────────────────────────────────────────────
 
-/** @internal Exported so callers can size how much history to pass through `priorVolumes`. */
-export const VOLUME_AVG_WINDOW = 20;
-
 /**
- * `- Volume: last bar x.xx× 20-bar average` — `N/A` unless the trailing
- * {@link VOLUME_AVG_WINDOW} bars (from whatever history `priorVolumes`
- * carries) are all finite and their average is > 0 (null rule).
- *
- * Slices its own window from `priorVolumes` —
- * this used to require the CALLER to pass exactly 20 already-sliced
- * elements, coupling `prompt.ts` to this module's window size; now the
- * caller can pass raw history and this module owns the slicing.
+ * `- Volume: last bar x.xx× 20-bar average`, or `N/A` when {@link volumeVsAverage} has no
+ * reading (null rule). `priorVolumes` is raw history: that helper slices its own window.
  */
 function volumeLine(
     lastVolume: number | null | undefined,
     priorVolumes: readonly (number | null | undefined)[]
 ): string {
-    if (!isFinite(lastVolume)) return '- Volume: N/A';
-    const window = priorVolumes.slice(-VOLUME_AVG_WINDOW);
-    const usable =
-        window.length === VOLUME_AVG_WINDOW &&
-        window.every((v): v is number => isFinite(v));
-    if (!usable) return '- Volume: N/A';
-    const average =
-        window.reduce((sum: number, v) => sum + (v as number), 0) /
-        VOLUME_AVG_WINDOW;
-    if (!(average > 0)) return '- Volume: N/A';
-    const ratio = lastVolume / average;
+    const ratio = volumeVsAverage(lastVolume, priorVolumes);
+    if (ratio === null) return '- Volume: N/A';
     return `- Volume: last bar ${formatNullableNumber(ratio, PCT_DP)}× 20-bar average`;
 }
 
@@ -586,9 +569,8 @@ export interface IndicatorStateInput {
     lastVolume: number | null | undefined;
     /**
      * Bar volumes immediately before the last bar (oldest first) — any
-     * length is fine; `volumeLine` slices its own trailing
-     * {@link VOLUME_AVG_WINDOW}-bar window.
-     * `N/A` when fewer than {@link VOLUME_AVG_WINDOW} are available.
+     * length is fine; `volumeVsAverage` slices its own trailing 20-bar
+     * window. `N/A` when fewer than 20 are available.
      */
     priorVolumes: readonly (number | null | undefined)[];
     /** Latest RSI(14); `null`/`undefined` renders `N/A`. */
