@@ -639,7 +639,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         // The technical version has moved on since (p38, wider structure); the other eleven
         // families still carry their p37-set versions.
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
-        expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p13');
+        expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p14');
         expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p13');
         expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p10');
         expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');

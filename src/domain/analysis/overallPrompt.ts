@@ -856,7 +856,7 @@ ${axisScoreSection}${priorAnalysisBlock}${marketContextSection}
     "재무 스코어카드 요약 bullet 1 (${schemaLanguage})",
     "재무 스코어카드 요약 bullet 2 (${schemaLanguage})"
   ],${investorFlowsSchemaEntry}
-  "integratedConclusionKo": "네 축 종합 결론 (한 단락 또는 두 단락, ${schemaLanguage})",
+  "integratedConclusionKo": "네 축 종합 결론 (세 단락, 단락 사이는 빈 줄, ${schemaLanguage})",
   "scenarios": [
     {
       "name": "bullish" | "neutral" | "bearish",
@@ -878,6 +878,7 @@ ${localizedFieldDirective(locale)}
 - financialsBulletsKo: provide 2–4 bullets when the financials scorecard is present; leave the array empty when the scorecard section indicates no data.${investorFlowsRules}
 - riskFactorsKo: list 3–5 key risk factors combining all available axes (technical, fundamental, news, options, and financials).
 - integratedConclusionKo: synthesise all available axes (technical, fundamental, news, plus options and financials when present) into a cohesive directional verdict appropriate for the ${timeframe} timeframe context described above.
+- integratedConclusionKo is exactly three short paragraphs separated by one blank line (\\n\\n inside the JSON string), in this order: (1) the verdict; (2) where the axes agree and where they conflict; (3) what would change the verdict. Write no headings, labels or numbering in them, and never merge or add a paragraph: the screen puts a fixed heading above each.
 - In integratedConclusionKo, attribute each claim to its source axis (e.g. "기술적 분석에 따르면…", "펀더멘털 분석에서는…", "뉴스 분석에서는…", "옵션 시장에서는…", "재무제표 분석에서는…") so the reader can see which axis each point came from. This reduces blending and hallucination.
 - When axes genuinely conflict, preserve the conflict explicitly rather than averaging it into a single smoothed verdict.
 - Computed figures in the axis sections (distances from the snapshot price, the composite, scorecard grades) must be quoted as given, never recomputed. In prose you may do simple arithmetic from numbers that appear in this prompt when no computed figure covers it; keep percentages to one decimal place. Scenario price ranges still come only from provided levels and targets.
@@ -886,7 +887,7 @@ ${localizedFieldDirective(locale)}
 ## Few-Shot — conflict preservation + axis attribution
 For integratedConclusionKo, when the technical axis is bearish but the news axis turns positive, do NOT smooth them into a vague "중립" verdict. Instead, attribute and preserve the tension:
 BAD: "기술적 분석과 뉴스, 펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)
-GOOD: "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요."`;
+GOOD (the second paragraph): "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요."`;
 
     return { stable, dynamic };
 }

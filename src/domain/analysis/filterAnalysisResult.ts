@@ -1,3 +1,4 @@
+import { maskLockedPrices } from '@/domain/analysis/lockedPriceProse';
 import { resolveRestrictionFlag, TIER_CONFIG } from '@/domain/tier';
 import type {
     ActionRecommendation,
@@ -179,6 +180,41 @@ function filterActionRecommendation(
 }
 
 /**
+ * Every structured price `allowedDepth` hides, each under the depth that gates its field.
+ * Stored results can miss `keyLevels` or `priceTargets`, hence the optional access.
+ */
+function lockedPricesOf(
+    result: AnalysisResponse,
+    allowedDepth: readonly TierInfoDepth[]
+): readonly number[] {
+    const { keyLevels, priceTargets, actionRecommendation: plan } = result;
+    const lockedBy = (
+        depth: TierInfoDepth,
+        prices: readonly (number | undefined)[]
+    ): readonly (number | undefined)[] =>
+        isDepthAllowed(allowedDepth, depth) ? [] : prices;
+    return [
+        ...lockedBy('partial_detail', [
+            ...(keyLevels?.support ?? []).map(level => level.price),
+            ...(keyLevels?.resistance ?? []).map(level => level.price),
+            keyLevels?.poc?.price,
+        ]),
+        ...lockedBy('entry', plan?.entryPrices ?? []),
+        ...lockedBy('stoploss', [
+            plan?.stopLoss,
+            plan?.reconciledLevels?.stopLoss,
+        ]),
+        ...lockedBy('target', [
+            ...(plan?.takeProfitPrices ?? []),
+            ...(plan?.reconciledLevels?.takeProfitPrices ?? []),
+            ...[priceTargets?.bullish, priceTargets?.bearish].flatMap(
+                scenario => scenario?.targets?.map(target => target.price) ?? []
+            ),
+        ]),
+    ].filter(price => price !== undefined);
+}
+
+/**
  * Filter an analysis response to the information depth available to a tier.
  *
  * Info-depth restrictions are ON by default through {@link TIER_CONFIG}
@@ -187,7 +223,9 @@ function filterActionRecommendation(
  * resolved restriction flag is `false` (a legacy config with restrictions
  * disabled). When restrictions are enabled, fields unavailable to `tier` are
  * replaced with `null` so consumers can render locked paywall states without
- * receiving hidden analysis content.
+ * receiving hidden analysis content. Prose the tier may read (`summary` and the pattern and
+ * strategy summaries) keeps its sentences, but a figure that states a hidden price reads `•••`:
+ * the same support or stop must not be free in the sentence and locked in the row next to it.
  *
  * @param result - Fully enriched analysis response.
  * @param tier - Subscription tier that controls field visibility.
@@ -226,8 +264,17 @@ export function filterAnalysisResult(
     const allowTarget = isDepthAllowed(allowedDepth, 'target');
     const allowConfidence = isDepthAllowed(allowedDepth, 'confidence');
 
+    const lockedPrices = lockedPricesOf(result, allowedDepth);
+    const lastClose = result.dataAsOf?.close;
+    const visiblePrices = lastClose === undefined ? [] : [lastClose];
+    const maskProse = (
+        text: string,
+        cardPrices: readonly number[] = []
+    ): string =>
+        maskLockedPrices(text, lockedPrices, [...visiblePrices, ...cardPrices]);
+
     const filtered: FilteredAnalysisResponse = {
-        summary: allowSummary ? result.summary : null,
+        summary: allowSummary ? maskProse(result.summary) : null,
         trend: allowDirection ? result.trend : null,
         // Rides the `direction` depth with `trend`: it is the basis of that label.
         ...(result.trendBasis !== undefined
@@ -251,6 +298,10 @@ export function filterAnalysisResult(
         patternSummaries: allowSkillDetection
             ? result.patternSummaries.map(pattern => ({
                   ...pattern,
+                  summary: maskProse(
+                      pattern.summary,
+                      (pattern.keyPrices ?? []).map(({ price }) => price)
+                  ),
                   confidenceWeight: allowConfidence
                       ? pattern.confidenceWeight
                       : 0,
@@ -259,6 +310,7 @@ export function filterAnalysisResult(
         strategyResults: allowSkillDetection
             ? result.strategyResults.map(strategy => ({
                   ...strategy,
+                  summary: maskProse(strategy.summary),
                   confidenceWeight: allowConfidence
                       ? strategy.confidenceWeight
                       : 0,

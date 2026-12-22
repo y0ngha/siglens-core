@@ -991,3 +991,66 @@ describe('computed cards tier gating', () => {
         );
     });
 });
+
+describe('filterAnalysisResult prose masking', () => {
+    const freeConfig: TierConfig = {
+        ...restrictedConfig,
+        infoDepth: {
+            ...restrictedConfig.infoDepth,
+            free: ['direction', 'summary', 'skill_detection'],
+        },
+    };
+    const analysis = makeAnalysisResponse({
+        summary:
+            '종가 105.00달러예요. 지지 100달러, 저항 120달러, POC 110달러예요. 손절 96.50달러, 목표 131.20달러예요.',
+        dataAsOf: { barTime: 1, close: 105 },
+        patternSummaries: [
+            {
+                id: 'p_0',
+                patternName: 'double_bottom',
+                skillName: 'Double Bottom',
+                detected: true,
+                trend: 'bullish',
+                summary: '넥라인 108.40달러, 저항 120달러예요.',
+                keyPrices: [{ label: '넥라인', price: 108.4 }],
+                confidenceWeight: 0.7,
+            },
+        ],
+        actionRecommendation: {
+            positionAnalysis: '',
+            entry: '',
+            exit: '',
+            riskReward: '',
+            stopLoss: 96.5,
+            takeProfitPrices: [131.2],
+        },
+    });
+
+    it('hides the prices of the locked fields in the prose a free reader gets', () => {
+        const { result } = filterAnalysisResult(analysis, 'free', freeConfig);
+        expect(result.summary).toBe(
+            '종가 105.00달러예요. 지지 •••달러, 저항 •••달러, POC •••달러예요. 손절 •••달러, 목표 •••달러예요.'
+        );
+        expect(result.patternSummaries?.[0].summary).toBe(
+            '넥라인 108.40달러, 저항 •••달러예요.'
+        );
+    });
+
+    it('hides only the prices of the depths the tier lacks', () => {
+        const { result } = filterAnalysisResult(analysis, 'free', {
+            ...freeConfig,
+            infoDepth: {
+                ...freeConfig.infoDepth,
+                free: ['summary', 'partial_detail', 'target'],
+            },
+        });
+        expect(result.summary).toBe(
+            '종가 105.00달러예요. 지지 100달러, 저항 120달러, POC 110달러예요. 손절 •••달러, 목표 131.20달러예요.'
+        );
+    });
+
+    it('leaves the prose alone for a tier that sees every price', () => {
+        const { result } = filterAnalysisResult(analysis, 'pro', freeConfig);
+        expect(result.summary).toBe(analysis.summary);
+    });
+});

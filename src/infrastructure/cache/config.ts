@@ -2630,9 +2630,13 @@ export function buildNewsCacheKey(
  * **`p13`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
  * no middle dot or em dash in a sentence. Bytes change for every request.
  *
+ * **`p14`** — three-paragraph conclusion. `integratedConclusionKo` is the verdict, where the
+ * axes agree or conflict, and what would change it, split by a blank line, so a consumer can
+ * put a heading above each. Bytes change for every request.
+ *
  * @internal
  */
-export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p13' as const;
+export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p14' as const;
 
 /**
  * Build the Redis key for a cached overall (3-axis) analysis result.
