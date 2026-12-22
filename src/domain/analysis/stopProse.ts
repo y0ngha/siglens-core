@@ -1,5 +1,6 @@
 import { roundToKrxTick, type KrxTickTable } from '@/domain/analysis/krxTick';
 import { formatPrice } from '@/domain/analysis/promptFormat';
+import { matchAllFrom, replaceMatches } from '@/domain/regexCompat';
 import type { CurrencyCode } from '@/domain/types';
 
 /** Unit words a price figure may carry, in the four output locales. */
@@ -12,15 +13,25 @@ const UNIT = String.raw`(?:원|ウォン|달러|ドル|円|美元|韩元|韓元|
 const NOT_PRICE_AFTER = String.raw`\s?(?:ATR|x|×|배|%|％)`;
 
 /** The figure itself: digits with or without thousands commas and an optional decimal part. */
-const FIGURE = String.raw`(?<![\d.,A-Za-z])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![\d]|[.,]\d|${NOT_PRICE_AFTER})`;
+const FIGURE = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![\d]|[.,]\d|${NOT_PRICE_AFTER})`;
 
 /**
  * A price figure in model prose and the unit word right after it. A leading `$` stays outside
- * the match and is kept. The look-arounds keep the figure whole: no digit, separator or Latin
- * letter before it (`S3`, `MA200`), no digit or separator-digit after it, and no multiplier or
- * percent after it ({@link NOT_PRICE_AFTER}).
+ * the match and is kept. The look-ahead keeps the figure whole: no digit or separator-digit
+ * after it, and no multiplier or percent after it ({@link NOT_PRICE_AFTER}). What may stand
+ * before it is {@link startsFigure}.
  */
-const PRICE_FIGURE = new RegExp(String.raw`${FIGURE}(\s?${UNIT})?`, 'gu');
+const PRICE_FIGURE = new RegExp(String.raw`${FIGURE}(\s?${UNIT})?`, 'uy');
+
+/**
+ * Whether a figure may start here: a digit, separator or Latin letter in front makes it part of
+ * something else (`S3`, `MA200`).
+ */
+const startsFigure = (text: string, at: number): boolean =>
+    !/[\d.,A-Za-z]/.test(text.charAt(at - 1));
+
+const priceFigures = (text: string): RegExpExecArray[] =>
+    matchAllFrom(text, PRICE_FIGURE, startsFigure);
 
 /** A parenthesised text right after a figure, ASCII or full-width, one line, no nesting. */
 const TRAILING_LABEL = /^(\s?)(\([^()（）\n]{0,60}\)|（[^()（）\n]{0,60}）)/u;
@@ -326,7 +337,7 @@ function planStopEdits(
 ): StopEdit[] {
     const edits: StopEdit[] = [];
     let cursor = 0;
-    for (const match of text.matchAll(PRICE_FIGURE)) {
+    for (const match of priceFigures(text)) {
         const [whole, int, frac] = match;
         const start = match.index;
         if (start < cursor) continue;
@@ -388,6 +399,10 @@ function applyStopEdits(
     return { text: parts.join(''), produced };
 }
 
+/** Like {@link startsFigure}, but the `$` belongs to the pair, so it may not stand before it. */
+const startsPair = (text: string, at: number): boolean =>
+    startsFigure(text, at) && text.charAt(at - 1) !== '$';
+
 /**
  * "27,400원 또는 27,400원(피봇 S3)": the model offered its stop and the level code moved it to
  * as alternatives (or as a band), and the rewrite made them one price. A pair collapses only when
@@ -405,37 +420,24 @@ function collapseRepeatedStop(
         .join('|');
     const label = String.raw`(?:\s?(?:\([^()（）\n]{0,60}\)|（[^()（）\n]{0,60}）))`;
     const one = String.raw`(\$?)(?:${forms})(?![\d]|[.,]\d)(?:\s?${UNIT})?(${label})?`;
-    const pair = new RegExp(
-        String.raw`(?<![\d.,A-Za-z$])(${one})(${ALTERNATIVE})(${one})`,
-        'gu'
-    );
-    return text.replace(
-        pair,
-        (
-            whole: string,
-            first: string,
-            firstDollar: string,
-            firstLabel: string | undefined,
-            connective: string,
-            second: string,
-            _secondDollar: string,
-            secondLabel: string | undefined,
-            offset: number
-        ) => {
-            const firstAt = offset + firstDollar.length;
-            const secondAt =
-                offset +
-                first.length +
-                connective.length +
-                (second.startsWith('$') ? 1 : 0);
-            if (!produced.has(firstAt) && !produced.has(secondAt)) {
-                return whole;
-            }
-            return secondLabel === undefined && firstLabel !== undefined
-                ? first
-                : second;
+    const pair = new RegExp(String.raw`(${one})(${ALTERNATIVE})(${one})`, 'uy');
+    return replaceMatches(text, matchAllFrom(text, pair, startsPair), match => {
+        const [whole, first, firstDollar, , connective, second] = match;
+        const firstLabel: string | undefined = match[3];
+        const secondLabel: string | undefined = match[7];
+        const firstAt = match.index + firstDollar.length;
+        const secondAt =
+            match.index +
+            first.length +
+            connective.length +
+            (second.startsWith('$') ? 1 : 0);
+        if (!produced.has(firstAt) && !produced.has(secondAt)) {
+            return whole;
         }
-    );
+        return secondLabel === undefined && firstLabel !== undefined
+            ? first
+            : second;
+    });
 }
 
 /** The value of a figure's integer and decimal parts. */
@@ -467,7 +469,7 @@ export function namesStop(
         ? stopFigureMatcher(quoted, currency, krxTick)
         : exact;
     const minDecimals = Math.max(0, 1 - Math.floor(Math.log10(stop)));
-    return [...text.matchAll(PRICE_FIGURE)].some(m => {
+    return priceFigures(text).some(m => {
         const value = figureNumber(m[1], m[2]);
         const decimals = m[2] === undefined ? 0 : m[2].length - 1;
         const rounded =

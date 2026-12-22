@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+    browserEntries,
     entryFiles,
     findUnresolvedAliases,
+    inspectBrowserEntry,
     loadErrorWithoutPeers,
     optionalPeers,
 } from '../../../../scripts/verifyDist/verifyDist';
@@ -99,6 +101,115 @@ describe('entryFiles', () => {
 
     it('main·exports가 없으면 빈 목록이다', () => {
         expect(entryFiles({})).toEqual([]);
+    });
+});
+
+describe('browserEntries', () => {
+    it('browser 조건이 가리키는 파일만 고른다', () => {
+        expect(
+            browserEntries({
+                exports: {
+                    '.': {
+                        types: './dist/index.d.ts',
+                        browser: './dist/index.client.js',
+                        default: './dist/index.js',
+                    },
+                },
+            })
+        ).toEqual(['dist/index.client.js']);
+    });
+
+    it('browser 조건 안의 중첩 조건도 따라간다', () => {
+        expect(
+            browserEntries({
+                exports: {
+                    '.': {
+                        browser: { import: './dist/a.js' },
+                        default: './b.js',
+                    },
+                },
+            })
+        ).toEqual(['dist/a.js']);
+    });
+
+    it('browser 조건이 없으면 빈 목록이다', () => {
+        expect(browserEntries({ exports: './dist/index.js' })).toEqual([]);
+        expect(browserEntries({})).toEqual([]);
+    });
+});
+
+describe('inspectBrowserEntry', () => {
+    const inspect = (
+        files: Readonly<Record<string, string>>
+    ): ReturnType<typeof inspectBrowserEntry> =>
+        inspectBrowserEntry('dist/entry.js', new Map(Object.entries(files)));
+
+    it('상대 경로 require를 끝까지 따라가고 순환에서도 끝난다', () => {
+        expect(
+            inspect({
+                'dist/entry.js': 'const a = require("./domain/a");',
+                'dist/domain/a.js': "const b = require('../shared');",
+                'dist/shared/index.js':
+                    'require("../domain/a"); require("..");',
+                'dist/index.js': 'exports.x = 1;',
+                'dist/server.js': 'const a = /(?<!x)y/;',
+            })
+        ).toEqual({
+            files: [
+                'dist/entry.js',
+                'dist/domain/a.js',
+                'dist/shared/index.js',
+                'dist/index.js',
+            ],
+            lookbehinds: [],
+            unchecked: [],
+        });
+    });
+
+    it('닿은 파일의 후방 탐색을 찾는다', () => {
+        expect(
+            inspect({
+                'dist/entry.js': 'require("./a");',
+                'dist/a.js': 'const A = /(?<!\\d)원/;',
+            }).lookbehinds
+        ).toEqual(['dist/a.js: /(?<!\\d)원/']);
+    });
+
+    it.each([
+        ['긍정형 리터럴', 'const A = /(?<=\\s)원/u;'],
+        ['생성자에 넘긴 문자열', 'const A = new RegExp("(?<!x)y");'],
+        ['String.raw', 'const A = new RegExp(String.raw`(?<!x)y`);'],
+        ['값이 끼어든 템플릿의 앞', 'const A = `(?<!x)${B}`;'],
+        ['값이 끼어든 템플릿의 가운데', 'const A = `${B}(?<!x)${C}`;'],
+        ['값이 끼어든 템플릿의 뒤', 'const A = `${B}(?<!x)`;'],
+        [
+            '주석 기호가 든 문자열 뒤',
+            'const G = "src/**"; const A = /(?<!x)y/; /* */',
+        ],
+    ])('%s 안의 후방 탐색을 찾는다', (_label, text) => {
+        expect(inspect({ 'dist/entry.js': text }).lookbehinds).toHaveLength(1);
+    });
+
+    it('주석, 전방 탐색, 이름 붙인 그룹은 지나친다', () => {
+        expect(
+            inspect({
+                'dist/entry.js': [
+                    '/** `(?<!x)`를 쓰지 않는다. */',
+                    '// (?<=x)',
+                    'const A = /(?!x)(?=y)(?<year>\\d{4})/;',
+                ].join('\n'),
+            }).lookbehinds
+        ).toEqual([]);
+    });
+
+    it.each([
+        ['없는 경로', 'require("./b");', './b'],
+        ['외부 패키지', 'require("jsonrepair");', 'jsonrepair'],
+        ['값으로 만든 이름', 'require(name);', 'name'],
+    ])('검사하지 못한 require를 돌려준다: %s', (_label, text, name) => {
+        expect(inspect({ 'dist/entry.js': text }).unchecked).toEqual([
+            `dist/entry.js → ${name}`,
+        ]);
     });
 });
 

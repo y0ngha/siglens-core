@@ -1,3 +1,5 @@
+import { matchAllFrom } from '@/domain/regexCompat';
+
 /**
  * @internal
  * What a locked price reads as in prose. Symbols only, so it fits every output locale, and
@@ -29,14 +31,19 @@ const WON_WORD = String.raw`(?:원|ウォン|韩元|韓元|元|円|won)`;
 /** `28만5천`, `25万2,300`, `1억2,500만`, `5천3백`, `1.2K`: digit groups with a unit each. */
 const UNIT_AMOUNT = String.raw`${DIGITS}\s?${UNIT_CHARS}(?:\s?${DIGITS}\s?${UNIT_CHARS})*(?:${DIGITS}|\s${DIGITS}(?=\s?${WON_WORD}))?`;
 
-/**
- * One written amount. A digit, separator or Latin letter in front makes it part of something
- * else (`MA200`, `S3`), except a currency code (`USD252`).
- */
+/** One written amount. What may stand before it is {@link startsAmount}. */
 const AMOUNT = new RegExp(
-    String.raw`(?:(?<=USD|KRW|JPY|CNY)|(?<![\d.,A-Za-z]))(?:${UNIT_AMOUNT}|${DIGITS})(?!\d|[.,]\d)`,
-    'gu'
+    String.raw`(?:${UNIT_AMOUNT}|${DIGITS})(?!\d|[.,]\d)`,
+    'uy'
 );
+
+/**
+ * Whether an amount may start here: a digit, separator or Latin letter in front makes it part of
+ * something else (`MA200`, `S3`), except a currency code (`USD252`).
+ */
+const startsAmount = (text: string, at: number): boolean =>
+    !/[\d.,A-Za-z]/.test(text.charAt(at - 1)) ||
+    /(?:USD|KRW|JPY|CNY)$/.test(text.slice(Math.max(0, at - 3), at));
 
 /** Each digit group of an amount with the unit characters after it, when it has any. */
 const AMOUNT_PART = new RegExp(`(${DIGITS})\\s?(${UNIT_CHARS})?`, 'gu');
@@ -100,14 +107,19 @@ const CURRENCY_BEFORE = /(?:[$₩¥€£]|USD|KRW|JPY|CNY)\s?$/u;
 const PRICE_UNIT_AFTER =
     /^\s?(?:원|ウォン|달러|ドル|円|美元|韩元|韓元|元|dollars?|won|KRW|USD)/iu;
 
-/** `，` is also the Chinese and Japanese comma, so it is a separator only inside a number. */
-const FULL_WIDTH = /[０-９．％～]|(?<=[０-９])，(?=[０-９]{3}(?![０-９]))/gu;
+/**
+ * `，` is also the Chinese and Japanese comma, so it is a separator only inside a number: it is
+ * read together with the digit before it.
+ */
+const FULL_WIDTH = /[０-９]，(?=[０-９]{3}(?![０-９]))|[０-９．％～]/gu;
 const FULL_WIDTH_OFFSET = 0xfee0;
 
 /** Full-width digits and marks as ASCII. One character for one, so offsets stay valid. */
 function toHalfWidth(text: string): string {
-    return text.replace(FULL_WIDTH, char =>
-        String.fromCharCode(char.charCodeAt(0) - FULL_WIDTH_OFFSET)
+    return text.replace(FULL_WIDTH, chars =>
+        Array.from(chars, char =>
+            String.fromCharCode(char.charCodeAt(0) - FULL_WIDTH_OFFSET)
+        ).join('')
     );
 }
 
@@ -233,7 +245,7 @@ export function maskLockedPrices(
 
     const parts: string[] = [];
     let cursor = 0;
-    for (const match of readable.matchAll(AMOUNT)) {
+    for (const match of matchAllFrom(readable, AMOUNT, startsAmount)) {
         const [written] = match;
         const end = match.index + written.length;
         const before = readable.slice(

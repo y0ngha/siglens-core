@@ -13,6 +13,10 @@
  *    진입점을 로드할 수 있는가. 레포에는 devDependencies로 다 설치돼 있어 2번만으로는
  *    "진입점이 optional peer를 최상위에서 require한다"를 잡지 못한다. 그래서 자식
  *    프로세스에서 그 패키지들의 해석을 막고 진입점을 require한다(INF-11).
+ * 4. 브라우저 진입점(`exports`의 `browser` 조건)에서 닿는 파일에 후방 탐색 정규식이 없는가.
+ *    iOS 16.3 이하 Safari는 그 문법을 읽지 못해, 하나만 있어도 모듈이 로드되지 않고 소비자
+ *    화면이 통째로 멈춘다. `tsconfig.client.json`의 lib 검사는 정규식 문법을 보지 않는다.
+ *    고치는 방법은 `src/domain/regexCompat.ts`에 있다.
  *
  * PR CI(`ci.yml`)와 배포(`publish.yml`)가 같은 스크립트를 쓴다. 배포 커밋(release-it)은
  * PR CI를 거치지 않으므로 배포 경로에도 같은 검사가 있어야 한다.
@@ -20,7 +24,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, posix, relative, resolve, sep } from 'node:path';
+import ts from 'typescript';
 
 /** `from '@/x'`, `require('@/x')`, `import('@/x')`, `import '@/x'`. 공백·따옴표 종류 무관. */
 const UNRESOLVED_ALIAS =
@@ -66,6 +71,99 @@ export function entryFiles(manifest: {
     };
     visit(manifest.exports);
     return [...targets].sort();
+}
+
+/** `exports`에서 `browser` 조건이 가리키는 파일 경로. */
+export function browserEntries(manifest: { exports?: unknown }): string[] {
+    const visit = (value: unknown, forBrowser: boolean): string[] => {
+        if (typeof value === 'string')
+            return forBrowser ? [value.replace(/^\.\//, '')] : [];
+        if (value === null || typeof value !== 'object') return [];
+        return Object.entries(value).flatMap(([condition, target]) =>
+            visit(target, forBrowser || condition === 'browser')
+        );
+    };
+    return [...new Set(visit(manifest.exports, false))];
+}
+
+/**
+ * 산출물 하나에서 `require`로 부르는 이름과, 정규식이 될 수 있는 글(정규식 리터럴·문자열·템플릿
+ * 조각). 글자로 훑지 않고 구문을 읽어서 주석 속 예시는 잡지 않고, 문자열에 든 주석 기호 때문에
+ * 코드를 놓치지도 않는다.
+ */
+function readModule({ path, text }: SourceText): {
+    requires: string[];
+    patterns: string[];
+} {
+    const requires: string[] = [];
+    const patterns: string[] = [];
+    const source = ts.createSourceFile(
+        path,
+        text,
+        ts.ScriptTarget.Latest,
+        false,
+        ts.ScriptKind.JS
+    );
+    const visit = (node: ts.Node): void => {
+        if (
+            ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            node.expression.text === 'require'
+        ) {
+            const [name] = node.arguments;
+            requires.push(
+                ts.isStringLiteralLike(name) ? name.text : name.getText(source)
+            );
+        }
+        if (
+            ts.isRegularExpressionLiteral(node) ||
+            ts.isStringLiteralLike(node) ||
+            ts.isTemplateMiddleOrTemplateTail(node) ||
+            ts.isTemplateHead(node)
+        ) {
+            patterns.push(node.getText(source));
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return { requires, patterns };
+}
+
+/**
+ * 브라우저 진입점에서 `require`로 닿는 모든 파일과, 그 안의 후방 탐색 정규식. 따라가지 못한
+ * `require`(없는 경로, 외부 패키지)는 검사하지 못한 곳이다. 조용히 넘기면 범위가 줄어든 채
+ * 통과하므로 `unchecked`로 돌려준다.
+ */
+export function inspectBrowserEntry(
+    entry: string,
+    texts: ReadonlyMap<string, string>
+): { files: string[]; lookbehinds: string[]; unchecked: string[] } {
+    const files = new Set([entry]);
+    const lookbehinds: string[] = [];
+    const unchecked: string[] = [];
+    // `Set`은 도는 중에 더한 값도 이어서 돈다 — 새로 닿은 파일을 끝까지 따라간다.
+    for (const path of files) {
+        const { requires, patterns } = readModule({
+            path,
+            text: texts.get(path) ?? '',
+        });
+        lookbehinds.push(
+            ...patterns
+                .filter(pattern => /\(\?<[=!]/.test(pattern))
+                .map(pattern => `${path}: ${pattern.slice(0, 100)}`)
+        );
+        for (const name of requires) {
+            const base = posix.join(posix.dirname(path), name);
+            const target = name.startsWith('.')
+                ? [base, `${base}.js`, `${base}/index.js`].find(candidate =>
+                      texts.has(candidate)
+                  )
+                : undefined;
+            if (target === undefined) unchecked.push(`${path} → ${name}`);
+            else files.add(target);
+        }
+    }
+    return { files: [...files], lookbehinds, unchecked };
 }
 
 /** `peerDependenciesMeta`에서 `optional: true`인 패키지 이름. */
@@ -178,6 +276,25 @@ function main(): void {
             problems.push(
                 `optional peer(${peers.join(', ')}) 없이 진입점을 로드하지 못한다: ${entry}\n  ${withoutPeers}`
             );
+    }
+
+    const texts = new Map(files.map(({ path, text }) => [path, text]));
+    const browser = browserEntries(manifest);
+    if (browser.length === 0)
+        problems.push(
+            'package.json exports에 browser 조건이 없어 브라우저 진입점을 검사하지 못했다.'
+        );
+    for (const entry of browser) {
+        const { files: reached, ...found } = inspectBrowserEntry(entry, texts);
+        if (found.unchecked.length > 0)
+            problems.push(
+                `브라우저 진입점(${entry})에서 닿지만 검사하지 못한 require:\n  ${found.unchecked.join('\n  ')}`
+            );
+        if (found.lookbehinds.length > 0)
+            problems.push(
+                `브라우저 진입점(${entry})에서 닿는 파일에 후방 탐색 정규식이 있다. iOS 16.3 이하에서 모듈이 로드되지 않는다:\n  ${found.lookbehinds.join('\n  ')}`
+            );
+        console.log(`${entry}: 브라우저에서 닿는 파일 ${reached.length}개`);
     }
 
     if (problems.length > 0) {
