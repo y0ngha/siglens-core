@@ -8,10 +8,10 @@ This layer owns all calculation logic: technical indicators, candle pattern dete
 chart pattern analysis, signal detection, and prompt construction.
 If it can be expressed as a pure function, it belongs here.
 
-The layer also owns the **port interfaces** (`domain/ports/`) — contracts the domain
-requires from the outside world (caches, repositories, providers, dispatchers).
-Adapters that fulfill these ports live in `infrastructure/`; the domain never imports
-them, only the port type.
+The layer also owns the **port interfaces** (`domain/ports/`) — contracts the domain requires
+from the outside world (caches, stores, repositories, providers). Core ships the adapters for
+the cache, usage counters, chat tokens and skills in `infrastructure/`; the consumer implements
+the other ports and passes them in. The domain never imports an adapter, only the port type.
 
 ## Ports
 
@@ -20,17 +20,13 @@ is a pure interface — no behavior, no implementation, no SDK references. Adapt
 `infrastructure/<module>/` import the port and implement it (`implements` for classes,
 explicit return-type annotation for factory functions).
 
-Ports are migrated module-by-module. Until a module is migrated, its port interface
-still lives in `infrastructure/<module>/types.ts`. Do not import from a
-`domain/ports/<x>` path that does not exist yet.
-
 **Authoring rules:**
 - One conceptual contract per file. Co-locate option / argument types used by that
   contract (e.g. `GetBarsOptions` next to `MarketDataProvider`) — do not push them
   to `domain/types.ts`.
 - Tag the interface JSDoc with `@port` so adapters and reviewers can identify it.
-- Keep the existing naming convention (`Provider`, `Repository`, `Dispatcher`,
-  `Store`) — natural language over a forced `Port` suffix.
+- Keep the existing naming convention (`Provider`, `Repository`, `Store`) — natural
+  language over a forced `Port` suffix.
 - DTOs the port returns or receives (`Bar`, `MarketQuote`, `Skill`, …) stay in
   `domain/types.ts`. Ports reference them via import.
 - Document any data convention that callers' logic relies on (for example daily
@@ -64,8 +60,8 @@ export function createCacheProvider(): CacheProvider | null { ... }
 
 ## Indicator Confluence (`signals/confluence.ts`)
 
-`evaluateConfluence(bars, options)` owns the multi-signal entry/exit rule that consumers
-used to each re-implement. It is pure: the
+`evaluateConfluence(bars, options)` owns the multi-signal entry/exit rule, so consumers do not
+re-implement it. It is pure: the
 caller fetches every bar series, including the higher-timeframe one, and passes them in.
 Fetching is a consumer concern; the rule is not.
 
@@ -75,9 +71,9 @@ Three things it does that a naive "count the signals" version does not:
   derive from 14 indicators — RSI contributes 4, MACD 4, Bollinger 6 — so counting types
   treats transforms of one close series as independent votes. `SIGNAL_FAMILY` collapses
   them; unmapped types fall back to their own name so a new detector is never worth zero.
-  The four price-structure types (`new_52w_high`/`low`, `gap_up`/`down`) are the exception:
-  they have never been measured as votes, so `CONFLUENCE_EXCLUDED_TYPES` keeps them out of
-  the snapshot rather than letting each become a full-vote family.
+  Six types are the exception: `new_52w_high`/`low`, `gap_up`/`down`, `golden_cross` and
+  `death_cross`. They have never been measured as votes, so `CONFLUENCE_EXCLUDED_TYPES` keeps
+  them out of the snapshot rather than letting each become a full-vote family.
 - **Weighs `expected` phase at half.** `support_proximity_bullish` is a positional state,
   not a completed cross. Phase is recovered from the type name (the two unions are
   disjoint), which keeps `phase` out of the snapshot so previously stored snapshots stay
@@ -103,14 +99,13 @@ optional because snapshots stored before the option existed lack it (they all ra
 **Every tightening is entry-only, by design.** The higher-timeframe and volume gates make
 a trigger harder to reach — the point for entries, exactly backwards for exits. A missed
 entry costs opportunity; a missed exit costs money. `exitTrigger` therefore references
-neither gate, **and carries its own threshold** (`CONFLUENCE_EXIT_MIN`, lower than
-`CONFLUENCE_MIN`).
+neither gate, **and carries its own threshold** (`CONFLUENCE_EXIT_MIN`). Both module defaults
+are 2.5; only the `1Day` and `1Week` rows of `CONFLUENCE_PARAMS_BY_TIMEFRAME` raise the entry
+`min`, to 3.
 
-The separate threshold is not cosmetic. When entry and exit shared one, raising the entry
-bar silently raised the exit bar with it and sharply cut liquidation signals —
-the gates were correctly entry-only while the *constant behind them* was not. Any future
-tightening has to declare which side it lands on; "it's just a threshold" is how the last
-one slipped through.
+The separate threshold is not cosmetic: with one shared threshold, raising the entry bar also
+raises the exit bar and cuts liquidation signals. Any tightening has to declare which side it
+lands on.
 
 Every tunable is an option, and the resolved set is written back onto the snapshot as
 `params`. A stored snapshot is then self-describing: it records not just what was
@@ -119,23 +114,17 @@ comparison possible when a consumer tunes the rule.
 
 ## Deterministic Metrics in the analysis prompt (`analysis/confluenceSection.ts`)
 
-The chart prompt used to instruct the model to tally confluence itself — *"Count
-confirming signals from different categories … Strong confluence: 3+ categories agree."*
-Two problems. The tally happened inside the model, so only the count reached the output
-and nothing about it could be checked. And the categories were coarser than the data
-warrants: every trend indicator was one bucket, while RSI, StochRSI and Connors RSI —
-three transforms of the same close series, all rendered separately in `## Indicator
-Values` — could each be read as independent confirmation. `evaluateConfluence` already
-answers that question correctly, so the section renders its output and the instruction
-now says *do not recount*.
+`evaluateConfluence` computes the confluence tally, this section renders it, and the prompt
+tells the model not to recount. A tally made inside the model cannot be checked, and it can read
+RSI, StochRSI and Connors RSI — three transforms of the same close series, each rendered in
+`## Indicator Values` — as independent confirmation.
 
-**The tally is descriptive, not evidence.** It used to be rendered with backtest authority.
-A later out-of-sample re-measurement of this exact daily configuration, against an
-any-day baseline over a 10-day horizon, found entry-rule days did *not* beat the baseline,
-and exit-rule days beat it only in some periods. Every `Reliability:`
-line therefore says "descriptive only — no measured forward edge", and the verdict rules no
-longer treat bullish confluence as a reason for "enter" or bearish confluence as a reason
-for "avoid". Do not reintroduce authority without a forward-return-vs-baseline measurement.
+**The tally is descriptive, not evidence.** Measured out of sample on this daily configuration,
+against an any-day baseline over a 10-day horizon, entry-rule days did *not* beat the baseline,
+and exit-rule days beat it only in some periods. Every `Reliability:` line therefore says the
+tally is descriptive only, and the verdict rules do not treat bullish confluence as a reason for
+"enter" or bearish confluence as a reason for "avoid". Do not reintroduce authority without a
+forward-return-vs-baseline measurement.
 
 `CONFLUENCE_PARAMS_BY_TIMEFRAME` is the one place the rule varies by chart. `1Day`
 restores the thresholds the original backtest used (3 families, `expected` at full
@@ -146,43 +135,41 @@ specific mistake this wording exists to prevent. `exitMin` stays at the module d
 every timeframe, including the daily one where `min` rises: raising an entry bar must not
 raise the exit bar with it.
 
-The section used to render a **structural risk:reward from the current price** (the nearest
-level above divided by the nearest level below) with two verdict sentences, and Step 1 turned a
-sub-1.0 ratio into "put the zone at a named pullback level". WP-18 removed the block, the
-sentences and the Step 1 bullet. Measured on the 65-symbol daily replay set (41,036 days):
-both anchors sat a median 0.53 ATR from the close, inside one bar's range; the ratio's rank
-correlation with the next 10 sessions' return was 0.001; and the printed levels held no more
-often than a price at the same distance on another date (49.6% against 49.7% of 550,171
-touches, `PRICE_LEVEL_BASE_RATE` in the generated `measuredBaseRates.ts`). A verdict sentence on a number that carries no information is
-a claim the data contradict (DOM-9, DOM-12). No level score exists either: a fitted score of
+The section prints no **structural risk:reward from the current price** and no level score,
+because the measurements support neither. On the 65-symbol daily replay set (41,036 days) the
+nearest levels above and below sat a median 0.53 ATR from the close, inside one bar's range; the
+ratio's rank correlation with the next 10 sessions' return was 0.001; and printed levels held no
+more often than a price at the same distance on another date (49.6% against 49.7% of 550,171
+touches, `PRICE_LEVEL_BASE_RATE` in the generated `measuredBaseRates.ts`). A fitted score of
 kinds, touches, volume and recency did not beat its own placebo out of sample
-(`scripts/replay/levelEval.ts`, gate L-gate). The measured statement is in the market reference
-framing (`formatLevelHoldFraming`, numbers on `1Day`, none on intraday), and the plan's own
-risk:reward stays arithmetic on its own stop and target (`planCheck`, the `riskReward` line).
+(`scripts/replay/levelEval.ts`, gate L-gate). A verdict sentence on a number that carries no
+information is a claim the data contradict (DOM-9, DOM-12). The measured statement is in the
+market reference framing (`formatLevelHoldFraming`, numbers on `1Day`, none on intraday), and the
+plan's own risk:reward stays arithmetic on its own stop and target (`planCheck`, the
+`riskReward` line).
 
-The **at-price noise band** stays: levels closer than half the mean bar range of the last 14
-bars are flagged `atPrice` and are not stop or entry candidates. Without that floor a stop
-landed on whichever level touched the price (hourly AAPL paired a 0.06% "resistance" with a
-0.01% "support"). `### Stop & Target Spacing` now carries the sentence that says so ("Levels
-within X% of the current price ... are skipped in the lists below"), next to the lists it
-describes. Two upstream fixes remove most such levels at the source: intraday pivots are
-computed from the **prior session** (not the prior bar, whose pivot sits on the price) grouped
-by the listing's own calendar date (Eastern for U.S. equities, KST for KRW, UTC for crypto),
-and round-number steps follow one continuous rule — the smallest 1/2.5/5×10ⁿ at or above 2% of
-price (a flat 10 put `Round 77110` next to BTC; the old $1–$1,000 tier table jumped 20× at
-its seams).
+**At-price noise band.** Levels closer than half the mean bar range of the last 14 bars are
+flagged `atPrice` and are not stop or entry candidates. Without that floor a stop lands on
+whichever level touches the price (hourly AAPL paired a 0.06% "resistance" with a 0.01%
+"support"). `### Stop & Target Spacing` carries the sentence that says so ("Levels within X% of
+the current price ... are skipped in the lists below"), next to the lists it describes. Two rules
+keep most such levels from being built: intraday pivots are computed from the **prior session**
+(not the prior bar, whose pivot sits on the price) grouped by the listing's own calendar date
+(Eastern for U.S. equities, KST for KRW, UTC for crypto), and round-number steps follow one
+continuous rule — the smallest 1/2.5/5×10ⁿ at or above 2% of price (a flat step of 10 puts
+`Round 77110` next to BTC, and a tier table jumps at its seams).
 
 `splitBySide` flags levels inside that band `atPrice` and keeps at most two of them **outside**
 the six-per-side cap, so an at-price cluster cannot fill every slot and leave a side empty.
 
-**One zone rule (WP-18, N46).** The close is read against the plan's entry zone by exact edges
-everywhere: `in_zone` is `zoneLow <= close <= zoneTop`, above the top is `above_zone`, below the
-low is `below_zone` (`positionAgainstZone`, shared by `planCheck.exceedsEntryZone`, `buildPlanState`
-and the outcome labeller's approach). WP-15's 1% band above the top called a plan `in_zone` /
-`enter` while the model had written a pullback plan (the zone's high under the close) and the
-labeller filled it only on a dip; with the band gone the three agree. The last close is printed
-in `### Entry Zone vs Last Close` (the zone's own price formatter) because Step 1 sits in the
-cross-symbol byte-stable prefix and cannot carry a per-chart number.
+**One zone rule.** The close is read against the plan's entry zone by exact edges everywhere:
+`in_zone` is `zoneLow <= close <= zoneTop`, above the top is `above_zone`, below the low is
+`below_zone` (`positionAgainstZone`, shared by `planCheck.exceedsEntryZone`, `buildPlanState` and
+the outcome labeller's approach). Add no tolerance band above the top: it would call a pullback
+plan (the zone's high under the close) `in_zone` / `enter`, while the labeller fills that plan
+only on a dip. The last close is printed in `### Entry Zone vs Last Close` (the zone's own price
+formatter) because Step 1 sits in the cross-symbol byte-stable prefix and cannot carry a
+per-chart number.
 
 ## Short-term washout (`signals/pullback.ts`)
 
@@ -208,8 +195,9 @@ and is the oscillator the chart prompt already prints; `rsi2` is reported for re
   model effectively never chose "enter" (across repeated A/B runs): it read the reading's
   normal companions — a bearish tally, a red Elder Impulse — as
   missing confirmation. A `washoutInUptrend` block therefore prints `Entry verdict
-  (computed): enter — sell-off path` and Step 1 tells the model to copy it. Near and below-MA200 readings carry no
-  verdict — their edge is too thin or their loss tail too heavy to decide in code.
+  (computed): enter — sell-off path`, and Step 1 tells the model to put the entry zone at the
+  snapshot close, so that the verdict follows from the zone. Near and below-MA200 readings carry
+  no verdict — their edge is too thin or their loss tail too heavy to decide in code.
 - **News-driven drops suspend the verdict.** The measurement does not cover washouts caused
   by earnings, guidance or regulatory news — the setup's largest failures. The verdict tells
   the model not to re-judge, so it must not print on those days: `newsDrivenWashoutEvent`
@@ -271,9 +259,10 @@ derivation from the unrounded inputs.
 <a id="DOM-9"></a>
 #### DOM-9 — Model-facing text is exact and internally consistent
 
-Core ships no tools: tool descriptions, routing rows and result notes live in the consumer's
-`AgentToolSet`. In core these bullets govern the agent frame and the analysis prompts; the
-tool-text bullets bind core only where the frame states the matching generic rule.
+These bullets govern the agent frame and the analysis prompts. Core ships no tools: tool
+descriptions, routing rows and result notes live in the consumer's `AgentToolSet`, and the rules
+for that text are in `src/domain/agent/CLAUDE.md`. Read them before you change the agent frame or
+write tool text.
 
 - Tool descriptions and rules say exactly what the engine does ("the bullish or the bearish
   trigger conditions all held", not "every condition" when the exit side has no such gate).
@@ -286,13 +275,6 @@ tool-text bullets bind core only where the frame states the matching generic rul
   in every branch; otherwise the uncovered branch fills the gap with an unsupported guess.
   A rule that quotes a field (a date "from the result's `asOf`") also states the absent case
   ("otherwise no basis clause, never a date inferred elsewhere"), or the model invents one.
-- A closed-list tool's off-list branch forbids the substitute call explicitly, in both the
-  tool description and its routing row ("never call it with a neighbouring entry as a
-  stand-in"); "say no match" alone is read as permission to call the nearest entry.
-  ❌ frame says "say no match" and stops. ✅ "say no match; never call a neighbouring entry as a stand-in".
-  A second tool that reuses the same closed list (e.g. a chart tool taking the same `theme`
-  argument) copies the carve-out too, in its description and its conditional row text; a row
-  sentence naming another tool is emitted only when that tool is available.
 - Style rules never override required content. A new formatting rule (a markdown table for
   side-by-side figures) is scoped to the explicit ask it serves and counted against each
   answer level's figure budget, so it cannot expand a level that caps figures.
@@ -306,10 +288,6 @@ tool-text bullets bind core only where the frame states the matching generic rul
   rules that cannot both hold.
 - Keep internal-only signals (resemblance hints, scoring artifacts) out of the prompt
   instead of instructing the model not to mention them; listed text gets narrated.
-- A tool that returns enum status codes has its description say to describe each in words
-  and never print the code; a description that lists the codes and says "say the status"
-  gets the raw code quoted to the user.
-  ❌ "report the status (no_13f_period)" ✅ "say there is no 13F period yet; never print the status code"
 - A rule that restricts which evidence may explain an outcome (news for a move) is checked
   against the most common question form, today's in-progress move, not only historical ones.
 - A general guard in a prompt rule is its own sentence ("Either way, ..."), not a clause
@@ -319,61 +297,11 @@ tool-text bullets bind core only where the frame states the matching generic rul
 - A rule that enumerates markers or values the renderer emits is built from the renderer's
   single exported list, never retyped; otherwise it silently covers only the first marker
   once the renderer grows another.
-- A claim that one tool's figure equals another's ("the 1/3/12-month returns equal
-  `calendarChange`") states its exact conditions (no session in progress, only the windows
-  both tools have), or it is omitted; an unconditional equality is false at the first
-  open session or on a window one tool lacks.
-- A routing change re-reads the tool's argument descriptions too: the model reads them at
-  call time, and a `symbols` text saying "put every symbol in one call" contradicts a row
-  saying "more than three go in parallel calls".
-- A description that quotes result field names is pinned by a test that runs the real
-  function and compares the quoted names with the emitted keys in both directions (an
-  allow-list for names that are deliberately not fields), so neither a stale nor a missing
-  name passes.
-- Adding a branch to a tool (a new argument, market, timeframe or variant) rewrites the
-  description's opening and defaults, it does not append a clause to an opening that still
-  describes only the old scope: the model picks tools from the opening. Cover every branch the
-  consumer emits, state the default for an unqualified question, and tell the retry
-  instruction to keep the new discriminating argument. State what each shared argument (a
-  `range`, a limit) means on the new branch, since its old meaning may not carry over. A
-  description edit changes rendered bytes (bump per the bullet below).
 - A new value or branch also sweeps the rest of the prompt: every rule that lists, gates on or
   names the old set (supported timeframes, markers, "first" vs "new" reads, exemptions) is
   updated in the same change, and a new section is read against the sections around it before
   it ships. Wording that classifies input (small talk, follow-up) must not capture input that
   another rule treats as a request.
-- A description names a data source only when it holds for every market the tool serves (or
-  the source is named by a result field), a per-call cap is reported to the model (an error
-  or a row), not applied by silently dropping items, and a rule that sends a question to a
-  tool is checked against the tool's own "never for X" wording.
-- A billed tool's trigger examples (in its description and its routing row) each name the
-  billed venue; a venue-less phrase that other free tools can answer sends the model to pay
-  for a read it did not need. The one exception is a question the free tools cannot fully
-  answer alone ("what is new with this company" — its own posts are part of the answer): a
-  venue-less trigger is allowed only when the row scopes it to one symbol, calls the billed
-  tool in the same step as the free one, and lists the high-volume questions it excludes
-  (price, outlook, "why did it move", several stocks, the whole market). Pin a removed
-  venue-less example absent by test. A trigger
-  verb must not also match the row it excludes ("posted" vs "said" against the filings
-  row), and one test asserts the shared trigger list against both the row and the
-  description so neither drifts.
-
-  ```text
-  ❌ trigger: "what did the CEO say"          // answerable from filings/news
-  ✅ trigger: "what did the CEO post on X"    // names the billed venue
-  ```
-- A result note (text attached when a field is null; the notes are the consumer's, the frame
-  owns the "Result notes" rule) is conditioned on the question, and the frame rule says a note
-  about a field the answer does not need is no reason to mention it, search or call a tool;
-  notes attach on null, not on relevance, so an unconditioned "follow the notes" makes every
-  note fire on every result. Notes about the window or dates behind a
-  quoted figure always apply.
-- Moving a clause from a tool description into a note is validated per clause by a live case
-  that triggers it; a clause whose case regresses is restored in the description while the
-  note stays. Re-read every other restatement of the same field's rule for a contradiction.
-- Routing text for a tool that overlaps an existing tool's window names the argument for each
-  common phrasing ("this time last year" maps to `period`, not `from`), so both tools print
-  the same figure.
 - Any change to rendered bytes also bumps the cache version
   (`src/infrastructure/CLAUDE.md#INF-4`).
 
@@ -463,7 +391,8 @@ without a usable key stay separate.
 #### DOM-15 — A prompt rule's condition names a fact the tool output actually carries
 
 In core this binds the frame and analysis prompts; a tool row or description is the consumer's
-(`AgentToolSet`), and a frame rule never names a consumer tool.
+(`AgentToolSet`), and a frame rule never names a consumer tool. What the rule means for routing
+rows, tool descriptions and result notes is in `src/domain/agent/CLAUDE.md`.
 
 An instruction of the form "when X, do Y" or "use field F" is only followable if X and F
 appear in what the model sees: the tool's real return shape, not the shape you intend a
@@ -474,20 +403,7 @@ that holds at only one of the answer levels it governs (summary vs detail) is ap
 all of them. A rule is not triggered by the mere presence of a field every result carries
 ("when the result carries `latest.oscillatorSummary`"): it would fire on every answer and
 override the level's figure budget; trigger it on the shape of the question or answer and
-state the budget in the rule. A routing row or first-step rule is matched before any tool result exists, so a
-condition that reads a tool result (a session flag, a found/degraded field) says to call that
-tool first and decide in a later step; it never gates a first-step parallel call on a fact
-that does not exist yet. The same holds for an exclusion or boundary between two routes
-("not when you already have the figures from a tool"): word it as a shape of the question
-("a comparison of a few current values with no time axis"), and keep its examples disjoint
-from the neighbouring row's own examples (a 2-symbol compare, a quarterly trend), or the
-model cannot tell which row wins. Every field a rule reads is in the described result shape, and a
-row that names a tool is gated by the same availability condition as that tool. A described
-output field must also be one the executor can compute at the cost the tool is allowed to
-spend, and a contract never encodes an unverified provider behaviour: promise what one bounded
-read yields ("in the page read") plus an explicit flag for "more exists", not an exact total
-that would need every item fetched (or billed). Otherwise the model quotes a number nobody
-computed.
+state the budget in the rule. Every field a rule reads is in the described result shape.
 
 A quote template takes every number it names from a field the output carries (add the field,
 e.g. a `positive` count, rather than make the model derive it); when two fields could answer
@@ -498,12 +414,6 @@ negative) covers every sign branch the data allows, including the base crossing 
 change that grows the loss; a pair of counters (up/down) is mapped field by field to its
 meaning, never left as prose the model must pair up. Otherwise the model improvises the branch
 the rule skipped, and a "higher" figure on a negative base gets read as good news.
-
-A note or description condition names only fields the executor sees in the result (such as
-`range.bars`), never a count or cause it cannot observe ("too little history to rank", loaded
-bars versus the rows returned). Where the cause is unknown the wording is cause-free, and a
-condition that touches a field another rule already governs (an unconfirmed earnings date:
-search versus do not search) is checked against that rule so the two agree.
 
 ```typescript
 // ❌ 'A positive change means estimates rose.'   // on negative EPS, or across zero?
@@ -524,15 +434,12 @@ The model copies an example's wording, language and facts into its answer, even 
 
 ## Overall axis weighting (`analysis/overallScore.ts`)
 
-The overall prompt hands five axis reports to one model and asks it to synthesize. The only
-thing telling it how to weigh them was a prose sentence per timeframe — *"Technical,
-fundamental, and news inputs carry roughly equal weight"*. Prose weighting cannot be
-diffed, cannot be tuned, and leaves no record of what a past synthesis actually weighed.
-
-`OVERALL_AXIS_WEIGHTS` is that sentence as numbers: technical dominates intraday,
-fundamental and financials climb toward the daily chart. They are **judgment, not
-measurement** — no backtest sets them; the integers encode relative emphasis and the sum
-is meaningless because this is a weighted average.
+The overall prompt hands five axis reports to one model and asks it to synthesize.
+`OVERALL_AXIS_WEIGHTS` holds the weight of each axis per timeframe as numbers, because prose
+weighting cannot be diffed or tuned and leaves no record of what a past synthesis weighed.
+Technical dominates intraday; fundamental and financials climb toward the daily chart. The
+weights are **judgment, not measurement** — no backtest sets them; the integers encode relative
+emphasis and the sum is meaningless because this is a weighted average.
 
 Two decisions worth keeping:
 
@@ -617,9 +524,12 @@ const key = process.env.API_KEY;
 ```typescript
 // ❌ bars.push(bar)      ✅ [...bars, bar]
 // ❌ bar.close = 100     ✅ { ...bar, close: 100 }
-// ❌ arr.sort()          ✅ arr.toSorted()
-// ❌ arr.reverse()       ✅ arr.toReversed()
+// ❌ arr.sort()          ✅ arr.slice().sort()
+// ❌ arr.reverse()       ✅ arr.slice().reverse()
 ```
+
+`arr.toSorted()` and `arr.toReversed()` are for server-only code. Anything `src/index.client.ts`
+reaches must stay ES2022, and `yarn typecheck` enforces it.
 
 **Types live in `domain/types.ts`**, not in individual implementation files.
 ```typescript
@@ -627,19 +537,16 @@ const key = process.env.API_KEY;
 // ✅ Define MACDResult in domain/types.ts, import it in macd.ts
 ```
 
-**Subdirectory `types.ts` exception** — when a feature area introduces 10+ cohesive types
-(currently `domain/options/types.ts`), defining them in a feature-local `types.ts` is
-permitted **provided** `domain/types.ts` re-exports the full set, so all consumers still
-use the canonical `@/domain/types` import path. The exception exists because inlining a
-large feature's types would push `domain/types.ts` past 2,200 lines and dilute its
-discoverability. Implementation files in that feature folder must still NOT define their
-own types — they import from the feature-local `types.ts`.
-
-Also exempted: `domain/indicators/marketFearGreed/types.ts` and
-`domain/indicators/cryptoFearGreed/types.ts` — index-specific input/factor/snapshot types
-kept beside their module; all public ones are re-exported from `domain/types.ts`.
-`domain/investorFlows/types.ts` (investor flows / 수급: snapshot, scorecard, squeeze-score and AI-response types, 60+) follows the same rule and is re-exported from `domain/types.ts`.
-`domain/outcomes/types.ts` (outcome labeller: subject, window, label and internal helper-shape types, 30+) follows the same rule and is re-exported from `domain/types.ts`; the internal shapes stay `@internal`.
+**Subdirectory `types.ts` exception** — when a feature area introduces 10+ cohesive types,
+defining them in a feature-local `types.ts` is permitted in one of two forms. Either
+`domain/types.ts` re-exports the full set and consumers import it from `@/domain/types` (for
+example `domain/options/types.ts` and `domain/investorFlows/types.ts`), or `src/index.ts` exports
+the public types straight from the feature file and internal code imports that path (for example
+`domain/marketWrap/types.ts` and `domain/expectations/types.ts`). Internal shapes stay
+`@internal`. The smaller `types.ts` files of the `marketFearGreed` and `cryptoFearGreed` indexes
+follow the first form. The exception exists because `domain/types.ts` is already very large, and
+inlining a feature's types would make it harder to search. Implementation files in that feature
+folder must still NOT define their own types — they import from the feature-local `types.ts`.
 
 ```typescript
 // ✅ domain/options/types.ts defines OptionsContract, OptionsChain, ...
@@ -824,6 +731,6 @@ Required cases for period-based indicators:
 |------|-------------|
 | Empty array | returns empty array |
 | Input shorter than period | returns all-null array |
-| Initial null range | first `period - 1` values are null |
-| Valid value range | values from index `period - 1` onward are non-null numbers |
+| Initial null range | the warm-up values are null, in the count `docs/DOMAIN.md` gives for that indicator (`period - 1` for MA, EMA and Bollinger; `period` for RSI and ATR) |
+| Valid value range | values after the warm-up are numbers, except where the calculation is undefined (RSI stays null until the price first changes) |
 | Calculation accuracy | first computed value matches the spec |

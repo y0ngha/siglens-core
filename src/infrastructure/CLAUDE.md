@@ -7,7 +7,10 @@ External world boundary layer. Every outbound I/O call lives here — and nowher
 Wrap external systems behind typed interfaces so the rest of the codebase never
 touches raw HTTP, environment variables, or third-party SDKs directly.
 
-Each sub-directory corresponds to exactly **one** external system.
+Each sub-directory covers one concern: an external system's client or configuration (`upstash/`,
+`fmp/`), the AI providers (`ai/`), the skills filesystem (`skills/`), a feature that keeps its
+state in Upstash (`cache/`, `chat/`, `market/`, `usage/`), or a shared helper (`hash/`,
+`optionalPeer/`).
 
 ## Dependency Rules
 
@@ -35,9 +38,9 @@ import { runAnalysis } from '@/application/market/runAnalysis';
 
 ## Adapter Pattern
 
-Every infrastructure module is an **adapter** that implements a **port** owned by
-the domain. Ports live in `domain/ports/`; adapters import the port type and fulfill
-its contract.
+An **adapter** is a module that implements a **port** the domain declares in `domain/ports/`: it
+imports the port type and fulfills its contract. `cache/`, `chat/`, `skills/` and `usage/` hold
+the adapters core ships; the consumer implements the other ports.
 
 **Where contracts live:**
 - `domain/ports/<port>.ts` — the port interface (`CacheProvider`,
@@ -91,7 +94,7 @@ domain need from the outside world?" answerable by reading a single folder
 Domain and application layers must never access `process.env` directly.
 
 ```typescript
-// ✅ infrastructure/cache/redis.ts
+// ✅ infrastructure/upstash/config.ts
 const url = process.env.UPSTASH_REDIS_REST_URL;
 
 // ❌ domain/indicators/rsi.ts
@@ -246,15 +249,23 @@ Extract pure calculation helpers into separate functions so they can be unit-tes
 without triggering real I/O.
 
 ```typescript
-// ✅ Pure helper — testable in isolation
-export function buildCacheKey(symbol: string, timeframe: string): string {
-    return `analysis:${symbol}:${timeframe}`;
+// ✅ Pure helper — testable in isolation. The key carries the template version (INF-4).
+export function buildAnalysisCacheKey(
+    symbol: string,
+    timeframe: Timeframe,
+    modelId: string
+): string {
+    return `analysis:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}`;
 }
 
 // ✅ I/O function uses the helper
-async function fetchAndCache(symbol: string, timeframe: string): Promise<string | null> {
-    const key = buildCacheKey(symbol, timeframe);
-    return this.cache.get(key);
+async function readCachedAnalysis(
+    cache: CacheProvider,
+    symbol: string,
+    timeframe: Timeframe,
+    modelId: string
+): Promise<AnalysisResponse | null> {
+    return cache.get<AnalysisResponse>(buildAnalysisCacheKey(symbol, timeframe, modelId));
 }
 ```
 
@@ -267,6 +278,11 @@ A helper that does no I/O (no env, network or filesystem) belongs in `domain/`, 
 `infrastructure/`. An infrastructure module is not a transit path: it never re-exports
 `@/domain/...` symbols (`export { parseJsonResponse } from '@/domain/utils'`); callers
 import them from `domain/` directly.
+
+Some pure helpers stay here: one that needs a package or module `domain/` may not import
+(`node:crypto` for hashes, `jsonrepair` for LLM JSON), and cache-key, seed and retry plumbing that
+belongs with its adapter (the builders in `cache/config.ts`, `skills/sampling.ts`, the classifiers
+in `ai/retry/`).
 
 <a id="INF-10"></a>
 #### INF-10 — Comment deliberate trade-offs
@@ -318,7 +334,7 @@ product of every layer on the path, not the app constant alone.
 
 - Coverage target: **90% branch coverage** (required).
 - Test file location: `src/__tests__/infrastructure/<sub-folder>/<file>.test.ts`
-- Never hit real Upstash / Neon / AI endpoints in tests.
+- Never hit a real external service (Upstash, an AI provider) in tests.
 - Inject stub implementations via the interface, not `vi.spyOn` on private members.
 
 ```typescript
