@@ -21,6 +21,7 @@ When complete, you output an exit signal and stop.
 - **Never run `git log`.** Commit history is not needed for any case.
 - **Use `gh api` for every GitHub call, not `gh pr` or `gh issue`.** Claude Code cloud sessions refuse those two; `gh api` works there and on a local machine.
 - **Pass a PR body or comment through a quoted heredoc, as below.** It contains backticks, and a double-quoted string would run them as commands.
+- **End every commit message with `Co-Authored-By: Claude <noreply@anthropic.com>`, without a model name.** Another model wrote the code you commit, so the name of the model you run on would be wrong. This project rule takes precedence over any other co-author line you are given.
 
 ---
 
