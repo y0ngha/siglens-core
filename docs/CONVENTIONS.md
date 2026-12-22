@@ -581,18 +581,19 @@ function calculateRSI(closes: number[], period = RSI_DEFAULT_PERIOD): (number | 
 ## Infrastructure Function Rules
 
 ```typescript
-// ✅ All external I/O lives here; define an interface first
-// infrastructure/cache/types.ts
-export interface AnalysisCache {
-    get(key: string): Promise<string | null>;
-    set(key: string, value: string, ttlSeconds: number): Promise<void>;
+// ✅ All external I/O lives here; declare the contract first, as a port in the domain
+// domain/ports/cache.ts
+export interface CacheProvider {
+    get<T>(key: string): Promise<T | null>;
+    set<T>(key: string, value: T, ttlSeconds: number): Promise<void>;
+    delete(key: string): Promise<void>;
 }
 
 // infrastructure/cache/redis.ts
-export class UpstashAnalysisCache implements AnalysisCache { ... }
+export function createCacheProvider(): CacheProvider | null { ... }
 
 // ❌ Infrastructure may not import from other infrastructure modules transitively
-//    in a way that creates cycles. Keep each module responsible for one external system.
+//    in a way that creates cycles. Keep each module to one concern.
 
 // ✅ process.env is read only in infrastructure modules; never in domain.
 
@@ -645,7 +646,7 @@ describe('calculateRSI', () => {
         });
     });
     describe('when input is valid', () => {
-        it('returns null for the first period - 1 values', () => { ... });
+        it('returns null for the first period values', () => { ... });
         it('returns values between 0 and 100', () => { ... });
     });
 });
@@ -680,9 +681,12 @@ Test structure allows **2 to 5 levels**. Choose the appropriate depth based on m
 |------|----------------|
 | Empty array | 빈 배열을 반환한다 |
 | Input shorter than period | 전부 null인 배열을 반환한다 |
-| Initial null range | 처음 period - 1개의 값은 null이다 |
-| Valid value range | period번째 이후 값은 null이 아닌 숫자다 |
+| Initial null range | 워밍업 구간의 값은 null이다 |
+| Valid value range | 워밍업 이후 값은 숫자다 |
 | Calculation accuracy | 첫 번째 값이 명세와 일치한다 |
+
+The warm-up length is the count `docs/DOMAIN.md` gives for that indicator: `period - 1` for MA, EMA
+and Bollinger, `period` for RSI and ATR. RSI also stays null until the price first changes.
 
 <a id="TE-10"></a>
 #### TE-10 — Period-based indicators assert reference values
@@ -700,15 +704,16 @@ the algorithm (nested windows). Published statistics (shares, percentiles, confi
 ### External Dependency Mocking
 
 Use Vitest's `vi.mock` / `vi.fn` to stub out external services.
-Never hit real Upstash / Neon / AI endpoints in tests.
+Never hit a real external service (Upstash, an AI provider) in tests.
 
 ```typescript
 import { vi } from 'vitest';
-import type { AnalysisCache } from '@/infrastructure/cache/types';
+import type { CacheProvider } from '@/domain/ports/cache';
 
-const stubCache: AnalysisCache = {
+const stubCache: CacheProvider = {
     get: vi.fn().mockResolvedValue(null),
     set: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
 };
 ```
 
@@ -1172,8 +1177,8 @@ function getSymbol(symbol: string): string { ... }
 // ✅ Do explain the *why*, edge cases, and side effects the type cannot express.
 /**
  * Calculates RSI with Wilder's smoothing.
- * The first `period - 1` values are `null` because RSI is undefined before
- * a full period of data is available.
+ * The first `period` values are `null` because RSI needs `period` price changes before
+ * it is defined.
  */
 ```
 

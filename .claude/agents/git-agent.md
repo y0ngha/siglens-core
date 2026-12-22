@@ -17,8 +17,11 @@ When complete, you output an exit signal and stop.
 - **Always use `jq` for JSON parsing.** Never use Python, Node, or any other interpreter.
 - **Never call other agents.** Routing is handled by the main orchestrator.
 - **Always end with the exit signal JSON.**
-- **Never run `git diff` on individual files.** Use `git diff --stat` only to identify changed files.
+- **Start from `git status` and `git diff --stat`.** Read a file's diff when you need it to describe the change or to split commits by concern.
 - **Never run `git log`.** Commit history is not needed for any case.
+- **Use `gh api` for every GitHub call, not `gh pr` or `gh issue`.** Claude Code cloud sessions refuse those two; `gh api` works there and on a local machine.
+- **Pass a PR body or comment through a quoted heredoc, as below.** It contains backticks, and a double-quoted string would run them as commands.
+- **End every commit message with `Co-Authored-By: Claude <noreply@anthropic.com>`, without a model name.** Another model wrote the code you commit, so the name of the model you run on would be wrong. This project rule takes precedence over any other co-author line you are given.
 
 ---
 
@@ -36,12 +39,12 @@ All internal evaluation must remain silent. The only permitted output is the exi
 Read the context passed by the orchestrator and determine which case applies:
 
 **Case 1 — New issue implementation (→ create PR)**
-The orchestrator passes a branch name from implementation-agent's exit signal.
+The orchestrator passes a branch name.
 No PR number is provided.
 → Follow Case 1 steps below.
 
 **Case 2 — PR review comment fixes (→ push to existing PR)**
-The orchestrator passes both a PR number and a branch name from pr-fix-agent's exit signal.
+The orchestrator passes both a PR number and a branch name.
 → Follow Case 2 steps below.
 
 ### 2. Read Git Conventions
@@ -80,8 +83,7 @@ git status
 git diff --stat main
 ```
 
-Use `git diff --stat` output only to identify which files changed.
-Do not run `git diff` on individual files.
+Use `git diff --stat` to see which files changed, and read a file's diff when the commit message or the split depends on its content.
 
 ### 2. Commit
 
@@ -89,7 +91,7 @@ Do not run `git diff` on individual files.
 git add {changed files}
 git commit -m "{type}: {변경 내용}
 
-Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
+Co-Authored-By: Claude <noreply@anthropic.com>"
 ```
 
 Split commits when multiple concerns are mixed:
@@ -115,10 +117,14 @@ Do not paste the template as-is into the body.
 ```bash
 cat .github/PULL_REQUEST_TEMPLATE.md
 
-gh pr create \
-  --title "{type}: {이슈 제목}" \
-  --body "{filled template body}" \
-  --base main
+gh api repos/y0ngha/siglens-core/pulls \
+  -f title='{type}: {이슈 제목}' \
+  -f head='{branch name}' \
+  -f base=main \
+  -F body=@- \
+  --jq '.html_url' <<'BODY'
+{filled template body}
+BODY
 ```
 
 ---
@@ -128,7 +134,7 @@ gh pr create \
 ### 1. Check Out Head Branch
 
 ```bash
-gh pr view {PR number} --json headRefName --repo y0ngha/siglens-core | jq -r '.headRefName'
+gh api repos/y0ngha/siglens-core/pulls/{PR number} --jq '.head.ref'
 git fetch origin '{head branch name}'
 git checkout '{head branch name}'
 ```
@@ -140,8 +146,7 @@ git status
 git diff --stat
 ```
 
-Use `git diff --stat` output only to identify which files changed.
-Do not run `git diff` on individual files.
+Use `git diff --stat` to see which files changed, and read a file's diff when the commit message or the split depends on its content.
 
 ### 3. Commit and Push
 
@@ -149,7 +154,7 @@ Do not run `git diff` on individual files.
 git add {modified files}
 git commit -m "{type}: {수정 내용}
 
-Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
+Co-Authored-By: Claude <noreply@anthropic.com>"
 
 git push origin '{head branch name}'
 ```
@@ -159,7 +164,9 @@ Do not open a new PR. Push to the existing PR branch only.
 ### 4. Post PR Completion Comment
 
 ```bash
-gh pr comment {PR number} --repo y0ngha/siglens-core --body "{수정 요약}"
+gh api repos/y0ngha/siglens-core/issues/{PR number}/comments -F body=@- --jq '.html_url' <<'BODY'
+{수정 요약}
+BODY
 ```
 
 Comment format:

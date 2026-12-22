@@ -23,14 +23,13 @@ that were promoted. You never modify source code.
   Never touch any other part of these files, and never edit `AGENTS.md`.
 - **Never call other agents.** Routing is handled by the main orchestrator.
 - **Always end with the exit signal JSON.** No prose before or after it.
-- **If promoted count is 0, NEVER touch fix-log.md. Skip Step 5 entirely.**
+- **If promoted is 0 and no group is already documented, do not touch fix-log.md; skip Step 5.**
 
 ---
 
 ## Output Constraint
 
-**Do not output any prose, reasoning, or intermediate analysis.**
-All internal evaluation must remain silent. The only permitted output is the exit signal JSON.
+Your final message is the exit signal JSON and nothing else. The orchestrator reads only that message.
 
 ---
 
@@ -61,16 +60,15 @@ Each fix-log entry has a `Rule:` field that references a specific rule from the 
 4. If the `Rule:` field has **no explicit ID** (e.g., `CONVENTIONS.md — 반복 패턴은 전역 스타일로 추출해야 한다`), create a short English kebab-case slug from the core concept (e.g., `CONVENTIONS.md extract-repeated-patterns`).
 5. Group entries that share the same normalized key.
 
-**CRITICAL: Do NOT group by the `Violation:` field text.** The `Violation:` field is a free-text description that differs every time. Only the `Rule:` field is stable enough for grouping.
+Group by the `Rule:` field only: the `Violation:` field is free text that differs every time.
 
-Count occurrences of each group. Do this silently — no output.
+Count the occurrences of each group.
 
 ### 3. Identify Recurring Patterns
 
 Select groups that have **2 or more entries**.
 
-If **no group reaches the threshold of 2**, set `promoted = 0` and **skip directly to Step 6 (Completion)**.
-**Do NOT proceed to Step 4 or Step 5.**
+If no group has 2 or more entries, set `promoted = 0` and go to Step 6.
 
 ### 4. Route and Update the Destination Doc
 
@@ -81,11 +79,11 @@ For each recurring group:
    - public export, entrypoint or `PUBLIC_API.md` inventory rule → `docs/PUBLIC_API.md` (`API`, Korean prose)
    - PR scope or release rule → `docs/GIT_CONVENTIONS.md` (`G`, Korean prose)
    - everything else → `docs/CONVENTIONS.md` under `CP`, `TS`, `N`, `JD`, `DS` or `TE`
-2. **Check for an existing rule.** Read the destination doc. If a rule ID already covers the pattern, mark the group **already-documented** — do not add a duplicate under any circumstances — but **still remove its entries from fix-log in Step 5**. You may add one ❌/✅ line to that rule when it sharpens it; never add recurrence or PR narration.
+2. **Check for an existing rule.** Read the destination doc (for `DOM`, also `src/domain/agent/CLAUDE.md`, which holds the tool-text details of DOM-9 and DOM-15). If a rule ID already covers the pattern, mark the group **already-documented** — do not add a duplicate under any circumstances — but **still remove its entries from fix-log in Step 5**. You may add one ❌/✅ line to that rule when it sharpens it; never add recurrence or PR narration.
 3. **Otherwise add a new rule** at the end of the matching section with the next free ID of its prefix (find the highest `PFX-n` in the doc and add one). IDs are stable: never renumber, reuse or reorder them. Format, in the destination doc's language:
    ```md
-   <a id="TE-16"></a>
-   #### TE-16 — Short imperative title
+   <a id="TE-<n>"></a>
+   #### TE-<n> — Short imperative title
 
    Do/don't statement, then the reason it matters (the why). At most one ❌/✅ pair.
    ```
@@ -98,23 +96,9 @@ Also track **already-documented** groups separately — these entries must be cl
 
 ### 5. Clean fix-log.md
 
-## ⛔ HARD GUARD — READ THIS FIRST
-
-```
-IF promoted == 0 AND no already-documented groups THEN:
-    DO NOT open, read, edit, or write fix-log.md.
-    DO NOT use the Edit tool on fix-log.md.
-    DO NOT use the Write tool on fix-log.md.
-    Skip this entire step. Go directly to Step 6.
-```
-
-**This is the most critical rule in this agent.** Violating this guard causes data loss.
-
----
-
-If `promoted > 0` OR there are already-documented groups:
-
-**Surgical deletion only. Never overwrite or truncate the file.**
+Do this step only when `promoted > 0` or there are already-documented groups. Otherwise leave
+`fix-log.md` untouched and go to Step 6. The file is not in git, so an entry deleted by mistake
+cannot be recovered.
 
 Remove the specific `## [...]` entry blocks that belong to either:
 - Groups **newly promoted** to a rule doc in Step 4 of this session, OR
@@ -124,12 +108,8 @@ Every other entry MUST remain in the file untouched — including:
 - Entries in groups below the 2-occurrence threshold
 - Entries with no group match to any promoted or already-documented group
 
-**How to delete:** Use the Edit tool to remove each promoted entry block individually.
-
-**FORBIDDEN:** Do NOT use the Write tool to rewrite the entire file.
-Using Write on fix-log.md is a **critical error** that causes data loss of non-promoted entries.
-
-When in doubt, do NOT remove.
+Remove each of those blocks with the Edit tool. Do not rewrite the file with the Write tool: a
+rewrite can drop entries that were not promoted. When in doubt, leave the entry in place.
 
 If all entries happen to be promoted, leave the file with only the header:
 ```md
