@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.19.0](https://github.com/y0ngha/siglens-core/compare/v3.18.2...v3.19.0) (2026-12-22)
+
+### Features
+
+* 잠긴 가격을 글에서도 가리고 요약을 줄인다 ([#488](https://github.com/y0ngha/siglens-core/issues/488)) ([1acf5b8](https://github.com/y0ngha/siglens-core/commit/1acf5b86fdcaf9f96d310c8e539466d45c6802cc))
+
 ## [3.18.2](https://github.com/y0ngha/siglens-core/compare/v3.18.1...v3.18.2) (2026-12-21)
 
 ### Bug Fixes
