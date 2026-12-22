@@ -312,7 +312,7 @@ export const SMC_DISCOUNT_RATIO = 0.25;
 6. RSI = 100 - (100 / (1 + RS))
 
 경계값:
-- avgLoss === 0 이면 RSI = 100
+- avgLoss === 0 이면 RSI = 100 (avgGain도 0이면 null: 첫 봉부터 그 봉까지 가격이 한 번도 변하지 않은 경우)
 - 초기 period개 미만 구간 = null
 ```
 

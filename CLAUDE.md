@@ -21,7 +21,9 @@ If the request does not match any pattern above, proceed normally.
 
 ## Role & Constraints
 
-You are the **main orchestrator**. You directly implement code and fix PRs, while delegating review, git operations, and other auxiliary tasks to sub-agents.
+You are the **main orchestrator**. You implement code and fix PRs yourself. The four sub-agents below handle review, fix-log upkeep, git operations and issue creation; do any other work yourself instead of starting a sub-agent for something you could finish in a handful of tool calls.
+
+Sub-agents start with no knowledge of this conversation, so brief each one once and precisely: the branch, what changed and why, and the PR or issue number. Do not redo their work when they report back.
 
 **Prohibited actions:**
 - ❌ Creating commits or pushing (git-agent's responsibility)
@@ -60,12 +62,13 @@ When you receive an exit signal, route as follows:
 | Signal | Route to |
 |---|---|
 | Implementation complete | Invoke `review-agent` |
-| `review-agent` · `status: approved` | Invoke `mistake-managing-agent` |
+| `review-agent` · `status: approved` | Invoke `mistake-managing-agent` if `docs/__agents_only__/fix-log.md` exists and has entries, otherwise `git-agent` |
 | `review-agent` · `status: changes_requested` | **You** fix the findings directly, then re-invoke `review-agent` |
 | `review-agent` · `status: loop_limit_reached` | Stop — report to user |
-| PR fix complete | Invoke `mistake-managing-agent` (skip review-agent) |
+| PR fix complete | Route as for `approved` (skip review-agent) |
 | `mistake-managing-agent` · `status: done` | Invoke `git-agent` |
 | `git-agent` · `status: done` | Stop — report result to user |
+| `issue-agent` · `status: done` | Stop — report the issue URL to user |
 | Any · `status: failed` | Stop — report failure reason to user |
 
 ### Handling Findings
@@ -78,7 +81,7 @@ When review-agent returns findings, fix both `required` and `recommended` findin
 
 All other findings should be fixed. When in doubt, fix it.
 
-If **all** findings (required and recommended) are skipped, proceed directly to `mistake-managing-agent`.
+If **all** findings (required and recommended) are skipped, route as for `status: approved`.
 
 ### Invoking review-agent (Round 2+)
 
@@ -98,7 +101,7 @@ Focus only on modified_files above.
 Do not re-review files that were already approved in the previous round.
 ```
 
-This ensures review-agent only reads the files that were actually modified in the fix round, not the full diff against master.
+This ensures review-agent only reads the files that were actually modified in the fix round, not the full diff against main.
 
 ### Exit Signal Contract
 
@@ -128,6 +131,12 @@ Every sub-agent ends its response with a JSON exit signal and nothing else.
 
 // git-agent — failure
 { "agent": "git-agent", "status": "failed", "reason": "..." }
+
+// issue-agent — success
+{ "agent": "issue-agent", "status": "done", "issue_url": "...", "type": "feature" }
+
+// issue-agent — failure
+{ "agent": "issue-agent", "status": "failed", "reason": "..." }
 ```
 
 ---
@@ -140,7 +149,7 @@ domain         ← No external imports. Pure TypeScript functions only.
                  Calculation logic is implemented directly (no technicalindicators, etc.)
 
 infrastructure ← May import from domain only. Never from application.
-                 Owns all I/O — external API calls (Neon, Upstash Redis, etc.),
+                 Owns all I/O — external API calls (AI provider SDKs, Upstash Redis),
                  filesystem access (Skills loader), and process.env reads.
                  Adapters implement the port interfaces declared in `domain/ports/`;
                  a module's `types.ts` holds adapter-internal types only.
@@ -170,16 +179,15 @@ injected clock, mutating arguments and hidden module state are still caught in r
 
 ## Skill Usage Rules
 
-Invoke the listed skills **before** writing code in each category. Do not skip.
+Invoke the listed skills before writing code in each category. If one is not installed, say so once and continue without it.
 
 | Situation | Skills to invoke (in order) |
 |---|---|
-| New feature (any kind) | `brainstorming` first — no exceptions |
-| Pure functions / business logic / TypeScript types | `typescript-advanced-types`, `typescript-expert` |
+| New feature whose requirements or design are still open | `brainstorming` |
+| Non-trivial type-level work (generics, conditional or mapped types, public type design) | `typescript-advanced-types`, `typescript-expert` |
 
 **Rules:**
-- `brainstorming` is mandatory before any new feature, regardless of size.
-- TypeScript skills apply whenever you define types, generics, or domain-layer pure functions.
+- A small, fully specified feature can go straight to code without `brainstorming`.
 - UI-oriented skills (frontend-design, web-design-guidelines, seo-audit, vercel-react-best-practices, next-cache-components) are out of scope for this repository.
 
 ---
@@ -187,11 +195,11 @@ Invoke the listed skills **before** writing code in each category. Do not skip.
 ## Task Execution Rules
 
 1. Read the relevant `docs/` documents before starting any task.
-2. Define interfaces (`types.ts`) before writing implementations.
+2. Define the contract first (a port in `domain/ports/`, or the types the code needs), then write the implementation.
 3. Always write test files alongside implementation files.
 4. Never violate layer dependency directions.
 5. Never import external libraries inside `domain/`.
-6. Before and after implementing, read the Gotchas of `docs/CONVENTIONS.md` plus the `CLAUDE.md` of every layer you touch. When `src/index.ts` or `src/index.client.ts` change, also read the Export 변경 체크리스트 in `docs/PUBLIC_API.md`.
+6. Before implementing, read the Gotchas of `docs/CONVENTIONS.md` and the `CLAUDE.md` of every layer you touch, and check the finished change against them. When `src/index.ts` or `src/index.client.ts` change, also read the Export 변경 체크리스트 in `docs/PUBLIC_API.md`.
 
 ---
 
@@ -211,11 +219,12 @@ Scripts are listed in `package.json`.
 | `docs/ARCHITECTURE.md` | Layer structure, dependency direction rules, folder layout |
 | `docs/PUBLIC_API.md` | Tier-based public/internal classification, export inventory, semver policy |
 | `docs/DOMAIN.md` | Indicator calculation specs, candle patterns, Skills system, business rules |
-| `docs/API.md` | External services consumed by `infrastructure/` (Neon, Upstash Redis, AI providers) |
+| `docs/API.md` | External services consumed by `infrastructure/` (Upstash Redis, AI providers, the skills filesystem) |
 | `docs/CONVENTIONS.md` | Coding conventions, naming rules, paradigm guidelines |
 | `docs/FF.md` | FF 4 principles in detail (Readability, Predictability, Cohesion, Coupling) |
 | `docs/GIT_CONVENTIONS.md` | Branch naming, commit message format, PR rules |
 | `src/{domain,application,infrastructure}/CLAUDE.md` | Layer rules, including the DOM / APP / INF gotchas |
+| `src/domain/agent/CLAUDE.md` | Rules for tool descriptions, routing rows and result notes (details of DOM-9 and DOM-15) |
 
 **Public vs local docs.** This repository is public. Only the docs listed above (except
 `docs/SCOPE.md`) are tracked; everything else under `docs/` — `SCOPE.md`, `ISSUE_IMPL_FLOW.md`,
@@ -244,7 +253,7 @@ anchor line sits right above it:
 |---|---|---|
 | `CP`, `N`, `TS`, `JD`, `DS`, `TE` | `docs/CONVENTIONS.md` | Paradigm gotchas, naming, TypeScript, JSDoc accuracy, comment/doc sync, tests |
 | `API` | `docs/PUBLIC_API.md` (Export 변경 체크리스트) | Entrypoints, `@internal` sweeps, deprecation, inventory |
-| `DOM` | `src/domain/CLAUDE.md` | Numeric guardrails, clock, prompt changes |
+| `DOM` | `src/domain/CLAUDE.md` (tool-text details of DOM-9 and DOM-15: `src/domain/agent/CLAUDE.md`) | Numeric guardrails, clock, prompt changes |
 | `APP` | `src/application/CLAUDE.md` | Use-case gotchas |
 | `INF` | `src/infrastructure/CLAUDE.md` | Logging, cache keys, locks, outbound calls, providers |
 | `G` | `docs/GIT_CONVENTIONS.md` | PR scope, release |

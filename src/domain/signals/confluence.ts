@@ -75,7 +75,8 @@ export const CONFLUENCE_EXPECTED_WEIGHT = 0.5;
 export const CONFLUENCE_MIN_BARS = 120;
 
 /**
- * Weighted family count the **exit** trigger requires. Lower than {@link CONFLUENCE_MIN}.
+ * Weighted family count the **exit** trigger requires. Its default equals {@link CONFLUENCE_MIN},
+ * but it is a separate knob: a caller that raises the entry `min` leaves this one alone.
  *
  * Entry and exit must not share one threshold. Tightening entry is a deliberate act;
  * tightening exit is a defect — a missed entry costs opportunity, a missed exit costs

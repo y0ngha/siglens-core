@@ -31,6 +31,5 @@ closes #{이슈}
 
 - [ ] yarn format
 - [ ] yarn lint
-- [ ] yarn lint:style
 - [ ] yarn test
 - [ ] yarn build

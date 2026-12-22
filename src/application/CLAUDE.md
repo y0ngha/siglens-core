@@ -19,7 +19,7 @@ application ← MAY import from domain/
 **Allowed:**
 ```typescript
 import { buildAnalysisPrompt } from '@/domain/analysis/prompt';
-import { createCacheProvider } from '@/infrastructure/cache/redis';
+import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 ```
 
 **Prohibited:**
@@ -67,13 +67,9 @@ in that infrastructure module instead. Do not promote it to `application/` prema
 ## Adapter Composition
 
 Use-cases call **infrastructure adapter factories** directly. Factories return values typed
-as the corresponding **domain port** (`CacheProvider`, `MarketDataProvider`, …), so the
+as the corresponding **domain port** (`CacheProvider`, `ChatTokenStore`, …), so the
 contract between application and infrastructure is enforced by the compiler — application
 code is written against the port, never against an adapter's concrete shape.
-
-For modules that have not yet been migrated to a domain port, the adapter is still
-constructed directly. Treat those as temporary — they should be replaced with a
-`create<Port>Provider()` factory when the module's port migration lands.
 
 Do **not** push every dependency through a `deps: { … }` parameter. Library
 consumers call use-cases with domain inputs only (`runAnalysis(symbol, …, options)`)
@@ -81,14 +77,18 @@ and should not be burdened with adapter wiring. The library owns wiring; the con
 owns the call site.
 
 **Intentional exception — externally-owned I/O providers:**
-`MarketDataProvider` and `callAiProvider` are injected as explicit parameters because the
-*consumer* owns the real external I/O implementation; core only owns the port contract.
-Injecting them is the right boundary: core must not hard-wire a specific FMP or
-Alpaca adapter, just as it must not hard-wire a specific AI provider SDK.
-These parameters are required when a cache miss occurs (the fetch path) and must
-be supplied by the consumer's call site.
-This is an intentional, permanent exception to the "library owns wiring" rule —
-do not revert it to a factory call.
+The data provider ports (`MarketDataProvider`, `FundamentalDataProvider`, …) and the chat and
+agent model calls (`callAiProvider`, `callAgentProvider`) are injected as explicit parameters
+because the *consumer* owns the real external I/O implementation; core only owns the port
+contract. Injecting them is the right boundary: core must not hard-wire a specific FMP or
+Alpaca adapter, or a specific AI provider SDK for chat and agent turns. The data providers are
+required when a cache miss occurs (the fetch path) and must be supplied by the consumer's call
+site. This is an intentional, permanent exception to the "library owns wiring" rule — do not
+revert it to a factory call.
+
+Analysis, briefing and article use-cases call the model differently: they use core's own
+provider adapters in `infrastructure/ai/` through `callAnalysisAi` or `callBriefingAi`
+(`application/analysis/`), so the consumer injects no model call there.
 
 **Cache is injectable.** Every use-case resolves its cache through
 `resolveCacheProvider(options.cache)` (`application/shared/`): a consumer may pass its own
@@ -128,7 +128,9 @@ domain builder and dispatch it as **two separate fields**, not one combined user
 
 **Error propagation:** application functions should not swallow errors from infrastructure.
 Let them propagate to the caller. Only catch when you need to transform or add context.
-The one exception is background work handed to `fireAndForget` (see `src/application/CLAUDE.md#APP-2`).
+Two exceptions: background work handed to `fireAndForget` (see `src/application/CLAUDE.md#APP-2`),
+and cache reads and writes. Make those fail open: log the error with the source tag and continue
+without the cache, so that a cache outage does not fail the call.
 
 ```typescript
 // ❌ Silently swallowing
@@ -140,9 +142,9 @@ try {
 
 // ✅ Let it propagate, or wrap with context
 try {
-    await cache.set(key, result, TTL);
+    bars = await provider.getBars(options);
 } catch (err) {
-    throw new Error(`Failed to cache analysis result for ${symbol}`, { cause: err });
+    throw new Error(`Failed to fetch bars for ${symbol}`, { cause: err });
 }
 ```
 
@@ -171,10 +173,10 @@ that order: capture every read the later steps need, then perform the destructiv
 then start the background calls from the captured data. Reading after the write finds
 nothing (a cascade delete removes the tokens you meant to revoke).
 
-Background work is the one place errors are swallowed, and only at the seam
-(`application/background.ts`): the promise handed to `fireAndForget` catches and logs its
-own errors, so a background failure never reaches the caller. Everywhere else the
-"don't swallow errors" rule above applies.
+Background work swallows errors only at the seam (`application/background.ts`): the promise
+handed to `fireAndForget` catches and logs its own errors, so a background failure never reaches
+the caller. Cache reads and writes fail open as described above; everywhere else the "don't
+swallow errors" rule applies.
 
 <a id="APP-3"></a>
 #### APP-3 — I/O calls at the same call depth get the same protection
@@ -228,7 +230,7 @@ there is racy and resets per call. Declare the cap on the tool's definition (`pe
 - Mock the **adapter factory module**, not the port interface — use-cases call
   factories directly, so `vi.mock` on the factory's module is the natural seam.
 - Domain functions can be called directly (they are pure) — no need to mock them.
-- Never hit real Upstash / Neon / AI endpoints in tests.
+- Never hit a real external service (Upstash, an AI provider) in tests.
 
 ```typescript
 import type { CacheProvider } from '@/domain/ports/cache';

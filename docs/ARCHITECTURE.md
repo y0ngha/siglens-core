@@ -49,7 +49,7 @@ infrastructure ← domain import 가능
                  외부 API (AI 프로바이더 SDK 등) 호출 담당 (ai/providers/)
                  Skills 파일 I/O 담당
                  Upstash Redis 캐시·카운터·쿨다운 관리 담당
-                 인터페이스(types.ts)를 반드시 먼저 정의
+                 port 인터페이스(domain/ports/)를 반드시 먼저 정의
 
 application    ← domain, infrastructure import 가능
                  여러 infrastructure 모듈을 조합해 use-case를 완성
@@ -238,8 +238,8 @@ consumer(DB 저장소, 시세·뉴스·재무 등 데이터 provider)가 소유�
 
 ### infrastructure/
 
-외부 시스템과의 경계를 담당한다. 각 서브디렉토리는 **하나의 외부 시스템**에만 대응하며,
-`types.ts`에 정의된 인터페이스를 구현한다.
+외부 시스템과의 경계를 담당한다. 각 서브디렉토리는 한 가지 관심사를 맡는다. `cache/`, `chat/`,
+`skills/`, `usage/`는 `domain/ports/`의 port를 구현하고, 모듈의 `types.ts`에는 어댑터 내부 타입만 둔다.
 
 - `ai/` — AI provider SDK 어댑터(`providers/`: Anthropic, Gemini, OpenAI, DeepSeek), 재시도 래퍼(`retry/`), 서버 소유 키 reader(`serverKeys.ts`), LLM 응답 JSON 복구·정규화(`extractJsonWithRepair`, `normalizeJsonResponse`), 토큰 사용량 로깅(`usage.ts`). BYOK 사용자 키는 호출자가 전달하며 코어가 저장하지 않는다. 채팅용 호출 시그니처(`CallAiProvider`)는 `domain/ports/aiProvider.ts`에 있고 `requestChatCompletion`은 호출자가 주입한 구현을 사용한다.
 - `cache/` — Upstash Redis 래퍼 (`CacheProvider` port 구현, TTL 기반 캐시 + `setIfAbsent` / `deleteIfEquals`)와 캐시 키·TTL 정의.
