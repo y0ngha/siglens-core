@@ -77,15 +77,17 @@ Append a concise Korean title after the prefix (e.g. `[Feature] RSI 인디케이
 ### 5. Create the Issue
 
 ```bash
-gh issue create \
-  --repo y0ngha/siglens-core \
-  --title "{title}" \
-  --body "{filled template body}" \
-  --label "{label}" \
-  --assignee y0ngha
+gh api repos/y0ngha/siglens-core/issues \
+  -f title='{title}' \
+  -f 'labels[]={label}' \
+  -f 'assignees[]=y0ngha' \
+  -F body=@- \
+  --jq '.html_url' <<'BODY'
+{filled template body}
+BODY
 ```
 
-Capture the issue URL from the output.
+Capture the issue URL from the output. Use `gh api` here, not `gh issue`: Claude Code cloud sessions refuse `gh issue`. Keep the quoted heredoc: the body can contain backticks, and a double-quoted string would run them as commands.
 
 ---
 

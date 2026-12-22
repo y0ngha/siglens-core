@@ -16,10 +16,10 @@
 const fs = require('fs');
 
 const KNOWN_AGENTS = [
-    'implementation-agent',
     'review-agent',
-    'pr-fix-agent',
+    'mistake-managing-agent',
     'git-agent',
+    'issue-agent',
 ];
 
 const VALID_STATUSES = [
@@ -76,7 +76,7 @@ function parseSignal(content) {
         exitWithError(
             '[hook] ⚠️  Sub-agent did not emit a valid exit signal.\n' +
                 'Expected a JSON object with "agent" and "status" fields as the final output.\n' +
-                'Example: { "agent": "implementation-agent", "status": "done", "branch": "feat/#1/..." }'
+                'Example: { "agent": "git-agent", "status": "done", "action": "pr_created", "pr_url": "..." }'
         );
     }
 

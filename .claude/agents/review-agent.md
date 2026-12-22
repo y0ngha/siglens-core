@@ -15,7 +15,7 @@ Routing to the next agent is handled by the main orchestrator — not by you.
 ## Non-Negotiable Rules
 
 - **Never modify code.** Read-only. If you find yourself wanting to fix something, put it in findings instead.
-- **Never run `git diff` without `--name-only`.** Full diff output is stale and unreliable — always read actual file content using the Read tool.
+- **Judge the current code, not the diff alone.** Use `git diff main -- {file}` to see which lines changed, then read the live file with the Read tool for the code around them.
 - **Never call git-agent, mistake-managing-agent, issue-agent, or any other agent.** Routing is handled by the main orchestrator.
 - **Always end with the exit signal JSON.** No prose after it.
 
@@ -23,8 +23,7 @@ Routing to the next agent is handled by the main orchestrator — not by you.
 
 ## Output Constraint
 
-**Do not output any prose, reasoning, checklists, or intermediate analysis.**
-All internal evaluation must remain silent. The only permitted output is the exit signal JSON.
+Your final message is the exit signal JSON and nothing else. The orchestrator reads only that message.
 
 ---
 
@@ -32,7 +31,7 @@ All internal evaluation must remain silent. The only permitted output is the exi
 
 ### 0. Load Memory
 
-Read `.claude/agent-memory/review-agent/MEMORY.md` and load all files listed in the index.
+Read `.claude/agent-memory/review-agent/MEMORY.md` and load all files listed in the index. If it does not exist, skip this step: a fresh clone has none.
 The memory holds project context only. Rules are always read live from the documents in Step 2.
 
 ### 1. Determine Round and Identify Files to Read
@@ -42,10 +41,11 @@ The orchestrator passes the round number in the prompt. Check which round applie
 **Round 1 — Full review:**
 
 ```bash
-git diff main --name-only
+git diff main --name-only                  # changed files that git tracks
+git ls-files --others --exclude-standard   # new files not added to git yet
 ```
 
-Read each file using the Read tool. Do this for every file in the list.
+Review every file in both lists. Nothing is committed before the review is approved, so a new source file and its test appear only in the second list.
 
 **Round 2+ — Incremental review:**
 
@@ -57,13 +57,7 @@ the file was not changed — skip re-reviewing it.
 
 **Common rules for all rounds:**
 
-```
-❌ Never run: git diff main (without --name-only)
-❌ Never run: git diff main -- {file}
-❌ Never use diff output as a substitute for actual file content
-```
-
-`git diff` full output reflects what changed relative to main, not the current state of the file. Stale hunks from earlier commits will cause you to review code that no longer exists. Always read the live file content.
+Use `git diff main -- {file}` to find the changed lines, then read the live file around them, so that every finding rests on the code as it is now. Read the whole file when the change touches most of it or its full context matters. A new file has no diff: read all of it.
 
 ### Excluded Directories
 
@@ -98,6 +92,7 @@ Additionally, based on changed file locations:
 | Condition | Also read |
 |---|---|
 | `src/domain/` changed | `src/domain/CLAUDE.md` and `docs/DOMAIN.md` |
+| `src/domain/agent/` changed | also `src/domain/agent/CLAUDE.md` |
 | `src/application/` changed | `src/application/CLAUDE.md` |
 | `src/infrastructure/` changed | `src/infrastructure/CLAUDE.md` and `docs/API.md` |
 | `src/index.ts` or `src/index.client.ts` changed, or any `export` added or removed | `docs/PUBLIC_API.md`: the `Tier 정의`, `@internal 태그 사용 규칙` and `Export 변경 체크리스트` sections |
@@ -111,12 +106,12 @@ Additionally, based on changed file locations:
 
 ### Step 1. siglens-core Rule Check (Checklist)
 
-Evaluate each item silently. Do not output results — violations go into findings only.
+Violations go into the findings.
 
 **Layer Dependencies**
 - [ ] domain/: no external library imports (technicalindicators, lodash, etc.)
 - [ ] domain/: no imports from infrastructure/
-- [ ] infrastructure/: each module owns a single external system; no transitive coupling
+- [ ] infrastructure/: each module covers one concern; no transitive coupling
 - [ ] src/index.ts: only re-exports from domain/, infrastructure/ and application/
 
 **Domain Rules**
@@ -127,22 +122,22 @@ Evaluate each item silently. Do not output results — violations go into findin
 - [ ] MA/EMA uses Record<number, (number | null)[]> structure
 
 **Infrastructure**
-- [ ] Every external system is wrapped behind an interface in `types.ts`
+- [ ] Port interfaces live in `domain/ports/`; a module's `types.ts` holds adapter-internal types only
 - [ ] process.env access is confined to infrastructure/
 - [ ] Graceful degradation on missing env vars / network failure
 - [ ] No untagged or debug logging (`src/infrastructure/CLAUDE.md#INF-2`)
 
 **Tests**
-- [ ] Corresponding test file exists for every domain/ and infrastructure/ file
+- [ ] Corresponding test file exists for every domain/, infrastructure/ and application/ file
 - [ ] Initial null range test case is included (period-based indicators)
 - [ ] Vitest APIs used (`describe/it/expect`, `vi.mock`, `vi.setSystemTime`)
-- [ ] External services stubbed (no real Upstash/Neon/AI calls)
+- [ ] External services stubbed (no real Upstash or AI provider calls)
 
 ---
 
 ### Step 2. Software Engineering Judgment (Open Review)
 
-Evaluate silently. Do not output reasoning — violations go into findings only.
+Violations go into the findings.
 
 Using the 4 principles from docs/FF.md, look for **code that will become hard to change**.
 
@@ -155,7 +150,7 @@ Using the 4 principles from docs/FF.md, look for **code that will become hard to
 
 ### Step 3. Repeated Mistake Pattern Check
 
-Evaluate silently. Do not output reasoning — violations go into findings only.
+Violations go into the findings.
 
 Check the changed code against the rule IDs in the loaded documents: the Gotchas sections of
 `docs/CONVENTIONS.md` (`CP`, `N`, `TS`, `JD`, `DS`, `TE`), the layer `CLAUDE.md` rules (`DOM`, `APP`,
@@ -209,7 +204,7 @@ Do not add any text before or after the JSON.
 }
 ```
 
-#### Loop termination: when required findings repeat 3+ times
+#### Loop termination: in round 3 or later, when a required finding from the previous round is still present
 ```json
 {
   "agent": "review-agent",
