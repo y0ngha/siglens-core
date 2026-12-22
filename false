@@ -1,0 +1,18 @@
+# Changelog
+
+# [3.19.0](https://github.com/y0ngha/siglens-core/compare/v3.18.1...v3.18.2) (2026-12-22)
+
+### Bug Fixes
+
+* iOS 16.3 이하에서 브라우저 번들이 멈추는 문제 ([#490](https://github.com/y0ngha/siglens-core/issues/490)) ([cfa98fa](https://github.com/y0ngha/siglens-core/commit/cfa98faf7a202fa2207d376e39bab4a5355bd14f))
+* SubagentStop 훅이 exit signal을 실제로 검증하게 한다 ([#486](https://github.com/y0ngha/siglens-core/issues/486)) ([a166e31](https://github.com/y0ngha/siglens-core/commit/a166e3115f00b936ce6eda411a385974ae88ea96))
+
+### Features
+
+* 잠긴 가격을 글에서도 가리고 요약을 줄인다 ([#488](https://github.com/y0ngha/siglens-core/issues/488)) ([1acf5b8](https://github.com/y0ngha/siglens-core/commit/1acf5b86fdcaf9f96d310c8e539466d45c6802cc))
+
+## [3.18.2](https://github.com/y0ngha/siglens-core/compare/v3.18.1...v3.18.2) (2026-12-21)
+
+### Bug Fixes
+
+* 꼬리가 1 ATR 넘게 뚫은 추세선 후보를 버린다 ([#484](https://github.com/y0ngha/siglens-core/issues/484)) ([0fa78ef](https://github.com/y0ngha/siglens-core/commit/0fa78efd45248d47c844a6c2223e9d5c157177f9))
