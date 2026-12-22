@@ -241,7 +241,7 @@ function localWallClockToUtcMs(
 }
 
 /**
- * @internal `now` 이후(초과)에 오는 **가장 이른** 정규장 개장/마감 순간의 UTC epoch ms.
+ * `now` 이후(초과)에 오는 **가장 이른** 정규장 개장/마감 순간의 UTC epoch ms.
  *
  * 주말과 `closeMinuteFor` 휴장일(`0`)을 건너뛰고, 반장은 그날의 실제 마감을 쓴다.
  * 순서대로 오늘부터 훑으므로 장중에는 오늘 마감, 마감 후에는 다음 거래일 마감이 나온다.
