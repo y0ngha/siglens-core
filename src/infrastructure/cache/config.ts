@@ -1390,9 +1390,17 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * (with its peek and overall keys) goes cold at once. Deploy outside U.S. and Korean market hours
  * with the prewarm's model capacity in mind.
  *
+ * `p39` — fewer figures in the summary (2026-12-22). The Summary Writing Checklist names the prices
+ * the summary may quote (nearest support, nearest resistance, snapshot price) and allows one
+ * percentage; everything else is said in words, because the price ladder is printed beside the text.
+ * Only the prompt text changes: the response shape and the cached structured levels are the same.
+ * Every technical key (with its peek and overall keys) goes cold at once. It ships with the overall
+ * `p14` bump, which makes the overall keys cold anyway, so release the two together, outside U.S.
+ * and Korean market hours.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p38' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p39' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest

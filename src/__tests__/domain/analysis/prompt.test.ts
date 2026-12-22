@@ -18,6 +18,7 @@ import {
     PRO_INDICATOR_SECTION_HEADER,
     PLAN_VOCABULARY_BOUNDARY,
     PRO_RELIABILITY_NOTE,
+    SUMMARY_NUMBERS_RULE,
     PROMPT_CONFIG_BY_TIMEFRAME,
     REGIME_CONTEXT_SECTION_HEADER,
     retracementDepthSuffix,
@@ -3614,7 +3615,54 @@ describe('prompt', () => {
         });
 
         it('체크리스트에 지지/저항 단계가 포함된다', () => {
-            expect(result).toContain('5. DESCRIBE key support/resistance');
+            expect(result).toContain(
+                '5. DESCRIBE the nearest support and the nearest resistance'
+            );
+        });
+
+        // 가격 표가 요약 바로 옆에 있다. 요약은 가까운 두 레벨과 분석 시점 가격만 숫자로 적는다.
+        it('요약에 적을 숫자를 가까운 두 레벨과 분석 시점 가격, 비율 하나로 제한한다', () => {
+            const checklist = result.slice(
+                result.indexOf('### Summary Writing Checklist'),
+                result.indexOf('### Plan Vocabulary Boundary')
+            );
+            expect(checklist).toContain(SUMMARY_NUMBERS_RULE);
+            expect(SUMMARY_NUMBERS_RULE).toContain(
+                'only for the nearest support, the nearest resistance and the snapshot price'
+            );
+            expect(SUMMARY_NUMBERS_RULE).toContain('at most one percentage');
+        });
+
+        // 숫자를 인용하라는 다른 규칙(이평선 간격, 되돌림 깊이, 패턴의 측정 비율)은 요약에서는 이 규칙에 진다.
+        // 단기 급락 점검의 측정값 줄만 예외이고, 그 숫자는 비율 하나에 세지 않는다.
+        it('숫자 규칙이 부딪히는 다른 규칙과의 우선순위를 스스로 말한다', () => {
+            expect(SUMMARY_NUMBERS_RULE).toContain(
+                'wins over every other rule or skill format that asks to quote a figure'
+            );
+            for (const figure of [
+                'an MA spread',
+                'a retracement depth',
+                "a pattern's measured rate",
+            ])
+                expect(SUMMARY_NUMBERS_RULE).toContain(figure);
+            expect(SUMMARY_NUMBERS_RULE).toContain('quote its Measured line');
+            expect(SUMMARY_NUMBERS_RULE).toContain(
+                'do not count toward the one percentage'
+            );
+            // 부딪히는 상대가 프롬프트에 실제로 있다.
+            expect(result).toContain('with its Measured line');
+            expect(result).toContain('Quote this figure or say nothing');
+        });
+
+        // 예문은 모델이 그대로 베낀다(DOM-16). 규칙은 따옴표로 묶은 예문을 두지 않는다.
+        it('숫자 규칙은 베껴 쓸 수 있는 예문을 두지 않는다', () => {
+            expect(SUMMARY_NUMBERS_RULE).not.toMatch(/["“”]|[가-힣]/);
+        });
+
+        it('summary 필드 안내가 숫자 규칙을 가리킨다', () => {
+            expect(result).toContain(
+                'Quote prices and percentages only as the Numbers rule of ### Summary Writing Checklist allows.'
+            );
         });
 
         it('체크리스트에 리스크 평가 단계가 포함된다', () => {
