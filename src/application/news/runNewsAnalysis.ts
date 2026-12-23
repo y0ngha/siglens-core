@@ -6,10 +6,17 @@ import {
     isUserApiKeyGateDeniedAt,
     resolveInFlightKey,
 } from '@/application/byok/gate';
+import {
+    assembleNewsRun,
+    buildNoNewsError,
+    completeNewsRun,
+    isEmptyNewsAnalysis,
+    resolveNewsInstrumentKind,
+    resolveNewsReply,
+} from '@/application/news/newsRun';
 import type {
     RunNewsAnalysisResult,
     SubmitNewsAnalysisLimitError,
-    SubmitNewsAnalysisNoNewsError,
     SubmitNewsAnalysisOptions,
 } from '@/application/news/types';
 import {
@@ -17,23 +24,9 @@ import {
     checkAnalysisUsageAllowed,
     recordAnalysisUsageSafely,
 } from '@/application/usage';
-import {
-    deriveNewsOverallSentiment,
-    normalizeNewsAnalysisResponse,
-} from '@/domain/analysis/normalizeNews';
-import {
-    applyNewsCitations,
-    type CitationContext,
-} from '@/domain/analysis/newsCitations';
-import { buildNewsAnalysisPrompt } from '@/domain/analysis/newsPrompt';
-import {
-    DEFAULT_ANALYSIS_LOCALE,
-    outputLanguageReminder,
-} from '@/domain/analysis/outputLocale';
+import { normalizeNewsAnalysisResponse } from '@/domain/analysis/normalizeNews';
 import { isActiveModelId } from '@/domain/analysis/modelSpecs';
 import { NEWS_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
-import { newsSystemPrompt } from '@/domain/analysis/systemPrompt';
-import { gatedSkillCapForTier } from '@/domain/analysis/skillTierCap';
 import { DEFAULT_TIER, TIER_CONFIG } from '@/domain/tier';
 import type {
     ActiveModelId,
@@ -135,22 +128,9 @@ export async function runNewsAnalysis(
     } = options;
     const usage = options.usage;
     const occurredAt = options.now ?? usage?.occurredAt ?? new Date();
-    // The prompt numbers `news` in this order, so `[#n]` resolves to news[n-1].
-    const citations: CitationContext = {
-        articles: news,
-        locale: options.locale ?? DEFAULT_ANALYSIS_LOCALE,
-        currency: options.currency ?? 'USD',
-    };
 
     // ── 1. Empty news guard (before tier/cache/prompt) ──
-    if (news.length === 0) {
-        const noNewsError: SubmitNewsAnalysisNoNewsError = {
-            status: 'error',
-            code: 'no_news',
-            error: 'No news to analyze',
-        };
-        return noNewsError;
-    }
+    if (news.length === 0) return buildNoNewsError();
 
     // ── 2. BYOK gate (tier + premium model + no userApiKey) ──
     const tier = options.tier ?? DEFAULT_TIER;
@@ -203,10 +183,10 @@ export async function runNewsAnalysis(
     // identical to every call site before this option existed.
     const macroFingerprintParts = macroCalendarFingerprintParts(macroCalendar);
     // Crypto ignores the framing, so it never splits crypto keys.
-    const instrumentKind: NewsInstrumentKind =
-        options.assetClass === 'crypto'
-            ? 'company'
-            : (options.instrumentKind ?? 'company');
+    const instrumentKind = resolveNewsInstrumentKind(
+        options.assetClass,
+        options.instrumentKind
+    );
     // Rendered once from the run's reference instant; the digest of this block is in the hash
     // and the same text goes into the prompt.
     const { block: marketContextBlock, fingerprint: marketContextFingerprint } =
@@ -269,31 +249,21 @@ export async function runNewsAnalysis(
     }
 
     // ── 6. Build prompt ──
-    const locale = citations.locale;
-    const { stable, dynamic } = buildNewsAnalysisPrompt(
+    const { system, prompt, completion } = assembleNewsRun({
         symbol,
         companyName,
         news,
         upcomingCalendar,
-        skills,
-        options.assetClass ?? 'equity',
-        locale,
-        options.currency,
-        occurredAt,
         macroCalendar,
+        skills,
+        tier,
+        assetClass: options.assetClass,
+        locale: options.locale,
+        currency: options.currency,
         instrumentKind,
-        gatedSkillCapForTier(tier),
-        marketContextBlock
-    );
-    // Design C: fold the always-on skill digest (`stable`) into SYSTEM so
-    // providers with a stable-system cache hit amortise the cost.
-    const system = stable
-        ? `${newsSystemPrompt(locale)}\n\n${stable}`
-        : newsSystemPrompt(locale);
-    // 출력 언어를 **마지막 지시**로 한 번 더 못 박는다 — 유저 프롬프트의 필드
-    // 설명은 언어를 `Korean`으로 적어 둔 곳이 많아 그것만으로는 뒤집히지 않는다.
-    // 기본 로케일(ko)에서는 빈 문자열이라 프롬프트 바이트가 예전과 같다.
-    const prompt = `${dynamic}${outputLanguageReminder(locale)}`;
+        marketContextBlock,
+        now: occurredAt,
+    });
 
     // ── 7. LLM call (with in-flight deduplication) ──
     // Deprecated model strings live in ModelId but not in MODEL_SPECS; guard
@@ -325,15 +295,7 @@ export async function runNewsAnalysis(
             // to in-process and cross-instance joiners of the same cache key,
             // whose own `news` may be ordered differently (the key hashes
             // sorted IDs), so they must receive resolved text, not markers.
-            return JSON.stringify(
-                applyNewsCitations(
-                    normalizeNewsAnalysisResponse(
-                        generated,
-                        deriveNewsOverallSentiment(news) ?? 'neutral'
-                    ),
-                    citations
-                )
-            );
+            return resolveNewsReply(generated, completion);
         },
         {
             signal: options.signal,
@@ -352,9 +314,9 @@ export async function runNewsAnalysis(
     // 코드펜스 제거·파싱·garbage 방어를 스스로 수행한다. 앞에서 파싱하면 LLM이
     // 비-JSON을 뱉었을 때 예외가 호출자까지 올라가 그 방어가 무력해진다
     // (구 poll* 경로도 파싱하지 않고 그대로 넘겼다).
-    const result = normalizeNewsAnalysisResponse(raw);
+    const result = completeNewsRun(raw);
 
-    if (result.currentDriverKo === '' && result.keyEventsKo.length === 0) {
+    if (isEmptyNewsAnalysis(result)) {
         console.warn(
             '[RunNewsAnalysis] Empty news analysis; raw payload likely malformed',
             { symbol }

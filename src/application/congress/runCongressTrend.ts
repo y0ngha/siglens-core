@@ -7,28 +7,19 @@ import { dedupeGeneration } from '@/application/analysis/generationLock';
 import { DEEPSEEK_V4_1_FLASH_MODEL } from '@/application/chat/constants';
 import type {
     RunCongressTrendResult,
-    SubmitCongressTrendFetchError,
     SubmitCongressTrendOptions,
 } from '@/application/congress/types';
-import { normalizeCongressTrendResponse } from '@/domain/analysis/normalizeCongressTrend';
-import { normalizeCongressTrades } from '@/domain/analysis/normalizeCongressTrades';
 import {
-    DEFAULT_ANALYSIS_LOCALE,
-    outputLanguageReminder,
-} from '@/domain/analysis/outputLocale';
-import { summarizeCongressTrades } from '@/domain/analysis/summarizeCongressTrades';
-import { buildCongressTrendPrompt } from '@/domain/analysis/congressTrendPrompt';
+    assembleCongressRun,
+    completeCongressRun,
+    DEFAULT_CONGRESS_LIMIT,
+    isEmptyCongressAnalysis,
+} from '@/application/congress/congressRun';
+import { normalizeCongressTrendResponse } from '@/domain/analysis/normalizeCongressTrend';
 import { CONGRESS_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
-import { congressSystemPrompt } from '@/domain/analysis/systemPrompt';
 import { isActiveModelId } from '@/domain/analysis/modelSpecs';
-import { gatedSkillCapForTier } from '@/domain/analysis/skillTierCap';
 import { DEFAULT_TIER } from '@/domain/tier';
-import type {
-    ActiveModelId,
-    CongressTrade,
-    CongressTrendResponse,
-} from '@/domain/types';
-import type { CongressTradesProvider } from '@/domain/ports/congressTradesProvider';
+import type { ActiveModelId, CongressTrendResponse } from '@/domain/types';
 import {
     buildCongressTrendCacheKey,
     CONGRESS_CACHE_TTL_SECONDS,
@@ -37,36 +28,6 @@ import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider'
 import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 import { loadSkillsCached } from '@/infrastructure/skills/loader';
 import { skillCatalogKeyPart } from '@/infrastructure/skills/sampling';
-
-/** Default number of trade records fetched per chamber when `limit` is omitted. */
-const DEFAULT_LIMIT = 50;
-
-type ProviderFetchResult =
-    { status: 'ok'; trades: CongressTrade[] } | SubmitCongressTrendFetchError;
-
-/**
- * Fetch senate + house trades in parallel and merge them.
- *
- * An empty `trades` array is NOT an error (0건 = 정상); the caller's
- * `no_trades` guard handles that case. The skill catalog is loaded once
- * by the caller and passed in to avoid a redundant fetch.
- */
-async function fetchProviderData(
-    dataProvider: CongressTradesProvider,
-    symbol: string,
-    limit: number
-): Promise<ProviderFetchResult> {
-    try {
-        const [senate, house] = await Promise.all([
-            dataProvider.getTrades(symbol, 'senate', limit),
-            dataProvider.getTrades(symbol, 'house', limit),
-        ]);
-        return { status: 'ok', trades: normalizeCongressTrades(senate, house) };
-    } catch (error) {
-        console.error('[RunCongressTrend] Provider fetch failed:', error);
-        return { status: 'error', code: 'fetch_failed', error: String(error) };
-    }
-}
 
 /**
  * Run a congressional-trade trend analysis end-to-end: tier-neutral gate →
@@ -110,7 +71,7 @@ export async function runCongressTrend(
 ): Promise<RunCongressTrendResult> {
     const { symbol, modelId, dataProvider } = options;
     const tier = options.tier ?? DEFAULT_TIER;
-    const limit = options.limit ?? DEFAULT_LIMIT;
+    const limit = options.limit ?? DEFAULT_CONGRESS_LIMIT;
 
     // Skills are loaded once; the same load serves both the catalog fingerprint
     // (cache key) and prompt assembly — replaces the split across
@@ -150,35 +111,16 @@ export async function runCongressTrend(
     // result is still served keyless), before any data fetch or Redis lock.
     assertByokOnlyKeyPresent(options.keyPolicy, options.userApiKey);
 
-    const providerData = await fetchProviderData(dataProvider, symbol, limit);
-    if (providerData.status === 'error') return providerData;
-    const { trades } = providerData;
-
-    // Cost guard: a symbol with zero disclosures is normal, not an error. Skip
-    // the LLM entirely so we never pay to "analyze nothing".
-    if (trades.length === 0) {
-        return { status: 'no_trades' };
-    }
-
-    const stats = summarizeCongressTrades(trades);
-    const locale = options.locale ?? DEFAULT_ANALYSIS_LOCALE;
-    const { stable, dynamic } = buildCongressTrendPrompt(
+    const assembled = await assembleCongressRun({
         symbol,
-        trades,
-        stats,
-        skillsResult.skills,
-        locale,
-        gatedSkillCapForTier(tier)
-    );
-    // Design C: fold the always-on skill digest (`stable`) into SYSTEM so
-    // providers with a stable-system cache hit amortise the cost.
-    const system = stable
-        ? `${congressSystemPrompt(locale)}\n\n${stable}`
-        : congressSystemPrompt(locale);
-    // 출력 언어를 **마지막 지시**로 한 번 더 못 박는다 — 유저 프롬프트의 필드
-    // 설명은 언어를 `Korean`으로 적어 둔 곳이 많아 그것만으로는 뒤집히지 않는다.
-    // 기본 로케일(ko)에서는 빈 문자열이라 프롬프트 바이트가 예전과 같다.
-    const prompt = `${dynamic}${outputLanguageReminder(locale)}`;
+        dataProvider,
+        limit,
+        skills: skillsResult.skills,
+        tier,
+        locale: options.locale,
+    });
+    if (assembled.status !== 'ready') return assembled;
+    const { system, prompt } = assembled;
 
     // callModelId resolves the actual ActiveModelId for the AI call.
     // Deprecated model strings live in ModelId but not in MODEL_SPECS.
@@ -219,9 +161,9 @@ export async function runCongressTrend(
     // 코드펜스 제거·파싱·garbage 방어를 스스로 수행한다. 앞에서 파싱하면 LLM이
     // 비-JSON을 뱉었을 때 예외가 호출자까지 올라가 그 방어가 무력해진다
     // (구 poll* 경로도 파싱하지 않고 그대로 넘겼다).
-    const result = normalizeCongressTrendResponse(raw);
+    const result = completeCongressRun(raw);
 
-    if (result.summaryKo === '' && result.notableMembersKo.length === 0) {
+    if (isEmptyCongressAnalysis(result)) {
         console.warn('[RunCongressTrend] Empty congress trend analysis', {
             symbol,
         });

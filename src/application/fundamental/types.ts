@@ -1,6 +1,7 @@
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
 import type { UserApiKeyRequiredError } from '@/application/byok/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type {
     AnalysisLimitError,
     AnalysisUsageOptions,
@@ -232,3 +233,36 @@ export type RunFundamentalAnalysisResult =
     | SubmitFundamentalAnalysisLimitError
     | SubmitFundamentalAnalysisFetchError
     | SubmitFundamentalAnalysisApiKeyRequiredError;
+
+// ─────────────────────────────────────────
+// Handoff (the consumer's own model writes the reply)
+// ─────────────────────────────────────────
+
+/** Options of `prepareFundamentalHandoff`: the `runFundamentalAnalysis` options that shape the prompt. */
+export type FundamentalHandoffOptions = Pick<
+    SubmitFundamentalAnalysisOptions,
+    | 'symbol'
+    | 'dataProvider'
+    | 'tier'
+    | 'now'
+    | 'locale'
+    | 'currency'
+    | 'currentPrice'
+>;
+
+/** A fundamental analysis stopped right before the model call. */
+export interface FundamentalHandoff extends PromptHandoff {
+    /** The skill catalog failed to load, so the prompt carries fewer instructions. */
+    skillsDegraded: boolean;
+}
+
+/** Result of `prepareFundamentalHandoff`. */
+export type PrepareFundamentalHandoffResult =
+    FundamentalHandoff | SubmitFundamentalAnalysisFetchError;
+
+/** A fundamental reply finished by `completeAnalysisHandoff`. */
+export interface FundamentalHandoffDone {
+    status: 'done';
+    kind: 'fundamental';
+    result: FundamentalAnalysisResponse;
+}

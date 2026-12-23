@@ -1,6 +1,7 @@
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
 import type { UserApiKeyRequiredError } from '@/application/byok/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type {
     AnalysisLimitError,
     AnalysisUsageOptions,
@@ -365,3 +366,41 @@ export type RunNewsCardAnalysisResult = {
     status: 'done';
     result: NewsCardAnalysis;
 };
+
+// ─────────────────────────────────────────
+// Handoff (the consumer's own model writes the reply)
+// ─────────────────────────────────────────
+
+/** Options of `prepareNewsHandoff`: the `runNewsAnalysis` options that shape the prompt. */
+export type NewsHandoffOptions = Pick<
+    SubmitNewsAnalysisOptions,
+    | 'symbol'
+    | 'companyName'
+    | 'news'
+    | 'upcomingCalendar'
+    | 'macroCalendar'
+    | 'tier'
+    | 'now'
+    | 'assetClass'
+    | 'instrumentKind'
+    | 'marketContext'
+    | 'currency'
+    | 'locale'
+>;
+
+/** A news analysis stopped right before the model call. */
+export interface NewsHandoff extends PromptHandoff {
+    /** The skill catalog failed to load, so the prompt carries fewer instructions. */
+    skillsDegraded: boolean;
+}
+
+/** Result of `prepareNewsHandoff`. */
+export type PrepareNewsHandoffResult =
+    NewsHandoff | SubmitNewsAnalysisNoNewsError;
+
+/** A news reply finished by `completeAnalysisHandoff`. */
+export interface NewsHandoffDone {
+    status: 'done';
+    kind: 'news';
+    result: NewsAnalysisResponse;
+}

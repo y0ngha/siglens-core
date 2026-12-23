@@ -15,20 +15,17 @@ import type {
     RunFinancialsAnalysisResult,
     SubmitFinancialsAnalysisLimitError,
     SubmitFinancialsAnalysisOptions,
-    SubmitFinancialsAnalysisFetchError,
 } from '@/application/financials/types';
-import { normalizeFinancialsAnalysisResponse } from '@/domain/analysis/normalizeFinancials';
-import { normalizeFinancialsSnapshot } from '@/domain/analysis/normalizeFinancialsSnapshot';
-import { computeFinancialsScorecard } from '@/domain/analysis/financialsScorecard';
-import { buildFinancialsAnalysisPrompt } from '@/domain/analysis/financialsPrompt';
 import {
-    DEFAULT_ANALYSIS_LOCALE,
-    outputLanguageReminder,
-} from '@/domain/analysis/outputLocale';
+    assembleFinancialsRun,
+    completeFinancialsRun,
+    DEFAULT_FINANCIALS_LIMIT,
+    DEFAULT_FINANCIALS_PERIOD,
+    isEmptyFinancialsAnalysis,
+} from '@/application/financials/financialsRun';
+import { normalizeFinancialsAnalysisResponse } from '@/domain/analysis/normalizeFinancials';
 import { FINANCIALS_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
-import { financialsSystemPrompt } from '@/domain/analysis/systemPrompt';
 import { isActiveModelId } from '@/domain/analysis/modelSpecs';
-import { gatedSkillCapForTier } from '@/domain/analysis/skillTierCap';
 import { DEFAULT_TIER, TIER_CONFIG } from '@/domain/tier';
 import {
     buildFinancialsCacheKey,
@@ -38,65 +35,7 @@ import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider'
 import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 import { loadSkillsCached } from '@/infrastructure/skills/loader';
 import { skillCatalogKeyPart } from '@/infrastructure/skills/sampling';
-import type {
-    ActiveModelId,
-    FinancialsAnalysisResponse,
-    FinancialsSnapshot,
-    StatementPeriod,
-} from '@/domain/types';
-import type { FinancialStatementsProvider } from '@/domain/ports/financialStatementsProvider';
-
-/** Default statement period when the caller omits `period`. */
-const DEFAULT_PERIOD: StatementPeriod = 'annual';
-/** Default number of fiscal periods to fetch per statement. */
-const DEFAULT_LIMIT = 5;
-
-type ProviderFetchResult =
-    | { status: 'ok'; snapshot: FinancialsSnapshot }
-    | SubmitFinancialsAnalysisFetchError;
-
-/**
- * Fetch all six financial-statement sub-calls in parallel and normalise them
- * into a {@link FinancialsSnapshot}.
- */
-async function fetchProviderData(
-    dataProvider: FinancialStatementsProvider,
-    symbol: string,
-    period: StatementPeriod,
-    limit: number
-): Promise<ProviderFetchResult> {
-    try {
-        const [
-            income,
-            balance,
-            cashFlow,
-            incomeGrowth,
-            financialGrowth,
-            cashFlowGrowth,
-        ] = await Promise.all([
-            dataProvider.getIncomeStatements(symbol, period, limit),
-            dataProvider.getBalanceSheets(symbol, period, limit),
-            dataProvider.getCashFlowStatements(symbol, period, limit),
-            dataProvider.getIncomeStatementGrowths(symbol, period, limit),
-            dataProvider.getFinancialGrowths(symbol, period, limit),
-            dataProvider.getCashFlowGrowths(symbol, period, limit),
-        ]);
-
-        const snapshot = normalizeFinancialsSnapshot({
-            income,
-            balance,
-            cashFlow,
-            incomeGrowth,
-            financialGrowth,
-            cashFlowGrowth,
-        });
-
-        return { status: 'ok', snapshot };
-    } catch (error) {
-        console.error('[RunFinancials] Provider fetch failed:', error);
-        return { status: 'error', code: 'fetch_failed', error: String(error) };
-    }
-}
+import type { ActiveModelId, FinancialsAnalysisResponse } from '@/domain/types';
 
 /**
  * Run a financials (multi-year statement) analysis end-to-end: tier gate →
@@ -130,8 +69,8 @@ export async function runFinancialsAnalysis(
     const { symbol, modelId, dataProvider } = options;
     const usage = options.usage;
     const occurredAt = options.now ?? usage?.occurredAt ?? new Date();
-    const period = options.period ?? DEFAULT_PERIOD;
-    const limit = options.limit ?? DEFAULT_LIMIT;
+    const period = options.period ?? DEFAULT_FINANCIALS_PERIOD;
+    const limit = options.limit ?? DEFAULT_FINANCIALS_LIMIT;
 
     const tier = options.tier ?? DEFAULT_TIER;
     const tierConfig = options.tierConfig ?? TIER_CONFIG;
@@ -221,35 +160,17 @@ export async function runFinancialsAnalysis(
         return buildUserApiKeyRequiredError(tier, modelId);
     }
 
-    const providerData = await fetchProviderData(
+    const assembled = await assembleFinancialsRun({
+        symbol,
         dataProvider,
-        symbol,
         period,
-        limit
-    );
-    if (providerData.status === 'error') return providerData;
-    const { snapshot } = providerData;
-
-    // scorecard is a local variable — no Redis meta write needed (invariant 1).
-    const scorecard = computeFinancialsScorecard(snapshot);
-    const locale = options.locale ?? DEFAULT_ANALYSIS_LOCALE;
-    const { stable, dynamic } = buildFinancialsAnalysisPrompt(
-        symbol,
-        snapshot,
-        scorecard,
-        skillsResult.skills,
-        locale,
-        gatedSkillCapForTier(tier)
-    );
-    // Design C: the always-on skill digest (`stable`) folds into SYSTEM so
-    // providers with a stable-system cache hit amortise the cost.
-    const system = stable
-        ? `${financialsSystemPrompt(locale)}\n\n${stable}`
-        : financialsSystemPrompt(locale);
-    // 출력 언어를 **마지막 지시**로 한 번 더 못 박는다 — 유저 프롬프트의 필드
-    // 설명은 언어를 `Korean`으로 적어 둔 곳이 많아 그것만으로는 뒤집히지 않는다.
-    // 기본 로케일(ko)에서는 빈 문자열이라 프롬프트 바이트가 예전과 같다.
-    const prompt = `${dynamic}${outputLanguageReminder(locale)}`;
+        limit,
+        skills: skillsResult.skills,
+        tier,
+        locale: options.locale,
+    });
+    if (assembled.status === 'error') return assembled;
+    const { system, prompt } = assembled;
 
     // callModelId resolves the actual ActiveModelId for the AI call.
     // Deprecated model strings live in ModelId but not in MODEL_SPECS.
@@ -287,12 +208,9 @@ export async function runFinancialsAnalysis(
 
     // Inline post-processing. No job queue involved.
     const rawResult = JSON.parse(raw) as unknown;
-    const result = normalizeFinancialsAnalysisResponse(rawResult);
+    const result = completeFinancialsRun(rawResult);
 
-    if (
-        result.overallConclusionKo === '' &&
-        result.axisAssessments.length === 0
-    ) {
+    if (isEmptyFinancialsAnalysis(result)) {
         console.warn('[RunFinancials] Empty financials analysis', { symbol });
     }
 
