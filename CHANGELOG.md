@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.2](https://github.com/y0ngha/siglens-core/compare/v3.26.1...v3.26.2) (2026-12-23)
+
+### Bug Fixes
+
+* 잘린 한국어 기사 요약이 뒷말을 지어내지 않게 한다 ([#503](https://github.com/y0ngha/siglens-core/issues/503)) ([7afb3aa](https://github.com/y0ngha/siglens-core/commit/7afb3aaa12c1ee43fdb7683fe45a480baa2817e7))
+
 ## [3.26.1](https://github.com/y0ngha/siglens-core/compare/v3.26.0...v3.26.1) (2026-12-23)
 
 ### Bug Fixes
