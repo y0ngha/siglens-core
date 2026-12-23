@@ -27,12 +27,10 @@ import type {
 
 /**
  * @internal
- * Inputs of {@link postProcessRawAnalysis}: the model's parsed JSON plus everything the
- * prompt builder and the bars fed into the same run.
+ * What {@link postProcessRawAnalysis} needs besides the model's reply: everything the prompt
+ * builder and the bars fed into the same run. All of it is known before the model answers.
  */
-export interface PostProcessRawAnalysisInput {
-    /** The parsed model JSON (`JSON.parse` of the normalized reply). */
-    readonly rawResult: unknown;
+export interface PostProcessContext {
     readonly skills: readonly Skill[];
     /** `TechnicalAssembledPrompt.overlayCandidates`; `[]` resolves no overlay. */
     readonly overlayCandidates: readonly OverlayCandidate[];
@@ -78,6 +76,12 @@ export interface PostProcessRawAnalysisInput {
      * it (`null` off daily bars). Omitted leaves the field off the cards.
      */
     readonly timeframe?: Timeframe;
+}
+
+/** @internal Inputs of {@link postProcessRawAnalysis}: the context plus the model's reply. */
+export interface PostProcessRawAnalysisInput extends PostProcessContext {
+    /** The parsed model JSON (`JSON.parse` of the normalized reply). */
+    readonly rawResult: unknown;
 }
 
 /**

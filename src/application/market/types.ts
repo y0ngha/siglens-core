@@ -467,6 +467,93 @@ export type SubmitAnalysisErrorResult =
     | TierGateErrorResult;
 
 /**
+ * The {@link SubmitAnalysisOptions} members that shape a technical prompt. Everything about
+ * the model call (model, key, cache, usage, reasoning) is left out.
+ */
+export type TechnicalPromptOptions = Pick<
+    SubmitAnalysisOptions,
+    | 'assetClass'
+    | 'benchmark'
+    | 'currency'
+    | 'earningsDates'
+    | 'includesExtendedHours'
+    | 'krxTickTable'
+    | 'locale'
+    | 'marketContext'
+    | 'marketEvents'
+    | 'positionBucket'
+    | 'priorAnalyses'
+    | 'session'
+>;
+
+/** Options of `prepareAnalysisHandoff`. */
+export interface AnalysisHandoffOptions extends TechnicalPromptOptions {
+    /** Market data provider injected by the consumer. Always read: a handoff has no cache. */
+    marketDataProvider: MarketDataProvider;
+    /** Tier of the caller: gates the timeframe and caps the injected skills. */
+    tierContext?: UserTierContext;
+    /** Tier configuration override, mainly for tests and controlled rollouts. */
+    tierConfig?: TierConfig;
+}
+
+/**
+ * A technical analysis stopped right before the model call, for a consumer whose own model
+ * writes the reply. Send `system`, `prompt` and `responseSchema` to that model, keep `state`,
+ * and pass both the state and the reply to `completeAnalysisHandoff`.
+ */
+export interface AnalysisHandoff {
+    status: 'ready';
+    /** The system message `runAnalysis` would send. */
+    system: string;
+    /** The user message `runAnalysis` would send. */
+    prompt: string;
+    /** JSON schema the reply must follow. */
+    responseSchema: Readonly<Record<string, unknown>>;
+    /** Prompt-template generation, so stored handoffs can be grouped. */
+    promptVersion: string;
+    /**
+     * Opaque string `completeAnalysisHandoff` needs. Keep it on the server: it is trusted as
+     * is, so a caller that could edit it could change the computed fields of the analysis.
+     */
+    state: string;
+    /** The skill catalog failed to load, so the prompt carries fewer instructions. */
+    skillsDegraded: boolean;
+}
+
+/** Result of `prepareAnalysisHandoff`. */
+export type PrepareAnalysisHandoffResult =
+    AnalysisHandoff | TierGateErrorResult;
+
+/** Options of `completeAnalysisHandoff`. */
+export interface CompleteAnalysisHandoffOptions {
+    /** Tier of the caller, used to filter `result`. */
+    tierContext?: UserTierContext;
+    /** Tier configuration override, mainly for tests and controlled rollouts. */
+    tierConfig?: TierConfig;
+}
+
+/**
+ * Result of `completeAnalysisHandoff`.
+ *
+ * - `done`: the finished analysis. `result` is filtered for the tier; `unfilteredResult` is
+ *   the same analysis before filtering, as on {@link RunAnalysisResult}.
+ * - `invalid_answer`: the reply is too long, is not a JSON object, lacks or mistypes a
+ *   top-level field, or holds no analysis. `reason` says which, so the writer can correct the
+ *   reply; the state stays usable.
+ * - `stale_state`: the state is unreadable, or the state format or the prompt template
+ *   version has changed since it was written. Prepare a new handoff.
+ */
+export type CompleteAnalysisHandoffResult =
+    | {
+          status: 'done';
+          result: AnalysisResponse | FilteredAnalysisResponse;
+          lockedInfoDepth: readonly TierInfoDepth[];
+          unfilteredResult: AnalysisResponse;
+      }
+    | { status: 'invalid_answer'; reason: string }
+    | { status: 'stale_state' };
+
+/**
  * Result indicating the analysis cache missed but no job was enqueued because
  * the caller opted out via `skipEnqueueIfMiss`. The consumer is expected to
  * render a fallback in this case.
