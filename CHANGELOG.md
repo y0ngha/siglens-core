@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.23.0](https://github.com/y0ngha/siglens-core/compare/v3.22.0...v3.23.0) (2026-12-23)
+
+### Features
+
+* 분석 프롬프트와 후처리를 따로 쓰는 함수 추가 ([#498](https://github.com/y0ngha/siglens-core/issues/498)) ([aa33327](https://github.com/y0ngha/siglens-core/commit/aa33327308cc7c7f18fc523ecf19dc763ee5c397))
+
 # [3.22.0](https://github.com/y0ngha/siglens-core/compare/v3.21.1...v3.22.0) (2026-12-23)
 
 ### Features
