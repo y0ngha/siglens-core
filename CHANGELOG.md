@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.21.1](https://github.com/y0ngha/siglens-core/compare/v3.21.0...v3.21.1) (2026-12-23)
+
+### Bug Fixes
+
+* 한국 시황 작성 지시에서 실적·배당락 일정이 없다고 쓰는 예시를 뺀다 ([#496](https://github.com/y0ngha/siglens-core/issues/496)) ([23f83bd](https://github.com/y0ngha/siglens-core/commit/23f83bd2836322c1933a5951ec3528ce60354c49))
+
 # [3.21.0](https://github.com/y0ngha/siglens-core/compare/v3.20.1...v3.21.0) (2026-12-23)
 
 ### Features
