@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { classifyTrend } from '@/domain/signals/trend';
-import { TREND_EMA_PERIOD } from '@/domain/signals/constants';
+import { classifyTrend, trendOf } from '@/domain/signals/trend';
+import {
+    TREND_EMA_PERIOD,
+    TREND_SLOPE_LOOKBACK,
+} from '@/domain/signals/constants';
 import { EMPTY_INDICATOR_RESULT } from '@/domain/indicators/constants';
 import type { Bar, IndicatorResult } from '@/domain/types';
 
@@ -163,5 +166,38 @@ describe('classifyTrend', () => {
             const indicators = buildIndicators(emaValues);
             expect(classifyTrend(bars, indicators)).toBe('sideways');
         });
+    });
+});
+
+describe('trendOf', () => {
+    /** 기준 봉의 EMA 100, 판정할 봉의 EMA 110(+10%). */
+    const ema = (earlier: number | null, current: number | null) => [
+        earlier,
+        ...Array.from({ length: TREND_SLOPE_LOOKBACK - 1 }, () => 100),
+        current,
+    ];
+    const at = TREND_SLOPE_LOOKBACK;
+
+    it('기준 봉이 있으면 그 봉의 추세를 읽는다', () => {
+        expect(trendOf(111, ema(100, 110), at)).toBe('uptrend');
+    });
+
+    it('기준 봉이 없는 앞쪽 봉은 null이다', () => {
+        expect(trendOf(111, ema(100, 110), at - 1)).toBeNull();
+    });
+
+    it.each([
+        ['지금 EMA가 null', 111, ema(100, null)],
+        ['지금 EMA가 NaN', 111, ema(100, Number.NaN)],
+        ['기준 EMA가 null', 111, ema(null, 110)],
+        ['기준 EMA가 NaN', 111, ema(Number.NaN, 110)],
+        ['기준 EMA가 0', 111, ema(0, 110)],
+        ['종가가 없음', undefined, ema(100, 110)],
+        ['종가가 NaN', Number.NaN, ema(100, 110)],
+        ['종가가 무한대', Number.POSITIVE_INFINITY, ema(100, 110)],
+    ])('%s이면 null이고 classifyTrend는 sideways다', (_name, close, series) => {
+        expect(trendOf(close, series, at)).toBeNull();
+        const bars = buildBars(series.map(() => close ?? Number.NaN));
+        expect(classifyTrend(bars, buildIndicators(series))).toBe('sideways');
     });
 });

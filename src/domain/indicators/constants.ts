@@ -98,6 +98,8 @@ export const WILLIAMS_R_OVERSOLD_LEVEL = -80;
  */
 export const MFI_OVERSOLD_LEVEL = 20;
 export const MFI_OVERBOUGHT_LEVEL = 80;
+/** @internal MFI where money flow on up bars equals money flow on down bars. */
+export const MFI_BALANCE_LEVEL = 50;
 
 export const MA_DEFAULT_PERIODS = [5, 20, 60, 120, 200] as const;
 export const EMA_DEFAULT_PERIODS = [9, 20, 21, 60] as const;
