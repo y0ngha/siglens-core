@@ -8,6 +8,18 @@ import type {
 } from '@/application/usage/types';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import type { AnalysisMarketContext } from '@/domain/expectations/types';
+import type {
+    HandoffAnswerRejected,
+    HandoffStaleState,
+    PromptHandoff,
+} from '@/application/analysis/types';
+import type { CongressHandoffDone } from '@/application/congress/types';
+import type { FinancialsHandoffDone } from '@/application/financials/types';
+import type { FundamentalHandoffDone } from '@/application/fundamental/types';
+import type { InvestorFlowsHandoffDone } from '@/application/investorFlows/types';
+import type { NewsHandoffDone } from '@/application/news/types';
+import type { OptionsHandoffDone } from '@/application/options/types';
+import type { OverallHandoffDone } from '@/application/overall/types';
 import { getAllowedTimeframes } from '@/domain/tier';
 import type {
     AnalysisDataAsOf,
@@ -502,21 +514,7 @@ export interface AnalysisHandoffOptions extends TechnicalPromptOptions {
  * writes the reply. Send `system`, `prompt` and `responseSchema` to that model, keep `state`,
  * and pass both the state and the reply to `completeAnalysisHandoff`.
  */
-export interface AnalysisHandoff {
-    status: 'ready';
-    /** The system message `runAnalysis` would send. */
-    system: string;
-    /** The user message `runAnalysis` would send. */
-    prompt: string;
-    /** JSON schema the reply must follow. */
-    responseSchema: Readonly<Record<string, unknown>>;
-    /** Prompt-template generation, so stored handoffs can be grouped. */
-    promptVersion: string;
-    /**
-     * Opaque string `completeAnalysisHandoff` needs. Keep it on the server: it is trusted as
-     * is, so a caller that could edit it could change the computed fields of the analysis.
-     */
-    state: string;
+export interface AnalysisHandoff extends PromptHandoff {
     /**
      * The last bar the prompt was built from. `null` when the provider returned no bars: the
      * prompt then has no chart to analyse, so do not send it.
@@ -538,11 +536,23 @@ export interface CompleteAnalysisHandoffOptions {
     tierConfig?: TierConfig;
 }
 
+/** A technical reply finished by `completeAnalysisHandoff`. */
+export interface AnalysisHandoffDone {
+    status: 'done';
+    kind: 'technical';
+    /** Filtered for the tier of the caller. */
+    result: AnalysisResponse | FilteredAnalysisResponse;
+    lockedInfoDepth: readonly TierInfoDepth[];
+    /** The same analysis before filtering, as on {@link RunAnalysisResult}. */
+    unfilteredResult: AnalysisResponse;
+}
+
 /**
  * Result of `completeAnalysisHandoff`.
  *
- * - `done`: the finished analysis. `result` is filtered for the tier; `unfilteredResult` is
- *   the same analysis before filtering, as on {@link RunAnalysisResult}.
+ * - `done`: the finished analysis of the handoff's `kind`. Only the technical one is filtered
+ *   for the tier (`result`, with `unfilteredResult` beside it); investor flows also carries
+ *   its `scorecard`.
  * - `invalid_answer`: the reply is too long, is not a JSON object, lacks or mistypes a
  *   top-level field, or holds no analysis. `reason` says which, so the writer can correct the
  *   reply; the state stays usable.
@@ -550,14 +560,16 @@ export interface CompleteAnalysisHandoffOptions {
  *   version has changed since it was written. Prepare a new handoff.
  */
 export type CompleteAnalysisHandoffResult =
-    | {
-          status: 'done';
-          result: AnalysisResponse | FilteredAnalysisResponse;
-          lockedInfoDepth: readonly TierInfoDepth[];
-          unfilteredResult: AnalysisResponse;
-      }
-    | { status: 'invalid_answer'; reason: string }
-    | { status: 'stale_state' };
+    | AnalysisHandoffDone
+    | NewsHandoffDone
+    | OptionsHandoffDone
+    | FundamentalHandoffDone
+    | FinancialsHandoffDone
+    | CongressHandoffDone
+    | InvestorFlowsHandoffDone
+    | OverallHandoffDone
+    | HandoffAnswerRejected
+    | HandoffStaleState;
 
 /**
  * Result indicating the analysis cache missed but no job was enqueued because

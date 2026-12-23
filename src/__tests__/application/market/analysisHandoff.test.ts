@@ -191,7 +191,7 @@ describe('analysis handoff', () => {
                 completeAnalysisHandoff(handoff.state, ANSWER_TEXT, {
                     tierContext: MEMBER,
                 })
-            ).toEqual(generated);
+            ).toEqual({ ...generated, kind: 'technical' });
         }
     );
 
@@ -253,8 +253,9 @@ describe('analysis handoff', () => {
         const completed = completeAnalysisHandoff(state, reply, {
             tierContext: MEMBER,
         });
-        expect(completed).toEqual(generated);
-        if (completed.status !== 'done') throw new Error('expected done');
+        expect(completed).toEqual({ ...generated, kind: 'technical' });
+        if (completed.status !== 'done' || completed.kind !== 'technical')
+            throw new Error('expected done');
         const [pattern] = completed.unfilteredResult.patternSummaries;
         expect(pattern.geometry?.breakoutLevel).toBeGreaterThan(2);
     });
@@ -262,7 +263,8 @@ describe('analysis handoff', () => {
     it('overwrites the trend and the risk level the model wrote', async () => {
         const { state } = await prepare();
         const completed = completeAnalysisHandoff(state, ANSWER_TEXT);
-        if (completed.status !== 'done') throw new Error('expected done');
+        if (completed.status !== 'done' || completed.kind !== 'technical')
+            throw new Error('expected done');
         const { trend, trendBasis, riskLevel, dataAsOf, marketBackdrop } =
             completed.unfilteredResult;
         expect(trend).not.toBe(answer.trend);
@@ -351,6 +353,18 @@ describe('analysis handoff', () => {
         });
     });
 
+    it('refuses a reply nested so deeply that the stack overflows', async () => {
+        const { state } = await prepare();
+        // Real stack depth differs per Node version, so the overflow is injected.
+        mockNormalizeJsonResponse.mockImplementationOnce(() => {
+            throw new RangeError('Maximum call stack size exceeded');
+        });
+        expect(completeAnalysisHandoff(state, ANSWER_TEXT)).toEqual({
+            status: 'invalid_answer',
+            reason: expect.stringContaining('nested'),
+        });
+    });
+
     it('lets an unexpected parser failure surface instead of blaming the reply', async () => {
         const { state } = await prepare();
         mockNormalizeJsonResponse.mockImplementationOnce(() => {
@@ -367,7 +381,12 @@ describe('analysis handoff', () => {
         const member = completeAnalysisHandoff(state, ANSWER_TEXT, {
             tierContext: MEMBER,
         });
-        if (free.status !== 'done' || member.status !== 'done')
+        if (
+            free.status !== 'done' ||
+            free.kind !== 'technical' ||
+            member.status !== 'done' ||
+            member.kind !== 'technical'
+        )
             throw new Error('expected done');
         expect(free.lockedInfoDepth.length).toBeGreaterThan(
             member.lockedInfoDepth.length
@@ -483,7 +502,7 @@ describe('analysis handoff', () => {
               "patternGeometries",
               "postProcess",
             ],
-            "version": 1,
+            "version": 2,
           }
         `);
     });
@@ -510,5 +529,142 @@ describe('analysis handoff', () => {
         expect(
             stale.map(value => completeAnalysisHandoff(value, ANSWER_TEXT))
         ).toEqual(stale.map(() => ({ status: 'stale_state' })));
+    });
+
+    it('forwards every option that shapes the prompt, with more gated skills than the free cap', async () => {
+        // The fixture's bars are numbered, not dated: events and history need real times.
+        const bars = doubleTop.bars.map((bar, i) => ({
+            ...bar,
+            time: (FIRST_BAR_MS + i * DAY_MS) / 1000,
+        }));
+        const getBars = vi.fn<MarketDataProvider['getBars']>(async () => bars);
+        const lastBar = bars[bars.length - 1];
+        const now = new Date(lastBar.time * 1000 + DAY_MS);
+        vi.setSystemTime(now);
+        mockLoadSkillsCached.mockResolvedValue({
+            skills: [
+                skill,
+                ...['A', 'B', 'C', 'D'].map(letter => ({
+                    ...doubleTopSkill,
+                    name: `Double Top Guide ${letter}`,
+                    content: `Rule ${letter}.`,
+                })),
+            ],
+            skillsDegraded: false,
+        });
+        const options: AnalysisHandoffOptions = {
+            marketDataProvider: { getBars, getQuote: async () => null },
+            tierContext: MEMBER,
+            session: US_EQUITY_SESSION,
+            benchmark: { symbol: 'SPY', label: 'S&P 500 (SPY)' },
+            locale: 'en',
+            currency: 'KRW',
+            krxTickTable: 'etp',
+            assetClass: 'crypto',
+            positionBucket: 'deep-loss',
+            includesExtendedHours: true,
+            // One beside the event, which it labels, and one ahead, which raises the risk.
+            earningsDates: [-5, 2].map(days =>
+                new Date(now.getTime() + days * DAY_MS)
+                    .toISOString()
+                    .slice(0, 10)
+            ),
+            priorAnalyses: [
+                {
+                    generatedAt: new Date(now.getTime() - 5 * DAY_MS),
+                    trend: 'bearish',
+                    riskLevel: 'high',
+                },
+            ],
+            marketEvents: [
+                {
+                    publishedAt: new Date(now.getTime() - 5 * DAY_MS),
+                    category: 'earnings',
+                    sentiment: 'bearish',
+                    impact: 'high',
+                },
+            ],
+            marketContext: {
+                events: [
+                    {
+                        label: 'FOMC 금리 결정',
+                        at: new Date(now.getTime() + DAY_MS).toISOString(),
+                        sourceKind: 'futures',
+                        outcomes: [{ name: '동결', prob: 0.25 }],
+                    },
+                ],
+            },
+        };
+        const onPromptAssembled =
+            vi.fn<(record: AssembledPromptRecord) => void>();
+        const generated = await runAnalysis(
+            'AAPL',
+            'Apple Computer',
+            '1Day',
+            false,
+            'AAPL.US',
+            { ...options, cache: null, onPromptAssembled }
+        );
+        const barRequests = getBars.mock.calls.length;
+        const handoff = await prepareAnalysisHandoff(
+            'AAPL',
+            'Apple Computer',
+            '1Day',
+            'AAPL.US',
+            options
+        );
+
+        if (handoff.status !== 'ready') throw new Error('expected a handoff');
+        const sent =
+            onPromptAssembled.mock.calls[
+                onPromptAssembled.mock.calls.length - 1
+            ][0];
+        expect(handoff.system).toBe(sent.system);
+        expect(handoff.prompt).toBe(sent.dynamic);
+        expect(getBars.mock.calls.slice(barRequests)).toEqual(
+            getBars.mock.calls.slice(0, barRequests)
+        );
+        expect(`${handoff.system}${handoff.prompt}`).toContain('Rule D.');
+        expect(handoff.prompt).toContain('## Market Events');
+        expect(
+            completeAnalysisHandoff(handoff.state, ANSWER_TEXT, {
+                tierContext: MEMBER,
+            })
+        ).toEqual({ ...generated, kind: 'technical' });
+    });
+
+    it('keeps backticks inside a string field', async () => {
+        const { state } = await prepare();
+        const summary = '앞 ``` x ``` 뒤';
+        const completed = completeAnalysisHandoff(
+            state,
+            JSON.stringify({ ...completeAnswer, summary }),
+            { tierContext: MEMBER }
+        );
+        expect(completed).toMatchObject({
+            status: 'done',
+            unfilteredResult: { summary },
+        });
+    });
+
+    it('refuses a reply whose arrays hold only empty entries', async () => {
+        const { state } = await prepare();
+        const reply = {
+            ...completeAnswer,
+            summary: ' ',
+            keyLevels: { support: [{}], resistance: [{}] },
+            priceTargets: {
+                bullish: { targets: [{}], condition: '' },
+                bearish: { targets: [{}], condition: '' },
+            },
+            patternSummaries: [{}],
+            strategyResults: [{}],
+            candlePatterns: [{}],
+            trendlines: [{}],
+        };
+        expect(completeAnalysisHandoff(state, JSON.stringify(reply))).toEqual({
+            status: 'invalid_answer',
+            reason: expect.stringContaining('holds no analysis'),
+        });
     });
 });

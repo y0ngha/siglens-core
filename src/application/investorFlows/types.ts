@@ -1,4 +1,5 @@
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { InvestorFlowsDataProvider } from '@/domain/ports/investorFlowsDataProvider';
@@ -136,3 +137,35 @@ export type RunInvestorFlowsAnalysisResult =
     | RunInvestorFlowsAnalysisMissNoTrigger
     | RunInvestorFlowsAnalysisNoData
     | RunInvestorFlowsAnalysisFetchError;
+
+/** Options of `prepareInvestorFlowsHandoff`: the `runInvestorFlowsAnalysis` options that shape the prompt. */
+export type InvestorFlowsHandoffOptions = Pick<
+    RunInvestorFlowsAnalysisOptions,
+    | 'symbol'
+    | 'dataProvider'
+    | 'locale'
+    | 'includeFinraData'
+    | 'includeExchangeLists'
+    | 'squeezeContext'
+>;
+
+/** An investor-flows analysis stopped right before the model call. */
+export interface InvestorFlowsHandoff extends PromptHandoff {
+    /** The scorecard the prompt states, so the caller can render the same numbers. */
+    scorecard: InvestorFlowsScorecard;
+}
+
+/** Result of `prepareInvestorFlowsHandoff`. */
+export type PrepareInvestorFlowsHandoffResult =
+    | InvestorFlowsHandoff
+    | RunInvestorFlowsAnalysisNoData
+    | RunInvestorFlowsAnalysisFetchError;
+
+/** An investor-flows reply finished by `completeAnalysisHandoff`. */
+export interface InvestorFlowsHandoffDone {
+    status: 'done';
+    kind: 'investorFlows';
+    result: InvestorFlowsAnalysisResponse;
+    /** The scorecard the analysis interpreted. */
+    scorecard: InvestorFlowsScorecard;
+}

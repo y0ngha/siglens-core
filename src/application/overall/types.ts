@@ -3,6 +3,7 @@ import type { KrxTickTable } from '@/domain/analysis/krxTick';
 import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
 import type { UserApiKeyRequiredError } from '@/application/byok/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type {
     SubmitAnalysisOptions,
     SubmitAnalysisErrorResult,
@@ -35,6 +36,7 @@ import type {
     FinancialsScorecard,
     FundamentalAnalysisResponse,
     InvestorFlowsScorecard,
+    MarketSessionSpec,
     ModelId,
     NewsAnalysisResponse,
     NewsInstrumentKind,
@@ -877,3 +879,66 @@ export type PollOverallAnalysisResult =
     | { status: 'processing' }
     | { status: 'done'; result: OverallAnalysisResponse }
     | { status: 'error'; error: string };
+
+// ─────────────────────────────────────────
+// Handoff (the consumer's own model writes the reply)
+// ─────────────────────────────────────────
+
+/**
+ * Options of `prepareOverallHandoff`: the finished axis results, and what
+ * `runOverallAnalysis` reads once its axes are resolved.
+ */
+export interface OverallHandoffOptions extends Pick<
+    RunOverallAnalysisOptions,
+    | 'symbol'
+    | 'companyName'
+    | 'timeframe'
+    | 'tier'
+    | 'tierConfig'
+    | 'locale'
+    | 'currency'
+    | 'krxTickTable'
+    | 'assetClass'
+    | 'priorAnalyses'
+    | 'marketContext'
+    | 'financialsScorecard'
+    | 'investorFlowsScorecard'
+    | 'now'
+> {
+    /**
+     * OI snapshot staleness marker, as `RunOverallAnalysisOptions.optionsOiStale`: a caveat in
+     * the prompt and `optionsOiStale: true` on the result. Omitted means `false`.
+     * `runOverallAnalysis` does not derive it either; it is the caller's call. To mark a
+     * snapshot captured outside the U.S. regular session, pass
+     * `!isEtRegularSessionOpen(new Date(snapshot.capturedAt))`.
+     */
+    optionsOiStale?: boolean;
+    /** The technical analysis, unfiltered (`AnalysisHandoffDone.unfilteredResult` or `runAnalysis`'s). */
+    technical: AnalysisResponse;
+    /** The fundamental analysis, or `null` when the axis is absent (crypto). */
+    fundamental: FundamentalAnalysisResponse | null;
+    /** The news analysis, or `null` when there is no news. */
+    news: NewsAnalysisResponse | null;
+    /** The options analysis, or `null` when there is no usable options data. */
+    options: OptionsAnalysisResponse | null;
+    /** Market data provider for the daily Fear & Greed and prior-analysis bars. Always read. */
+    marketDataProvider: MarketDataProvider;
+    /** Trading session, as `RunOverallAnalysisOptions.technical.session`. */
+    session?: MarketSessionSpec;
+    /** Provider symbol when it differs from `symbol`. */
+    fmpSymbol?: string;
+}
+
+/** An overall analysis stopped right before the model call. */
+export type OverallHandoff = PromptHandoff;
+
+/** Result of `prepareOverallHandoff`. */
+export type PrepareOverallHandoffResult =
+    OverallHandoff | SubmitOverallAnalysisError;
+
+/** An overall reply finished by `completeAnalysisHandoff`. */
+export interface OverallHandoffDone {
+    status: 'done';
+    kind: 'overall';
+    result: OverallAnalysisResponse;
+}

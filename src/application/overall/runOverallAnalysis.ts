@@ -6,7 +6,6 @@ import {
     isUserApiKeyGateDenied,
     resolveInFlightKey,
 } from '@/application/byok/gate';
-import { fetchBarsWithIndicators } from '@/application/market/barsApi';
 import { buildTimeframeNotAllowedError } from '@/application/market/types';
 import { runAnalysisForOverall } from '@/application/market/runAnalysis';
 import { runFundamentalAnalysis } from '@/application/fundamental/runFundamentalAnalysis';
@@ -18,26 +17,17 @@ import type {
     SubmitOverallAnalysisApiKeyRequiredError,
 } from '@/application/overall/types';
 import {
+    assembleOverallRun,
+    completeOverallRun,
+    isEmptyOverallAnalysis,
+    narrowOverallInputs,
+} from '@/application/overall/overallRun';
+import {
     buildUsageLimitError,
     checkAnalysisUsageAllowed,
     recordAnalysisUsageSafely,
 } from '@/application/usage';
 import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
-import {
-    DEFAULT_ANALYSIS_LOCALE,
-    outputLanguageReminder,
-} from '@/domain/analysis/outputLocale';
-import { aggregateBarsToWeekly } from '@/domain/analysis/aggregateBarsToWeekly';
-import { buildOverallAnalysisPrompt } from '@/domain/analysis/overallPrompt';
-import {
-    OVERALL_RESPONSE_SCHEMA,
-    OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
-} from '@/domain/analysis/responseSchemas';
-import { overallSystemPrompt } from '@/domain/analysis/systemPrompt';
-import {
-    computeFearGreedIndex,
-    fearGreedInputs,
-} from '@/domain/indicators/fearGreed';
 import { isByokOnly } from '@/domain/keyRouting';
 import { pickNearestExpiration } from '@/domain/options/pickNearestExpiration';
 import { DEFAULT_TIER, isTimeframeAllowed, TIER_CONFIG } from '@/domain/tier';
@@ -45,7 +35,6 @@ import type {
     ActiveModelId,
     AnalysisResponse,
     AssembledPromptRecord,
-    Bar,
     FundamentalAnalysisResponse,
     OptionsAnalysisResponse,
     OverallAnalysisResponse,
@@ -55,10 +44,8 @@ import { DEEPSEEK_V4_1_FLASH_MODEL } from '@/application/chat/constants';
 import {
     buildOverallCacheKey,
     buildOverallPeekCacheKey,
-    narrowPriorAnalysesForCacheKey,
     OVERALL_CACHE_TTL_SECONDS,
 } from '@/infrastructure/cache/config';
-import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import {
     analysisSeed,
@@ -529,41 +516,22 @@ export async function runOverallAnalysis(
     // ── 7. Hash combined inputs and check overall cache ──
     const stableTechnical = stripVolatileTechnicalFields(technicalData);
     const stableOptions = stripVolatileOptionsFields(optionsData);
-    // Stage 1 of the two-stage prior-analysis narrowing (see
-    // `narrowPriorAnalysesForCacheKey`'s doc). Unlike the technical axis
-    // (`runAnalysis.ts`), the overall axis has no dedicated
-    // `historyFingerprint` parameter on its cache-key builder —
-    // `buildOverallCacheKey` already takes a caller-computed `inputHash`, so
-    // the fingerprint folds into the SAME object literal below (`ph` key)
-    // instead of a new key-builder parameter. `occurredAt` (this request's
-    // resolved reference time — `options.now ?? usage?.occurredAt ?? new
-    // Date()`, computed once at the top of this function) is reused here
-    // rather than a fresh `new Date()`, and reused again unchanged for the
-    // `buildOverallAnalysisPrompt` call in step 9 via `priorAnalysisCandidates`
-    // — one `narrowPriorAnalysesForCacheKey` call feeds both the key and the
-    // prompt, so they cannot disagree about which entries are "in the window".
+    // `occurredAt` (this request's resolved reference time) is the one instant both the
+    // prior-analysis window and the market-context block are cut from, so the key and the
+    // prompt cannot disagree about which entries are inside.
     const {
-        candidates: priorAnalysisCandidates,
-        fingerprint: historyFingerprint,
-    } = narrowPriorAnalysesForCacheKey(
-        options.priorAnalyses ?? [],
-        OVERALL_CACHE_TTL_SECONDS,
-        occurredAt,
-        // The overall window is a day, so with a session it starts at the last
-        // session boundary — the same spec the technical axis expires on.
-        technicalOptions.session
-    );
-    // Rendered once from the same reference instant as the prior-analysis window: the digest of
-    // this block joins the input hash, and the same text goes into the prompt below. `undefined`
-    // (no context, nothing inside the window) drops out of `JSON.stringify`, so the hash is the
-    // one a run without the option computes.
-    const { block: marketContextBlock, fingerprint: marketContextFingerprint } =
-        prepareAnalysisMarketContext(options.marketContext, {
-            kind: 'overall',
-            now: occurredAt,
-            timeframe,
-            assetClass,
-        });
+        priorAnalysisCandidates,
+        historyFingerprint,
+        marketContextBlock,
+        marketContextFingerprint,
+    } = narrowOverallInputs({
+        priorAnalyses: options.priorAnalyses,
+        marketContext: options.marketContext,
+        timeframe,
+        assetClass,
+        session: technicalOptions.session,
+        now: occurredAt,
+    });
     const inputHash = hashAnalysisInput(
         JSON.stringify({
             t: stableTechnical,
@@ -610,136 +578,30 @@ export async function runOverallAnalysis(
         );
     }
 
-    const fmpSymbol = technicalOptions.fmpSymbol;
-
-    // 8b. Bars for the prior-analysis section (`buildOverallAnalysisPrompt`'s
-    // `bars` param). This function does not otherwise hold the subject
-    // symbol's bars at the OVERALL timeframe.
-    //
-    // Gated on there being candidates to render. `fetchBarsWithIndicators` is
-    // a pass-through to `provider.getBars()` with NO caching inside core —
-    // whether it is a cheap repeat call is a property of the injected
-    // `MarketDataProvider`, which core cannot assume. Without this gate every
-    // overall cache miss would pay a bar fetch plus a full
-    // `calculateIndicators` pass whose indicators are then discarded, even
-    // though no consumer supplies `priorAnalyses` yet.
-    //
-    // The Fear & Greed snapshot always needs the DAILY series, whatever the
-    // overall request's own timeframe is. Held as one promise so the
-    // prior-analysis path can share it: on a '1Day' overall request the two
-    // fetches would otherwise carry byte-identical arguments and, since
-    // `fetchBarsWithIndicators` does not cache, pay for the same upstream call
-    // and the same `calculateIndicators` pass twice.
-    //
-    // Failure is logged HERE, once, rather than in each derived promise's own
-    // catch. When the two share this promise a single upstream failure would
-    // otherwise print two console lines for one cause, which reads like two
-    // independent incidents. Both derived paths still degrade independently
-    // below — Fear & Greed to `null`, prior-analysis bars to `undefined` —
-    // so neither can fail the overall analysis.
-    const dailyBarsPromise = fetchBarsWithIndicators(
-        marketDataProvider,
-        symbol,
-        '1Day',
-        fmpSymbol
-    ).catch(error => {
-        console.error(
-            '[RunOverallAnalysis] Daily bars fetch failed; proceeding without sentiment, and without prior-analysis context when the request timeframe is 1Day:',
-            error
-        );
-        return null;
-    });
-
-    const fearGreedPromise = dailyBarsPromise
-        .then(d => {
-            if (d === null) return null;
-            const input = fearGreedInputs(d);
-            return computeFearGreedIndex(input.bars, input.buySellVolume);
-        })
-        // Guards the COMPUTE step, not the fetch — that already logged above.
-        // Before the two paths shared one promise, fetch and compute sat in a
-        // single chain under one `catch`; splitting them left the compute step
-        // unprotected, so a throw inside `computeFearGreedIndex` would reject
-        // `Promise.all` and fail the whole overall analysis. Nothing in that
-        // call throws today, but the comment above promises Fear & Greed
-        // degrades to `null` no matter what, and the code has to actually
-        // honour that rather than rely on a callee never changing.
-        .catch(error => {
-            console.error(
-                '[RunOverallAnalysis] FearGreed computation failed; proceeding without sentiment:',
-                error
-            );
-            return null;
-        });
-
-    const loadPriorAnalysisBars = (): Promise<Bar[] | undefined> => {
-        if (priorAnalysisCandidates.length === 0)
-            return Promise.resolve(undefined);
-        if (timeframe === '1Day') return dailyBarsPromise.then(d => d?.bars);
-        if (timeframe === '1Week') {
-            // The weekly series is built from the daily history this run already
-            // holds, so a weekly overall request needs no second fetch either.
-            // Without `fearGreedBars` the standard daily window yields fewer weeks.
-            return dailyBarsPromise.then(d =>
-                d === null
-                    ? undefined
-                    : aggregateBarsToWeekly(d.fearGreedBars ?? d.bars)
-            );
-        }
-        return fetchBarsWithIndicators(
-            marketDataProvider,
-            symbol,
-            timeframe,
-            fmpSymbol
-        )
-            .then(d => d.bars)
-            .catch(error => {
-                console.error(
-                    '[RunOverallAnalysis] Prior-analysis bars fetch failed; proceeding without prior-analysis context:',
-                    error
-                );
-                return undefined;
-            });
-    };
-    const priorAnalysisBarsPromise = loadPriorAnalysisBars();
-
-    const [fearGreed, priorAnalysisBars] = await Promise.all([
-        fearGreedPromise,
-        priorAnalysisBarsPromise,
-    ]);
-
     // ── 9. Build overall prompt ──
     const optionsOiStale = options.optionsOiStale ?? false;
-    const locale = options.locale ?? DEFAULT_ANALYSIS_LOCALE;
-    const { stable, dynamic } = buildOverallAnalysisPrompt(
-        symbol,
-        companyName,
-        technicalData,
-        fundamentalData,
-        newsData,
-        timeframe,
-        fearGreed ?? undefined,
-        optionsData,
-        optionsOiStale,
-        options.financialsScorecard,
-        options.assetClass ?? 'equity',
-        locale,
-        priorAnalysisBars,
-        priorAnalysisCandidates,
-        options.currency,
-        options.investorFlowsScorecard,
-        options.krxTickTable,
-        marketContextBlock
+    const { system, stable, prompt, responseSchema } = await assembleOverallRun(
+        {
+            symbol,
+            companyName,
+            technical: technicalData,
+            fundamental: fundamentalData,
+            news: newsData,
+            options: optionsData,
+            timeframe,
+            marketDataProvider,
+            fmpSymbol: technicalOptions.fmpSymbol,
+            priorAnalysisCandidates,
+            marketContextBlock,
+            optionsOiStale,
+            financialsScorecard: options.financialsScorecard,
+            investorFlowsScorecard: options.investorFlowsScorecard,
+            assetClass,
+            locale: options.locale,
+            currency: options.currency,
+            krxTickTable: options.krxTickTable,
+        }
     );
-    // Design C: `stable` is always '' for the overall builder (no skills catalog),
-    // so system stays the base persona unchanged.
-    const system = stable
-        ? `${overallSystemPrompt(locale)}\n\n${stable}`
-        : overallSystemPrompt(locale);
-    // 출력 언어를 **마지막 지시**로 한 번 더 못 박는다 — 유저 프롬프트의 필드
-    // 설명은 언어를 `Korean`으로 적어 둔 곳이 많아 그것만으로는 뒤집히지 않는다.
-    // 기본 로케일(ko)에서는 빈 문자열이라 프롬프트 바이트가 예전과 같다.
-    const prompt = `${dynamic}${outputLanguageReminder(locale)}`;
 
     // Resolve the callable model (overall uses the same sentinel logic as runAnalysis)
     const callModelId: ActiveModelId = isActiveModelId(modelId)
@@ -777,10 +639,7 @@ export async function runOverallAnalysis(
                 signal,
                 fallbackOnProviderFailure: options.providerFallback,
                 system,
-                responseSchema:
-                    options.investorFlowsScorecard === undefined
-                        ? OVERALL_RESPONSE_SCHEMA
-                        : OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA,
+                responseSchema,
                 seed: analysisSeed(`${system}\n\n${prompt}`),
                 reasoning,
                 correlationId: `${symbol}:overall`,
@@ -797,20 +656,9 @@ export async function runOverallAnalysis(
     );
 
     // ── 11. Normalize and cache ──
-    const normalized = normalizeOverallAnalysisResponse(JSON.parse(raw), {
-        optionsOiStale,
-    });
-    // `analyzedAt` marks when THIS result was produced, so a peek/cache hit
-    // can report its age — mirrors
-    // `runAnalysis.ts`'s `analyzedAt` on the technical axis. A fresh clock
-    // read here (not the request-start `occurredAt`) because the LLM call
-    // above can take up to the poll timeout.
-    const result: OverallAnalysisResponse = {
-        ...normalized,
-        analyzedAt: new Date().toISOString(),
-    };
+    const result = completeOverallRun(JSON.parse(raw), { optionsOiStale });
 
-    if (result.headlineKo === '' && result.scenarios.length === 0) {
+    if (isEmptyOverallAnalysis(result)) {
         console.warn('[RunOverallAnalysis] Empty overall analysis', { symbol });
     }
 

@@ -124,3 +124,47 @@ export type LockClaim =
     | { kind: 'owned'; token: string }
     | { kind: 'contended' }
     | { kind: 'failOpen' };
+
+/** @internal The analyses that can be handed off to a consumer's own model. */
+export type AnalysisHandoffKind =
+    | 'technical'
+    | 'news'
+    | 'options'
+    | 'fundamental'
+    | 'financials'
+    | 'congress'
+    | 'investorFlows'
+    | 'overall';
+
+/**
+ * An analysis stopped right before the model call, for a consumer whose own model writes the
+ * reply. Send `system`, `prompt` and `responseSchema` to that model, keep `state`, and pass
+ * both the state and the reply to `completeAnalysisHandoff`.
+ */
+export interface PromptHandoff {
+    status: 'ready';
+    /** The system message the run function would send. */
+    system: string;
+    /** The user message the run function would send. */
+    prompt: string;
+    /** JSON schema the reply must follow. */
+    responseSchema: Readonly<Record<string, unknown>>;
+    /** Prompt-template generation, so stored handoffs can be grouped. */
+    promptVersion: string;
+    /**
+     * Opaque string `completeAnalysisHandoff` needs. Keep it on the server: it is trusted as
+     * is, so a caller that could edit it could change the computed parts of the analysis.
+     */
+    state: string;
+}
+
+/** The reply cannot be used; `reason` says why and the same state takes a corrected one. */
+export interface HandoffAnswerRejected {
+    status: 'invalid_answer';
+    reason: string;
+}
+
+/** The state cannot be finished by this version; prepare a new handoff. */
+export interface HandoffStaleState {
+    status: 'stale_state';
+}

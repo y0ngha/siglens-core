@@ -18,17 +18,16 @@ import {
 import type {
     RunOptionsAnalysisResult,
     SubmitOptionsAnalysisLimitError,
-    SubmitOptionsAnalysisNoChainsError,
     SubmitOptionsAnalysisOptions,
 } from '@/application/options/types';
-import { normalizeOptionsAnalysisResponse } from '@/domain/analysis/normalizeOptions';
 import {
-    DEFAULT_ANALYSIS_LOCALE,
-    outputLanguageReminder,
-} from '@/domain/analysis/outputLocale';
-import { buildOptionsAnalysisPrompt } from '@/domain/options/optionsPrompt';
+    assembleOptionsRun,
+    completeOptionsRun,
+    isEmptyOptionsAnalysis,
+    resolveUsableChains,
+} from '@/application/options/optionsRun';
+import { normalizeOptionsAnalysisResponse } from '@/domain/analysis/normalizeOptions';
 import { OPTIONS_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
-import { optionsSystemPrompt } from '@/domain/analysis/systemPrompt';
 import { isActiveModelId } from '@/domain/analysis/modelSpecs';
 import { DEFAULT_TIER, TIER_CONFIG } from '@/domain/tier';
 import {
@@ -36,7 +35,6 @@ import {
     OPTIONS_CACHE_TTL_SECONDS,
 } from '@/infrastructure/cache/config';
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
-import { sanitizeOptionsChain } from '@/domain/options/sanitizeOptionsChain';
 import type {
     ActiveModelId,
     OptionsAnalysisResponse,
@@ -123,32 +121,8 @@ export async function runOptionsAnalysis(
     const occurredAt = options.now ?? usage?.occurredAt ?? new Date();
 
     // ── 1. No-chains guard (before cache) ──
-    const usableChains = snapshot.chains
-        .map(c => sanitizeOptionsChain(c))
-        .filter((c): c is NonNullable<typeof c> => c !== null);
-
-    if (usableChains.length === 0) {
-        const noChainsError: SubmitOptionsAnalysisNoChainsError = {
-            status: 'no_chains_error',
-            code: 'no_options_chains',
-            error: 'snapshot has no usable options chains',
-        };
-        return noChainsError;
-    }
-
-    if (expirationDate !== 'all') {
-        const hasTarget = usableChains.some(
-            c => c.expirationDate === expirationDate
-        );
-        if (!hasTarget) {
-            const noChainsError: SubmitOptionsAnalysisNoChainsError = {
-                status: 'no_chains_error',
-                code: 'no_options_chains',
-                error: `expiration ${expirationDate} not present in snapshot`,
-            };
-            return noChainsError;
-        }
-    }
+    const chains = resolveUsableChains(snapshot, expirationDate);
+    if (chains.status === 'no_chains_error') return chains;
 
     // ── 2. Hash snapshot → build cache key → check cache ──
     // Cache check runs BEFORE the BYOK gate and usage limit so a cached result
@@ -218,23 +192,13 @@ export async function runOptionsAnalysis(
     }
 
     // ── 5. Build prompt, call LLM, normalise, cache, return ──
-    const locale = options.locale ?? DEFAULT_ANALYSIS_LOCALE;
-    const { stable, dynamic } = buildOptionsAnalysisPrompt({
-        expirationDate,
+    const { system, prompt } = assembleOptionsRun({
         companyName,
-        snapshot: { ...snapshot, chains: usableChains },
-        locale,
+        expirationDate,
+        snapshot,
+        usableChains: chains.usableChains,
+        locale: options.locale,
     });
-    // Design C: the always-on skill digest (`stable`) folds into SYSTEM.
-    // This builder has no skills catalog, so `stable` is always '' and
-    // `system` stays the base persona unchanged.
-    const system = stable
-        ? `${optionsSystemPrompt(locale)}\n\n${stable}`
-        : optionsSystemPrompt(locale);
-    // 출력 언어를 **마지막 지시**로 한 번 더 못 박는다 — 유저 프롬프트의 필드
-    // 설명은 언어를 `Korean`으로 적어 둔 곳이 많아 그것만으로는 뒤집히지 않는다.
-    // 기본 로케일(ko)에서는 빈 문자열이라 프롬프트 바이트가 예전과 같다.
-    const prompt = `${dynamic}${outputLanguageReminder(locale)}`;
 
     // callModelId resolves the actual ActiveModelId for the AI call.
     const callModelId: ActiveModelId = isActiveModelId(modelId)
@@ -272,16 +236,12 @@ export async function runOptionsAnalysis(
     // Inline post-processing. No job queue involved.
     // normalizeOptionsAnalysisResponse never throws — every field has a fallback.
     const rawResult = JSON.parse(raw) as unknown;
-    const result: OptionsAnalysisResponse = normalizeOptionsAnalysisResponse(
+    const result: OptionsAnalysisResponse = completeOptionsRun(
         rawResult,
         occurredAt
     );
 
-    if (
-        result.summary === '' &&
-        result.perExpiration.length === 0 &&
-        result.signals.length === 0
-    ) {
+    if (isEmptyOptionsAnalysis(result)) {
         console.warn(`${LOG_PREFIX} Empty options analysis`, { symbol });
     }
 

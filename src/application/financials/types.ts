@@ -1,6 +1,7 @@
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
 import type { UserApiKeyRequiredError } from '@/application/byok/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type {
     AnalysisLimitError,
     AnalysisUsageOptions,
@@ -204,3 +205,30 @@ export type RunFinancialsAnalysisResult =
     | SubmitFinancialsAnalysisLimitError
     | SubmitFinancialsAnalysisFetchError
     | SubmitFinancialsAnalysisApiKeyRequiredError;
+
+// ─────────────────────────────────────────
+// Handoff (the consumer's own model writes the reply)
+// ─────────────────────────────────────────
+
+/** Options of `prepareFinancialsHandoff`: the `runFinancialsAnalysis` options that shape the prompt. */
+export type FinancialsHandoffOptions = Pick<
+    SubmitFinancialsAnalysisOptions,
+    'symbol' | 'dataProvider' | 'tier' | 'period' | 'limit' | 'locale'
+>;
+
+/** A financials analysis stopped right before the model call. */
+export interface FinancialsHandoff extends PromptHandoff {
+    /** The skill catalog failed to load, so the prompt carries fewer instructions. */
+    skillsDegraded: boolean;
+}
+
+/** Result of `prepareFinancialsHandoff`. */
+export type PrepareFinancialsHandoffResult =
+    FinancialsHandoff | SubmitFinancialsAnalysisFetchError;
+
+/** A financials reply finished by `completeAnalysisHandoff`. */
+export interface FinancialsHandoffDone {
+    status: 'done';
+    kind: 'financials';
+    result: FinancialsAnalysisResponse;
+}

@@ -31,6 +31,13 @@ export {
     completeAnalysisHandoff,
     prepareAnalysisHandoff,
 } from './application/market/analysisHandoff';
+export { prepareNewsHandoff } from './application/news/newsHandoff';
+export { prepareOptionsHandoff } from './application/options/optionsHandoff';
+export { prepareFundamentalHandoff } from './application/fundamental/fundamentalHandoff';
+export { prepareFinancialsHandoff } from './application/financials/financialsHandoff';
+export { prepareCongressHandoff } from './application/congress/congressHandoff';
+export { prepareInvestorFlowsHandoff } from './application/investorFlows/investorFlowsHandoff';
+export { prepareOverallHandoff } from './application/overall/overallHandoff';
 export { runBriefing } from './application/market/runBriefing';
 
 // News analysis use-cases
@@ -1186,6 +1193,53 @@ export type {
     SubmitCongressTrendSubmitted,
 } from './application/congress/types';
 export type {
+    HandoffAnswerRejected,
+    HandoffStaleState,
+    PromptHandoff,
+} from './application/analysis/types';
+export type {
+    NewsHandoff,
+    NewsHandoffDone,
+    NewsHandoffOptions,
+    PrepareNewsHandoffResult,
+} from './application/news/types';
+export type {
+    OptionsHandoff,
+    OptionsHandoffDone,
+    OptionsHandoffOptions,
+    PrepareOptionsHandoffResult,
+} from './application/options/types';
+export type {
+    FundamentalHandoff,
+    FundamentalHandoffDone,
+    FundamentalHandoffOptions,
+    PrepareFundamentalHandoffResult,
+} from './application/fundamental/types';
+export type {
+    FinancialsHandoff,
+    FinancialsHandoffDone,
+    FinancialsHandoffOptions,
+    PrepareFinancialsHandoffResult,
+} from './application/financials/types';
+export type {
+    CongressHandoff,
+    CongressHandoffDone,
+    CongressHandoffOptions,
+    PrepareCongressHandoffResult,
+} from './application/congress/types';
+export type {
+    InvestorFlowsHandoff,
+    InvestorFlowsHandoffDone,
+    InvestorFlowsHandoffOptions,
+    PrepareInvestorFlowsHandoffResult,
+} from './application/investorFlows/types';
+export type {
+    OverallHandoff,
+    OverallHandoffDone,
+    OverallHandoffOptions,
+    PrepareOverallHandoffResult,
+} from './application/overall/types';
+export type {
     AnalysisUsageOptions,
     PollAnalysisOptions,
     RunAnalysisResult,
@@ -1195,6 +1249,7 @@ export type {
     PrepareAnalysisHandoffResult,
     CompleteAnalysisHandoffOptions,
     CompleteAnalysisHandoffResult,
+    AnalysisHandoffDone,
     SubmitAnalysisGatedResult,
     SubmitAnalysisMissNoTrigger,
     SubmitAnalysisOptions,

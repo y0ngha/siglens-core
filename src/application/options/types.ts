@@ -1,6 +1,7 @@
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
 import type { UserApiKeyRequiredError } from '@/application/byok/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type {
     AnalysisLimitError,
     AnalysisUsageOptions,
@@ -240,3 +241,27 @@ export type RunOptionsAnalysisResult =
     | SubmitOptionsAnalysisNoChainsError
     | SubmitOptionsAnalysisLimitError
     | SubmitOptionsAnalysisApiKeyRequiredError;
+
+// ─────────────────────────────────────────
+// Handoff (the consumer's own model writes the reply)
+// ─────────────────────────────────────────
+
+/** Options of `prepareOptionsHandoff`: the `runOptionsAnalysis` options that shape the result. */
+export type OptionsHandoffOptions = Pick<
+    SubmitOptionsAnalysisOptions,
+    'symbol' | 'companyName' | 'expirationDate' | 'snapshot' | 'now' | 'locale'
+>;
+
+/** An options analysis stopped right before the model call. */
+export type OptionsHandoff = PromptHandoff;
+
+/** Result of `prepareOptionsHandoff`. */
+export type PrepareOptionsHandoffResult =
+    OptionsHandoff | SubmitOptionsAnalysisNoChainsError;
+
+/** An options reply finished by `completeAnalysisHandoff`. */
+export interface OptionsHandoffDone {
+    status: 'done';
+    kind: 'options';
+    result: OptionsAnalysisResponse;
+}

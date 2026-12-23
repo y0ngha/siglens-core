@@ -5,28 +5,23 @@ import {
 } from '@/application/byok/gate';
 import { dedupeGeneration } from '@/application/analysis/generationLock';
 import { DEEPSEEK_V4_1_FLASH_MODEL } from '@/application/chat/constants';
+import {
+    assembleInvestorFlowsRun,
+    completeInvestorFlowsRun,
+    isEmptyInvestorFlowsAnalysis,
+} from '@/application/investorFlows/investorFlowsRun';
 import type {
-    RunInvestorFlowsAnalysisFetchError,
     RunInvestorFlowsAnalysisOptions,
     RunInvestorFlowsAnalysisResult,
 } from '@/application/investorFlows/types';
 import { normalizeInvestorFlowsAnalysisResponse } from '@/domain/analysis/normalizeInvestorFlows';
-import { buildInvestorFlowsAnalysisPrompt } from '@/domain/analysis/investorFlowsPrompt';
 import { isActiveModelId } from '@/domain/analysis/modelSpecs';
-import {
-    DEFAULT_ANALYSIS_LOCALE,
-    outputLanguageReminder,
-} from '@/domain/analysis/outputLocale';
+import { DEFAULT_ANALYSIS_LOCALE } from '@/domain/analysis/outputLocale';
 import { INVESTOR_FLOWS_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
-import { investorFlowsSystemPrompt } from '@/domain/analysis/systemPrompt';
-import { INVESTOR_FLOWS_AXES } from '@/domain/investorFlows/constants';
-import { evaluateInvestorFlows } from '@/domain/investorFlows/evaluateInvestorFlows';
-import type { InvestorFlowsDataProvider } from '@/domain/ports/investorFlowsDataProvider';
 import { DEFAULT_TIER } from '@/domain/tier';
 import type {
     ActiveModelId,
     InvestorFlowsAnalysisResponse,
-    InvestorFlowsSnapshot,
 } from '@/domain/types';
 import {
     buildInvestorFlowsCacheKey,
@@ -35,28 +30,6 @@ import {
 import { resolveCacheProvider } from '@/application/shared/resolveCacheProvider';
 import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 import { reasoningSeedPart } from '@/infrastructure/skills/sampling';
-
-type SnapshotFetchResult =
-    | { status: 'ok'; snapshot: InvestorFlowsSnapshot | null }
-    | RunInvestorFlowsAnalysisFetchError;
-
-async function fetchSnapshot(
-    dataProvider: InvestorFlowsDataProvider,
-    symbol: string
-): Promise<SnapshotFetchResult> {
-    try {
-        return {
-            status: 'ok',
-            snapshot: await dataProvider.getInvestorFlowsSnapshot(symbol),
-        };
-    } catch (error) {
-        console.error(
-            '[RunInvestorFlowsAnalysis] Provider fetch failed:',
-            error
-        );
-        return { status: 'error', code: 'fetch_failed', error: String(error) };
-    }
-}
 
 /**
  * Run an investor-flows analysis end-to-end: cache lookup → snapshot fetch →
@@ -138,43 +111,16 @@ export async function runInvestorFlowsAnalysis(
     // result is still served keyless), before the snapshot fetch or Redis lock.
     assertByokOnlyKeyPresent(options.keyPolicy, options.userApiKey);
 
-    const fetched = await fetchSnapshot(dataProvider, symbol);
-    if (fetched.status === 'error') return fetched;
-    const { snapshot } = fetched;
-    // `no_data` is not cached (INF-10 trade-off): a symbol without data refetches
-    // its snapshot on every call. The snapshot provider is the consumer's own
-    // cached DB read, so a repeat is cheap, and a negative cache here would
-    // hide data that lands after the next 13F/FINRA ingest. Revisit if the
-    // provider becomes a remote call.
-    if (snapshot === null) return { status: 'no_data' };
-
-    const scorecard = evaluateInvestorFlows(snapshot, {
+    const assembled = await assembleInvestorFlowsRun({
+        symbol,
+        dataProvider,
+        locale,
         includeFinraData,
         includeExchangeLists,
-        ...(options.squeezeContext === undefined
-            ? {}
-            : { squeezeContext: options.squeezeContext }),
+        squeezeContext: options.squeezeContext,
     });
-    // Cost guard: with every axis insufficient there is nothing to interpret.
-    if (INVESTOR_FLOWS_AXES.every(axis => scorecard[axis].score === null)) {
-        return { status: 'no_data' };
-    }
-
-    // Switched-off sources leave the prompt facts too, not only the scorecard.
-    const promptSnapshot: InvestorFlowsSnapshot = {
-        ...snapshot,
-        ...(includeFinraData ? {} : { shortInterest: null, shortVolume: null }),
-        ...(includeExchangeLists ? {} : { thresholdList: null }),
-    };
-    const { dynamic } = buildInvestorFlowsAnalysisPrompt(
-        symbol,
-        promptSnapshot,
-        scorecard,
-        locale
-    );
-    const system = investorFlowsSystemPrompt(locale, scorecard.market);
-    // Restate the output language as the LAST instruction; empty for the default locale.
-    const prompt = `${dynamic}${outputLanguageReminder(locale)}`;
+    if (assembled.status !== 'ready') return assembled;
+    const { system, prompt, scorecard } = assembled;
 
     const callModelId: ActiveModelId = isActiveModelId(modelId)
         ? modelId
@@ -210,11 +156,9 @@ export async function runInvestorFlowsAnalysis(
         }
     );
 
-    // normalize parses fences/garbage itself; parsing here would let a non-JSON
-    // reply throw past that defence.
-    const result = normalizeInvestorFlowsAnalysisResponse(raw);
+    const result = completeInvestorFlowsRun(raw);
 
-    if (result.summaryKo === '' && result.axisInterpretations.length === 0) {
+    if (isEmptyInvestorFlowsAnalysis(result)) {
         console.warn(
             '[RunInvestorFlowsAnalysis] Empty investor flows (수급) analysis',
             {

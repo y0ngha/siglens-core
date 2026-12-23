@@ -1,5 +1,6 @@
 import type { KeyPolicy } from '@/domain/keyRouting';
 import type { BackgroundTaskOptions, CacheOptions } from '@/application/types';
+import type { PromptHandoff } from '@/application/analysis/types';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import type { CongressTradesProvider } from '@/domain/ports/congressTradesProvider';
 import type { CongressTrendResponse, ModelId, Tier } from '@/domain/types';
@@ -186,3 +187,32 @@ export type RunCongressTrendResult =
     | SubmitCongressTrendMissNoTrigger
     | SubmitCongressTrendNoTrades
     | SubmitCongressTrendFetchError;
+
+// ─────────────────────────────────────────
+// Handoff (the consumer's own model writes the reply)
+// ─────────────────────────────────────────
+
+/** Options of `prepareCongressHandoff`: the `runCongressTrend` options that shape the prompt. */
+export type CongressHandoffOptions = Pick<
+    SubmitCongressTrendOptions,
+    'symbol' | 'dataProvider' | 'tier' | 'limit' | 'locale'
+>;
+
+/** A congress trend analysis stopped right before the model call. */
+export interface CongressHandoff extends PromptHandoff {
+    /** The skill catalog failed to load, so the prompt carries fewer instructions. */
+    skillsDegraded: boolean;
+}
+
+/** Result of `prepareCongressHandoff`. */
+export type PrepareCongressHandoffResult =
+    | CongressHandoff
+    | SubmitCongressTrendNoTrades
+    | SubmitCongressTrendFetchError;
+
+/** A congress trend reply finished by `completeAnalysisHandoff`. */
+export interface CongressHandoffDone {
+    status: 'done';
+    kind: 'congress';
+    result: CongressTrendResponse;
+}
