@@ -38,6 +38,47 @@ export function renderSchedule(
 }
 
 /**
+ * @internal
+ * Printed for a Korean input in place of the earnings and ex-dividend lists when
+ * both are empty. The consumer has no Korean earnings or ex-dividend calendar, so
+ * an empty list means not covered, not none; printed as `(none)` or listed under
+ * "Unavailable data", it led the writer to say nothing was scheduled and the
+ * reviewer to block that sentence on almost every Korean article. The writer and
+ * the reviewer both read this line in the data.
+ */
+export const KR_NO_CALENDAR_LINE =
+    'Earnings and ex-dividend dates: not covered for the Korean market (there is no calendar for them). Write nothing about them: a sentence that says they are or are not scheduled is unsupported, and a schedule paragraph without them is complete.';
+
+/**
+ * @internal
+ * The earnings and ex-dividend part of a schedule section. A Korean input with
+ * both lists empty prints {@link KR_NO_CALENDAR_LINE} instead of the two labelled
+ * lists; any other input prints them as before.
+ *
+ * @param market - The input's market; absent means `'us'`.
+ * @param earningsLabel - The label line of the earnings list.
+ * @param earnings - The earnings items.
+ * @param exDividends - The ex-dividend items.
+ * @returns The lines to print.
+ */
+export function renderEarningsAndExDividends(
+    market: MarketWrapInput['market'],
+    earningsLabel: string,
+    earnings: readonly MarketWrapScheduleItem[],
+    exDividends: readonly MarketWrapScheduleItem[]
+): string[] {
+    if (market === 'kr' && earnings.length === 0 && exDividends.length === 0) {
+        return [KR_NO_CALENDAR_LINE];
+    }
+    return [
+        earningsLabel,
+        ...renderSchedule(earnings),
+        'Ex-dividend:',
+        ...renderSchedule(exDividends),
+    ];
+}
+
+/**
  * The rule of the released section travels with the data, printed only when a
  * release is there, so an input without releases renders as it always did.
  */
@@ -423,10 +464,12 @@ export function renderMarketWrapInput(input: MarketWrapInput): string {
         `## Next trading day: ${input.nextSession.dateLabel}`,
         'Economic releases:',
         ...renderSchedule(input.nextSession.economic),
-        'Earnings:',
-        ...renderSchedule(input.nextSession.earnings),
-        'Ex-dividend:',
-        ...renderSchedule(input.nextSession.exDividends),
+        ...renderEarningsAndExDividends(
+            input.market,
+            'Earnings:',
+            input.nextSession.earnings,
+            input.nextSession.exDividends
+        ),
         '',
         ...renderExpectations(input),
         ...renderMissing(input),
