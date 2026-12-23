@@ -804,6 +804,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'aggregateOpenInterest',
         'sanitizeOptionsChain',
         'mapExpirationsToSlots',
+        'pickNearestExpiration',
         'runOptionsAnalysis',
         'buildOutcomeWindow',
         'computeForwardReturns',

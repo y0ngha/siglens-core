@@ -37,7 +37,8 @@ import { loadSkillsCached } from '@/infrastructure/skills/loader';
  * Builds the news analysis prompt without calling a model, for a consumer whose own model
  * writes the reply.
  *
- * The prompt is the one `runNewsAnalysis` sends for the same inputs. No cache is read or
+ * The prompt is the one `runNewsAnalysis` sends for the same inputs. An article without a
+ * `card` is printed with its original text and a rule on judging it. No cache is read or
  * written, no usage is recorded and no AI key is needed. Finish the reply with
  * `completeAnalysisHandoff`.
  *

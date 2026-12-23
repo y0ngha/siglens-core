@@ -1373,6 +1373,7 @@ export type {
     EarningsCalendarItem,
     EarningsReport,
     EnrichedNewsItem,
+    NewsPromptItem,
     DonchianChannelResult,
     ComputeFearGreedOptions,
     FearGreedConfidence,
@@ -1684,6 +1685,7 @@ export type { OptionsDataProvider } from './domain/ports/optionsDataProvider';
 //     distribution).
 //   - sanitizeOptionsChain: chain-level data-quality gate called by
 //     OptionsDataProvider implementations (which live in consumer apps).
+//   - pickNearestExpiration: the expiration runOverallAnalysis gives its options axis
 //   - mapExpirationsToSlots: pairs provider expirations to the EXPIRATION_SLOTS
 //     chip table.
 //
@@ -1694,6 +1696,7 @@ export { summarizeChainForLlm } from './domain/options/summarizeChainForLlm';
 export { aggregateOpenInterest } from './domain/options/aggregateOpenInterest';
 export { sanitizeOptionsChain } from './domain/options/sanitizeOptionsChain';
 export { mapExpirationsToSlots } from './domain/options/expirationSlots';
+export { pickNearestExpiration } from './domain/options/pickNearestExpiration';
 
 // Options analysis — application use-cases (submit + poll + run, cache key builder)
 export { runOptionsAnalysis } from './application/options';

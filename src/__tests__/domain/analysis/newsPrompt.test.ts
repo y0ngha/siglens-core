@@ -10,6 +10,7 @@ import type {
     EarningsCalendarItem,
     EconomicCalendarEvent,
     EnrichedNewsItem,
+    NewsPromptItem,
     Skill,
 } from '@/domain/types';
 import newsPromptPreMacroCalendarGolden from './fixtures/newsPromptPreMacroCalendar.golden.json';
@@ -36,14 +37,14 @@ vi.mock('@/domain/analysis/selectSkills', async importOriginal => {
 // only the last, 6-arg overload).
 function buildNewsAnalysisPrompt(
     symbol: string,
-    news: ReadonlyArray<EnrichedNewsItem>,
+    news: ReadonlyArray<NewsPromptItem>,
     upcomingCalendar: readonly EarningsCalendarItem[],
     skills: readonly Skill[]
 ): string;
 function buildNewsAnalysisPrompt(
     symbol: string,
     companyName: string,
-    news: ReadonlyArray<EnrichedNewsItem>,
+    news: ReadonlyArray<NewsPromptItem>,
     upcomingCalendar: readonly EarningsCalendarItem[],
     skills: readonly Skill[]
 ): string;
@@ -51,14 +52,14 @@ function buildNewsAnalysisPrompt(
     ...args:
         | [
               string,
-              ReadonlyArray<EnrichedNewsItem>,
+              ReadonlyArray<NewsPromptItem>,
               readonly EarningsCalendarItem[],
               readonly Skill[],
           ]
         | [
               string,
               string,
-              ReadonlyArray<EnrichedNewsItem>,
+              ReadonlyArray<NewsPromptItem>,
               readonly EarningsCalendarItem[],
               readonly Skill[],
           ]
@@ -301,6 +302,52 @@ describe('buildNewsAnalysisPrompt', () => {
         );
         expect(prompt).toContain('### Catalyst Lens [Low Confidence]');
         expect(prompt).toContain('news body');
+    });
+});
+
+describe('articles no model has labelled', () => {
+    const { card: _card, ...FRESH } = NEWS_ITEM_1;
+    const build = (news: readonly NewsPromptItem[]) =>
+        buildNewsAnalysisPrompt(TEST_SYMBOL, news, [], []);
+    const RULE = 'An article marked NOT LABELLED';
+
+    it('prints the original text and says how to read it', () => {
+        const prompt = build([
+            { ...FRESH, bodyEn: 'Orders rose', bodyTruncated: true },
+        ]);
+        expect(prompt).toContain(
+            '    NOT LABELLED\n    Text [EXCERPT — cut off]: Orders rose'
+        );
+        expect(prompt).toContain(`${RULE} comes straight from a news feed.`);
+        expect(prompt).toContain(`whether it is about ${TEST_SYMBOL}`);
+        expect(prompt).toContain('article summaries, article texts, card');
+        expect(prompt).not.toContain('undefined');
+    });
+
+    it.each([null, '  '])(
+        'says so when only a headline exists (%j)',
+        bodyEn => {
+            expect(build([{ ...FRESH, bodyEn }])).toContain(
+                'Text: none, headline only'
+            );
+        }
+    );
+
+    it('leaves the prompt of labelled articles as it was', () => {
+        const prompt = build([NEWS_ITEM_1, NEWS_ITEM_2]);
+        expect(prompt).not.toContain('NOT LABELLED');
+        expect(prompt).toContain(
+            'using ONLY the provided article summaries, card metadata, and earnings calendar.'
+        );
+    });
+
+    it('tallies the labelled articles only and counts the rest', () => {
+        expect(formatSentimentTally([FRESH, NEWS_ITEM_2])).toBe(
+            'Sentiment tally: 0 bullish / 1 bearish / 0 neutral (high impact: 0 bullish / 1 bearish); labelled articles: 1, not labelled: 1'
+        );
+        expect(formatSentimentTally([FRESH])).toBe(
+            'Sentiment tally: none, no article is labelled'
+        );
     });
 });
 

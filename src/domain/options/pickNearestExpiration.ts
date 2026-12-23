@@ -4,7 +4,7 @@ import type { OptionsSnapshot } from '@/domain/types';
 const PREFERRED_MIN_DAYS = 3;
 
 /**
- * @internal Pick the nearest expiration that's ≥ `now + 3 days` to avoid
+ * Pick the nearest expiration that's ≥ `now + 3 days` to avoid
  * 0DTE/near-expiry noise (gamma blow-ups, single-event distortions). If every
  * available expiration is within 3 days, fall back to the earliest one ≥
  * `now`. Returns null when no future expiration exists (NoChains-like edge).
@@ -14,8 +14,12 @@ const PREFERRED_MIN_DAYS = 3;
  * branch. Each expirationDate is parsed exactly once (map cache) — we do not
  * re-call `Date.parse` inside the subsequent filter/find passes.
  *
- * Used only by the overall dependency resolver; not re-exported from the
- * package public surface.
+ * This is the expiration `runOverallAnalysis` gives its options axis. A consumer that looks
+ * that analysis up in the cache must ask for the same one.
+ *
+ * @param snapshot - Options snapshot whose chains are sorted by expiration.
+ * @param now - The instant to count days from.
+ * @returns The expiration date, or `null` when none is left.
  */
 export function pickNearestExpiration(
     snapshot: OptionsSnapshot,

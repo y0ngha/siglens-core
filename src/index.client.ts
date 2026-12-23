@@ -615,6 +615,7 @@ export type {
     EarningsCalendarItem,
     EarningsReport,
     EnrichedNewsItem,
+    NewsPromptItem,
     ComputeFearGreedOptions,
     FearGreedConfidence,
     FearGreedFactor,

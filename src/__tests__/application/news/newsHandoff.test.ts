@@ -55,7 +55,10 @@ const newsSkill: Skill = {
     gating: { tier: 'always_on' },
 };
 
-const OPTIONS: NewsHandoffOptions = {
+/** Every article labelled, so the same options also drive `runNewsAnalysis`. */
+type LabelledOptions = NewsHandoffOptions & { news: EnrichedNewsItem[] };
+
+const OPTIONS: LabelledOptions = {
     symbol: 'AAPL',
     companyName: 'Apple Inc.',
     tier: 'member',
@@ -139,6 +142,37 @@ describe('news handoff', () => {
             skillsDegraded: true,
         });
         expect(mockCallAnalysisAi).not.toHaveBeenCalled();
+    });
+
+    it('takes fresh articles no model has labelled and cites them by their number', async () => {
+        const { card: _card, ...fresh } = item(
+            'c',
+            'Yonhap',
+            '2026-12-22T10:00:00Z'
+        );
+        const handoff = await prepare({
+            ...OPTIONS,
+            news: [fresh, ...OPTIONS.news],
+        });
+        expect(handoff.prompt).toContain(
+            '[1] Apple news c\n    Source: Yonhap | Published: 2026-12-22T10:00:00Z (5h ago)\n    NOT LABELLED\n    Text: Body of c.'
+        );
+        const completed = completeAnalysisHandoff(handoff.state, REPLY_TEXT);
+        if (completed.status !== 'done' || completed.kind !== 'news')
+            throw new Error('expected done');
+        // `[#1]` now names the fresh article, `[#2]` the first labelled one.
+        expect(completed.result.keyEventsKo[0]).toContain('Reuters');
+        expect(completed.result.keyEventsKo[1]).toContain('Yonhap');
+        // The sentiment the reply left out comes from the labelled articles.
+        expect(completed.result.overallSentiment).toBe('bullish');
+    });
+
+    it('falls back to a neutral sentiment when no article is labelled', async () => {
+        const { card: _card, ...fresh } = OPTIONS.news[0];
+        const { state } = await prepare({ ...OPTIONS, news: [fresh] });
+        expect(completeAnalysisHandoff(state, REPLY_TEXT)).toMatchObject({
+            result: { overallSentiment: 'neutral' },
+        });
     });
 
     it('returns no_news without loading anything', async () => {
@@ -254,7 +288,7 @@ describe('news handoff', () => {
         });
     });
 
-    const EVERY_OPTION: NewsHandoffOptions = {
+    const EVERY_OPTION: LabelledOptions = {
         ...OPTIONS,
         upcomingCalendar: [
             {

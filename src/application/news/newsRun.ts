@@ -20,9 +20,9 @@ import type {
     CurrencyCode,
     EarningsCalendarItem,
     EconomicCalendarEvent,
-    EnrichedNewsItem,
     NewsAnalysisResponse,
     NewsInstrumentKind,
+    NewsPromptItem,
     NewsSentiment,
     Skill,
     Tier,
@@ -32,7 +32,7 @@ import type {
 export interface AssembleNewsRunInput {
     readonly symbol: string;
     readonly companyName: string;
-    readonly news: ReadonlyArray<EnrichedNewsItem>;
+    readonly news: ReadonlyArray<NewsPromptItem>;
     readonly upcomingCalendar: readonly EarningsCalendarItem[];
     readonly macroCalendar: readonly EconomicCalendarEvent[];
     readonly skills: readonly Skill[];
@@ -120,7 +120,12 @@ export function assembleNewsRun(input: AssembleNewsRunInput): AssembledNewsRun {
                 locale,
                 currency: currency ?? 'USD',
             },
-            fallbackSentiment: deriveNewsOverallSentiment(news) ?? 'neutral',
+            fallbackSentiment:
+                deriveNewsOverallSentiment(
+                    news.flatMap(({ card }) =>
+                        card === undefined ? [] : [{ card }]
+                    )
+                ) ?? 'neutral',
         },
     };
 }
