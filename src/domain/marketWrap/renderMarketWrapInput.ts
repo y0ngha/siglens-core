@@ -378,15 +378,23 @@ function renderEarlierSummaries(input: MarketWrapInput): string[] {
     return lines.length === 0 ? [NONE_LINE] : lines;
 }
 
+/** @internal Printed after an article's header when it was published before the close. */
+export const BEFORE_CLOSE_NOTE =
+    ', before the close (its levels, moves and investor amounts are intraday, not the close)';
+
+function articleHeader(article: MarketWrapArticle): string {
+    return article.publishedLabel === undefined
+        ? `[id: ${article.id}] outlet: ${article.publisher}`
+        : `[id: ${article.id}] outlet: ${article.publisher}, published: ${article.publishedLabel}`;
+}
+
 /** @internal */
 export function renderArticles(
     articles: readonly MarketWrapArticle[]
 ): string[] {
     if (articles.length === 0) return [NONE_LINE];
     return articles.flatMap(article => [
-        article.publishedLabel === undefined
-            ? `[id: ${article.id}] outlet: ${article.publisher}`
-            : `[id: ${article.id}] outlet: ${article.publisher}, published: ${article.publishedLabel}`,
+        `${articleHeader(article)}${article.beforeClose === true ? BEFORE_CLOSE_NOTE : ''}`,
         `title: ${article.title}`,
         `summary: ${article.summary}`,
     ]);
