@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.22.0](https://github.com/y0ngha/siglens-core/compare/v3.21.1...v3.22.0) (2026-12-23)
+
+### Features
+
+* 시간외 봉으로 하는 기술적 분석을 구분하는 옵션 추가 ([#497](https://github.com/y0ngha/siglens-core/issues/497)) ([d05148b](https://github.com/y0ngha/siglens-core/commit/d05148bebba12e30c1905c879db895b744045c79))
+
 ## [3.21.1](https://github.com/y0ngha/siglens-core/compare/v3.21.0...v3.21.1) (2026-12-23)
 
 ### Bug Fixes
