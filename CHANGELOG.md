@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.20.1](https://github.com/y0ngha/siglens-core/compare/v3.20.0...v3.20.1) (2026-12-23)
+
+### Bug Fixes
+
+* 시황 글 검토가 표에 찍힌 수치에 기사 출처를 요구하지 않게 한다 ([#492](https://github.com/y0ngha/siglens-core/issues/492)) ([7d8aef1](https://github.com/y0ngha/siglens-core/commit/7d8aef1e1d2b5e5ec8de83cdae7046242db57e1a))
+* 한국 시황 글은 실적·배당락 일정을 다루지 않는다고 입력에 적는다 ([#494](https://github.com/y0ngha/siglens-core/issues/494)) ([2f83f53](https://github.com/y0ngha/siglens-core/commit/2f83f53700e5ceac95d1355487ccf1115a6af97c))
+
 # [3.20.0](https://github.com/y0ngha/siglens-core/compare/v3.19.0...v3.20.0) (2026-12-22)
 
 ### Features
