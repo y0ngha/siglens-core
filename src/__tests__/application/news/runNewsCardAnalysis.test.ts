@@ -148,6 +148,45 @@ describe('runNewsCardAnalysis', () => {
         });
     });
 
+    describe('잘린 기사의 bodyKo', () => {
+        const cutKorean: NewsItem = {
+            ...testNewsItem,
+            bodyEn: '코스피가 올랐다. 기관은 9,560억원을...',
+            sourceLanguage: 'ko',
+            bodyTruncated: true,
+        };
+
+        it('한국어로 보이는 잘린 한국어 기사는 피드가 준 본문을 그대로 싣는다', async () => {
+            const { result } = await runNewsCardAnalysis({ item: cutKorean });
+
+            expect(result.bodyKo).toBe(cutKorean.bodyEn);
+            expect(result.summaryKo).toBe(mockRawResult.summaryKo);
+        });
+
+        it.each([
+            ['다른 언어로 보일 때', cutKorean, 'en'],
+            [
+                '영어 기사일 때',
+                { ...cutKorean, sourceLanguage: 'en' as const },
+                'ko',
+            ],
+            ['잘리지 않았을 때', { ...cutKorean, bodyTruncated: false }, 'ko'],
+        ] as const)('%s는 모델이 쓴 본문을 싣는다', async (_, item, locale) => {
+            const { result } = await runNewsCardAnalysis({ item, locale });
+
+            expect(result.bodyKo).toBe(mockRawResult.bodyKo);
+        });
+
+        it('다른 언어인데 온전한 문장이 없으면 모델이 쓴 본문을 버린다', async () => {
+            const { result } = await runNewsCardAnalysis({
+                item: { ...cutKorean, bodyEn: '기관은 9,560억원을...' },
+                locale: 'en',
+            });
+
+            expect(result.bodyKo).toBeNull();
+        });
+    });
+
     describe('in-flight 중복 제거', () => {
         it('같은 item.id 동시 호출은 LLM을 1회만 태운다', async () => {
             let resolveAi: (value: string) => void = () => {};
