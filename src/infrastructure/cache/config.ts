@@ -2049,9 +2049,15 @@ export function buildFundamentalCacheKey(
  * **`p10`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
  * no middle dot or em dash in a sentence. Bytes change for every request.
  *
+ * **`p11`** — missing data is not scored as worst. A scorecard axis with no
+ * base metric renders `not scored (data missing)` instead of `Grade F`, the
+ * composite averages only the scored axes, and partial growth / cash data is
+ * no longer pulled toward 0. The key has no input hash, so every entry is
+ * bumped.
+ *
  * @internal
  */
-export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p10' as const;
+export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p11' as const;
 
 /**
  * Build the Redis key for a cached financials (multi-year statement) analysis result.
@@ -2654,6 +2660,10 @@ export function buildNewsCacheKey(
  * **`p14`** — three-paragraph conclusion. `integratedConclusionKo` is the verdict, where the
  * axes agree or conflict, and what would change it, split by a blank line, so a consumer can
  * put a heading above each. Bytes change for every request.
+ *
+ * How an axis input is printed may change without a bump when only inputs that differ in the
+ * hash are affected: the whole `financialsScorecard` is hashed, so an axis marked
+ * `insufficientData` already gets its own key.
  *
  * @internal
  */

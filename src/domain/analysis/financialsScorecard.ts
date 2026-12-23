@@ -16,18 +16,22 @@ import type {
  * with per-axis scores (0–100), letter grades, qualitative signals, and a
  * composite roll-up. No I/O, no randomness — identical input always yields
  * identical output. Null metrics are excluded from averages so missing data
- * never silently drags a score toward zero; only a genuinely empty axis input
- * collapses to the deterministic worst case (score 0 / grade 'F').
+ * never drags a score toward zero. An axis with no metric that sets its base
+ * score is not scored: it carries `insufficientData` and abstains from the
+ * composite (its `score` 0 / `grade` 'F' are placeholders).
  */
 
 // ─── Scoring weights ─────────────────────────────────────────────────────────
 //
 // Each growth/cash axis computes a "core" score from its primary series, then
-// blends in a secondary growth series only when that series is actually present.
+// blends in a secondary growth series only when that series has a value.
 // The blend is a convex combination (weights sum to 1.0 with their core) so an
 // ABSENT secondary series leaves the core score byte-for-byte unchanged — no
 // re-normalization rounding drift, no zero-drag. When PRESENT, the secondary
-// series nudges the score by its weighted share.
+// series nudges the score by its weighted share. When the core has no value,
+// the secondary series alone is the base. See `blendBands`.
+// The consistency term is likewise left out (core = band average) when no row
+// reports revenue growth.
 //
 // growth core  = financialGrowth band(0.7) + consistency(0.3)  [unchanged]
 // growth blend = core * (1 - INCOME) + incomeGrowthBand * INCOME
@@ -180,11 +184,34 @@ const bandDescending = (
     return hit ? hit[1] : floor;
 };
 
-/** null 제외 평균. 전부 null이면 0. */
-const avg = (xs: (number | null)[]): number => {
+/** null 제외 평균. 전부 null이면 null(데이터 없음은 0점이 아니다). */
+const avg = (xs: (number | null)[]): number | null => {
     const v = xs.filter((x): x is number => x !== null);
-    return v.length === 0 ? 0 : v.reduce((a, b) => a + b, 0) / v.length;
+    return v.length === 0 ? null : v.reduce((a, b) => a + b, 0) / v.length;
 };
+
+/**
+ * Blend a secondary growth band into an axis base. A side with no value is left
+ * out, so the other one stands alone; `null` when neither has a value.
+ */
+const blendBands = (
+    base: number | null,
+    growth: number | null,
+    growthWeight: number
+): number | null => {
+    if (base === null) return growth;
+    if (growth === null) return base;
+    return base * (1 - growthWeight) + growth * growthWeight;
+};
+
+/** The result of an axis none of whose base metrics is available. */
+const insufficientAxis = (metrics: ScoreMetric[]): AxisScore => ({
+    score: 0,
+    grade: 'F',
+    signals: [],
+    metrics,
+    insufficientData: true,
+});
 
 const clamp = (n: number): number => Math.max(0, Math.min(100, n));
 
@@ -289,10 +316,6 @@ function scoreGrowth(s: FinancialsSnapshot): AxisScore {
         },
     ];
 
-    if (s.financialGrowth.length === 0) {
-        return { score: 0, grade: 'F', signals: [], metrics };
-    }
-
     const bandAvg = avg([
         growthBand(fg?.revenueGrowth ?? null),
         growthBand(fg?.netIncomeGrowth ?? null),
@@ -303,27 +326,30 @@ function scoreGrowth(s: FinancialsSnapshot): AxisScore {
     const revRows = s.financialGrowth.filter(r => r.revenueGrowth != null);
     const positives = revRows.filter(r => r.revenueGrowth! > 0).length;
     const consistency =
-        revRows.length === 0 ? 0 : (positives / revRows.length) * PERCENT_SCALE;
+        revRows.length === 0
+            ? null
+            : (positives / revRows.length) * PERCENT_SCALE;
 
-    // Core score from financialGrowth alone (unchanged 0.7 / 0.3 split).
+    // Core score from financialGrowth alone (0.7 / 0.3 split; the band average
+    // alone when consistency is unknown).
     const core =
-        bandAvg * GROWTH_BAND_WEIGHT + consistency * GROWTH_CONSISTENCY_WEIGHT;
+        bandAvg === null || consistency === null
+            ? bandAvg
+            : bandAvg * GROWTH_BAND_WEIGHT +
+              consistency * GROWTH_CONSISTENCY_WEIGHT;
 
     // incomeGrowth (revenue / net income / EPS / operating income YoY) banded
     // second opinion. growthOperatingIncome adds the operating-income dimension
-    // financialGrowth lacks. Blended only when present so absent incomeGrowth
-    // leaves `core` exactly unchanged.
+    // financialGrowth lacks. Blended only when it has a value so absent
+    // incomeGrowth leaves `core` exactly unchanged.
     const incomeBand = avg([
         growthBand(ig?.growthRevenue ?? null),
         growthBand(ig?.growthNetIncome ?? null),
         growthBand(ig?.growthEPS ?? null),
         growthBand(ig?.growthOperatingIncome ?? null),
     ]);
-    const blended =
-        s.incomeGrowth.length > 0
-            ? core * (1 - GROWTH_INCOME_WEIGHT) +
-              incomeBand * GROWTH_INCOME_WEIGHT
-            : core;
+    const blended = blendBands(core, incomeBand, GROWTH_INCOME_WEIGHT);
+    if (blended === null) return insufficientAxis(metrics);
     const score = Math.round(blended);
 
     const signals = collectSignals([
@@ -399,14 +425,11 @@ function scoreQuality(s: FinancialsSnapshot): AxisScore {
         },
     ];
 
-    if (s.income.length === 0) {
-        return { score: 0, grade: 'F', signals: [], metrics };
-    }
-
     const base = avg([
         marginBand(inc?.netMargin ?? null),
         marginBand(inc?.operatingMargin ?? null),
     ]);
+    if (base === null) return insufficientAxis(metrics);
 
     const trendUp =
         inc?.netMargin != null &&
@@ -487,14 +510,11 @@ function scoreSolvency(s: FinancialsSnapshot): AxisScore {
         },
     ];
 
-    if (s.balance.length === 0) {
-        return { score: 0, grade: 'F', signals: [], metrics };
-    }
-
     const base = avg([
         currentRatioBand(bs?.currentRatio ?? null),
         debtRatioBand(debtRatio),
     ]);
+    if (base === null) return insufficientAxis(metrics);
 
     const netCash = contribute(
         bs?.netDebt != null && bs.netDebt < 0,
@@ -573,10 +593,6 @@ function scoreCash(s: FinancialsSnapshot): AxisScore {
         },
     ];
 
-    if (s.cashFlow.length === 0) {
-        return { score: 0, grade: 'F', signals: [], metrics };
-    }
-
     const fcfRows = s.cashFlow.filter(r => r.freeCashFlow != null);
     const positives = fcfRows.filter(r => r.freeCashFlow! > 0).length;
     const positiveRatio =
@@ -592,17 +608,14 @@ function scoreCash(s: FinancialsSnapshot): AxisScore {
     ]);
 
     // cashFlowGrowth (FCF + OCF YoY) banded average — a growth-of-cash signal
-    // distinct from the level-based `base`. Blended only when present so absent
-    // cashFlowGrowth leaves `base` exactly unchanged.
+    // distinct from the level-based `base`. Blended only when it has a value so
+    // absent cashFlowGrowth leaves `base` exactly unchanged.
     const cashGrowthBand = avg([
         growthBand(cfg?.growthFreeCashFlow ?? null),
         growthBand(cfg?.growthOperatingCashFlow ?? null),
     ]);
-    const blended =
-        s.cashFlowGrowth.length > 0
-            ? base * (1 - CASH_GROWTH_WEIGHT) +
-              cashGrowthBand * CASH_GROWTH_WEIGHT
-            : base;
+    const blended = blendBands(base, cashGrowthBand, CASH_GROWTH_WEIGHT);
+    if (blended === null) return insufficientAxis(metrics);
 
     const capexHeavy = contribute(
         capexIntensity != null && capexIntensity > CAPEX_HEAVY_THRESHOLD,
@@ -663,6 +676,9 @@ const AXIS_LABELS_KO = {
     cash: '현금창출력',
 } as const;
 
+/** How many axes the composite summary names (strongest and weakest). */
+const SUMMARY_AXIS_COUNT = 2;
+
 /**
  * Pick the strongest and weakest axis named by the composite summary.
  *
@@ -671,7 +687,10 @@ const AXIS_LABELS_KO = {
  * a stable axis order (growth → quality → solvency → cash) breaks exact ties
  * deterministically. The weakest axis is always chosen from the set EXCLUDING
  * the strongest, so the summary can never name the same axis twice — even when
- * every axis collapses to the same score (e.g. an empty snapshot: all 0/F).
+ * every axis collapses to the same score.
+ *
+ * Only axes with data are ranked. With fewer than two of them, the pool is
+ * filled from the unscored axes in stable order so the two ids still differ.
  */
 function pickSummaryAxes(
     growth: AxisScore,
@@ -689,13 +708,23 @@ function pickSummaryAxes(
         { key: 'cash', axis: cash },
     ];
 
+    const scored = axes.filter(a => !a.axis.insufficientData);
+    const unscored = axes.filter(a => a.axis.insufficientData);
+    const pool =
+        scored.length >= SUMMARY_AXIS_COUNT
+            ? scored
+            : [
+                  ...scored,
+                  ...unscored.slice(0, SUMMARY_AXIS_COUNT - scored.length),
+              ];
+
     // Highest score wins; first-in-order wins exact ties (stable).
-    const top = axes.reduce((best, cur) =>
+    const top = pool.reduce((best, cur) =>
         cur.axis.score > best.axis.score ? cur : best
     );
 
     // Weakest is chosen from the remaining axes only, guaranteeing top !== bottom.
-    const rest = axes.filter(a => a.key !== top.key);
+    const rest = pool.filter(a => a.key !== top.key);
     const bottom = rest.reduce((worst, cur) =>
         cur.axis.score < worst.axis.score ? cur : worst
     );
@@ -711,7 +740,17 @@ function summaryKoOf(
     top: { key: FinancialsAxis; axis: AxisScore },
     bottom: { key: FinancialsAxis; axis: AxisScore }
 ): string {
-    return `${AXIS_LABELS_KO[top.key]} 우수(${top.axis.grade}), ${AXIS_LABELS_KO[bottom.key]} 주의(${bottom.axis.grade})`;
+    return `${axisSummaryKo(top, '우수')}, ${axisSummaryKo(bottom, '주의')}`;
+}
+
+/** One half of the composite summary; an axis without data gets no grade. */
+function axisSummaryKo(
+    { key, axis }: { key: FinancialsAxis; axis: AxisScore },
+    verdict: '우수' | '주의'
+): string {
+    return axis.insufficientData
+        ? `${AXIS_LABELS_KO[key]} 자료 부족`
+        : `${AXIS_LABELS_KO[key]} ${verdict}(${axis.grade})`;
 }
 
 // ─── Public entry point ──────────────────────────────────────────────────────
@@ -720,8 +759,9 @@ function summaryKoOf(
  * Compute the deterministic 4-axis financials scorecard for a symbol.
  *
  * @param s - Normalized financials snapshot (each series newest→oldest, index 0
- *   = latest fiscal period). Empty axis arrays collapse to the worst case
- *   (score 0 / grade 'F'); null metrics are excluded from averages.
+ *   = latest fiscal period). Null metrics are excluded from averages; an axis
+ *   with no base metric (an empty series included) is not scored
+ *   (`insufficientData`), and the composite is the mean of the scored axes.
  * @returns A {@link FinancialsScorecard} with per-axis scores, grades, signals,
  *   metrics, and a composite roll-up with a Korean summary string.
  */
@@ -734,9 +774,12 @@ export function computeFinancialsScorecard(
     const cash = scoreCash(s);
 
     const { top, bottom } = pickSummaryAxes(growth, quality, solvency, cash);
-    const compositeScore = Math.round(
-        avg([growth.score, quality.score, solvency.score, cash.score])
+    const meanScore = avg(
+        [growth, quality, solvency, cash].map(axis =>
+            axis.insufficientData ? null : axis.score
+        )
     );
+    const compositeScore = meanScore === null ? 0 : Math.round(meanScore);
 
     return {
         growth,
@@ -749,6 +792,7 @@ export function computeFinancialsScorecard(
             summaryKo: summaryKoOf(top, bottom),
             strongestAxis: top.key,
             weakestAxis: bottom.key,
+            ...(meanScore === null && { insufficientData: true as const }),
         },
     };
 }

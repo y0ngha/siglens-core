@@ -173,8 +173,14 @@ describe('buildFinancialsAnalysisPrompt', () => {
         expect(p).not.toContain('TECH_SKILL_CONTENT');
     });
     it('includes composite grade and summaryKo in scorecard section', () => {
-        const scorecard = computeFinancialsScorecard(empty);
-        const p = buildFinancialsAnalysisPrompt('TSLA', empty, scorecard, []);
+        const snapshot = { ...empty, income: [incomeRow] };
+        const scorecard = computeFinancialsScorecard(snapshot);
+        const p = buildFinancialsAnalysisPrompt(
+            'TSLA',
+            snapshot,
+            scorecard,
+            []
+        );
         expect(p).toContain(scorecard.composite.grade);
         expect(p).toContain(scorecard.composite.summaryKo);
     });
@@ -776,5 +782,76 @@ describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
                 []
             )
         );
+    });
+});
+
+describe('buildFinancialsAnalysisPrompt — axes without data', () => {
+    const build = (snapshot: FinancialsSnapshot): string =>
+        buildFinancialsAnalysisPrompt(
+            'AAPL',
+            snapshot,
+            computeFinancialsScorecard(snapshot),
+            []
+        );
+
+    it('prints an unscored axis as not scored, never a grade', () => {
+        const prompt = build({ ...empty, income: [incomeRow] });
+
+        expect(prompt).toContain(
+            '  - growth: not scored (data missing). In axisAssessments use "neutral" for it and say in rationaleKo that the data is missing.\n'
+        );
+        expect(prompt).not.toContain('growth: Grade');
+        expect(prompt).toContain(
+            "- overallSentiment must reflect the balance of the scored axes' sentiments; axes marked not scored are excluded."
+        );
+        expect(prompt).not.toContain('all 4 axis sentiments');
+        expect(prompt).toContain('  - quality: Grade A');
+        expect(prompt).toContain(
+            '- Composite: Grade A, Score 100/100 | 수익성 우수(A), 성장성 자료 부족\n'
+        );
+    });
+
+    it('prints an unscored composite the same way', () => {
+        const prompt = build(empty);
+
+        expect(prompt).toContain(
+            '- Composite: not scored (data missing)\n  - growth: not scored (data missing)'
+        );
+        expect(prompt).toContain(
+            '- overallSentiment must be "neutral": no axis could be scored.'
+        );
+        expect(prompt).not.toContain('Grade F');
+    });
+
+    it('keeps the scorecard block byte-identical when every axis has data', () => {
+        const prompt = build({
+            income: [incomeRow],
+            balance: [balanceRow],
+            cashFlow: [cashFlowRow],
+            incomeGrowth: [incomeGrowthRow],
+            financialGrowth: [growthRow],
+            cashFlowGrowth: [cashFlowGrowthRow],
+        });
+
+        expect(prompt).toContain(
+            '- overallSentiment must reflect the balance of all 4 axis sentiments.'
+        );
+        expect(
+            prompt.slice(
+                prompt.indexOf('## Scorecard Summary'),
+                prompt.indexOf('## Output Schema')
+            )
+        ).toMatchInlineSnapshot(`
+          "## Scorecard Summary
+          - Composite: Grade B, Score 67/100 | 수익성 우수(A), 안정성 주의(F)
+            - growth: Grade D, Score 37/100 | Signals: 영업 레버리지, 매출 역성장
+            - quality: Grade A, Score 100/100 | Signals: 이익의 질 양호
+            - solvency: Grade F, Score 33/100 | Signals: None
+            - cash: Grade A, Score 98/100 | Signals: 잉여현금흐름 견조, 잉여현금흐름 성장
+
+          Core skill reference: provided in the system prompt.
+
+          "
+        `);
     });
 });

@@ -5117,20 +5117,39 @@ export interface AxisScore {
     signals: FinancialSignal[];
     /** Labelled metrics backing this axis's score. */
     metrics: ScoreMetric[];
+    /**
+     * Present (`true`) only when no metric that sets the base score was
+     * available. `score` 0 and `grade` 'F' are then placeholders that must not
+     * be shown or averaged.
+     */
+    insufficientData?: true;
 }
 
 /** Composite roll-up across all four axes plus a Korean summary. */
 export interface FinancialsCompositeScore {
-    /** Composite score (mean of the four axis scores), 0–100. */
+    /** Composite score (mean of the scored axes), 0–100. */
     score: number;
     /** Letter grade derived from the composite `score`. */
     grade: FinancialsGrade;
     /** Korean one-line summary naming the strongest and weakest axis. */
     summaryKo: string;
-    /** Axis named as strongest in `summaryKo` (highest score; stable axis order breaks ties). */
+    /**
+     * Axis named as strongest in `summaryKo` (highest score; stable axis order breaks ties).
+     * With no scored axis it names one with `insufficientData`: check that before printing
+     * a verdict or a grade.
+     */
     strongestAxis: FinancialsAxis;
-    /** Axis named as weakest in `summaryKo`; never equal to `strongestAxis`. */
+    /**
+     * Axis named as weakest in `summaryKo`; never equal to `strongestAxis`. With fewer than
+     * two scored axes it names one with `insufficientData`: check that before printing a
+     * verdict or a grade.
+     */
     weakestAxis: FinancialsAxis;
+    /**
+     * Present (`true`) only when no axis had data. `score` 0 and `grade` 'F'
+     * are then placeholders that must not be shown or averaged.
+     */
+    insufficientData?: true;
 }
 
 /** The deterministic 4-axis financials scorecard produced by `computeFinancialsScorecard`. */

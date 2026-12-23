@@ -269,12 +269,14 @@ function readOptions(
 function readFinancials(
     input: OverallScoreInput
 ): Omit<OverallAxisRead, 'weight'> {
-    const score = input.financials?.composite.score;
+    const composite = input.financials?.composite;
+    // An unscored composite holds a placeholder 0, so it abstains like a missing scorecard.
+    const score = composite?.insufficientData ? undefined : composite?.score;
     return isFiniteNumber(score)
         ? {
               axis: 'financials',
               score: clamp(score, 0, 100),
-              basis: `scorecard ${input.financials?.composite.grade ?? '?'}`,
+              basis: `scorecard ${composite?.grade ?? '?'}`,
           }
         : { axis: 'financials', score: null, basis: 'no financials scorecard' };
 }
