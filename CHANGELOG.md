@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.20.0](https://github.com/y0ngha/siglens-core/compare/v3.19.0...v3.20.0) (2026-12-22)
+
+### Features
+
+* 상대 거래량과 다음 정규장 경계 함수 공개 ([#493](https://github.com/y0ngha/siglens-core/issues/493)) ([fdfb32f](https://github.com/y0ngha/siglens-core/commit/fdfb32fae0878179c62eafbfc8edb244d2de9a7d))
+
 # [3.19.0](https://github.com/y0ngha/siglens-core/compare/v3.18.2...v3.19.0) (2026-12-22)
 
 ### Features
