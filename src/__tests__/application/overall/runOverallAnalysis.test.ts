@@ -42,15 +42,17 @@ import {
 import type { RunOverallAnalysisOptions } from '@/application/overall/types';
 import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import type {
-    InvestorFlowsScorecard,
     AnalysisResponse,
+    AxisScore,
     EconomicCalendarEvent,
     EnrichedNewsItem,
+    FinancialsScorecard,
     FundamentalAnalysisResponse,
+    InvestorFlowsScorecard,
     MarketEvent,
+    NewsAnalysisResponse,
     OptionsAnalysisResponse,
     OptionsSnapshot,
-    NewsAnalysisResponse,
     OverallAnalysisResponse,
     PriorAnalysis,
 } from '@/domain/types';
@@ -2100,6 +2102,56 @@ describe('runOverallAnalysis', () => {
             const prompt = promptOfRun();
             expect(prompt).toContain('DVOL');
             expect(prompt).not.toContain('Options-implied move');
+        });
+    });
+
+    describe('financialsScorecard', () => {
+        const scored: AxisScore = {
+            score: 0,
+            grade: 'F',
+            signals: [],
+            metrics: [],
+        };
+        const scorecard: FinancialsScorecard = {
+            growth: scored,
+            quality: scored,
+            solvency: scored,
+            cash: scored,
+            composite: {
+                score: 0,
+                grade: 'F',
+                summaryKo: '',
+                strongestAxis: 'growth',
+                weakestAxis: 'quality',
+            },
+        };
+        const cacheKeyFor = async (
+            financialsScorecard: FinancialsScorecard
+        ): Promise<string> => {
+            mockCacheGet.mockClear();
+            await runOverallAnalysis({ ...baseOptions(), financialsScorecard });
+            return mockCacheGet.mock.calls[0]![0] as string;
+        };
+
+        // The prompt prints an unscored axis differently from a real F. The template version is
+        // not bumped for that: the whole scorecard is in the input hash, so the flag alone
+        // already moves the key.
+        it('an axis or composite without data gets its own cache key', async () => {
+            const keys = [
+                await cacheKeyFor(scorecard),
+                await cacheKeyFor({
+                    ...scorecard,
+                    quality: { ...scored, insufficientData: true },
+                }),
+                await cacheKeyFor({
+                    ...scorecard,
+                    composite: {
+                        ...scorecard.composite,
+                        insufficientData: true,
+                    },
+                }),
+            ];
+            expect(new Set(keys).size).toBe(keys.length);
         });
     });
 

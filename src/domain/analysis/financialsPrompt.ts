@@ -41,6 +41,11 @@ const statementAmount =
         formatLargeAmount(n, row.reportedCurrency ?? undefined);
 
 const PERCENT_DECIMAL_PLACES = 1;
+const FRACTION_TO_PERCENT = 100;
+
+/** Scorecard row text of an axis (or composite) with no data to score. */
+const NOT_SCORED = 'not scored (data missing)';
+
 /**
  * The closing rule on `overallSentiment`. An axis without data is answered "neutral" but
  * does not vote, so the rule names that exception.
@@ -58,10 +63,6 @@ function sentimentBalanceRule({
         ? "overallSentiment must reflect the balance of the scored axes' sentiments; axes marked not scored are excluded."
         : 'overallSentiment must reflect the balance of all 4 axis sentiments.';
 }
-
-/** Scorecard row text of an axis (or composite) with no data to score. */
-const NOT_SCORED = 'not scored (data missing)';
-const FRACTION_TO_PERCENT = 100;
 
 /**
  * Select the fundamental-category skills (same context as fundamentalPrompt)

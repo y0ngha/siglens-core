@@ -2661,6 +2661,10 @@ export function buildNewsCacheKey(
  * axes agree or conflict, and what would change it, split by a blank line, so a consumer can
  * put a heading above each. Bytes change for every request.
  *
+ * How an axis input is printed may change without a bump when only inputs that differ in the
+ * hash are affected: the whole `financialsScorecard` is hashed, so an axis marked
+ * `insufficientData` already gets its own key.
+ *
  * @internal
  */
 export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p14' as const;
