@@ -519,6 +519,42 @@ describe('new analysis cache keys', () => {
         );
     });
 
+    it('buildAnalysisCacheKey and buildAnalysisPeekCacheKey: extended-hours bars add :ext=1 last; regular-session bars keep the old key', () => {
+        const exact = (extended?: boolean) =>
+            buildAnalysisCacheKey(
+                'AAPL',
+                '5Min',
+                'gemini-3.5-flash-lite',
+                'a1b2',
+                true,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                'SPY',
+                '0123456789abcdef',
+                extended
+            );
+        const peek = (extended?: boolean) =>
+            buildAnalysisPeekCacheKey(
+                'AAPL',
+                '5Min',
+                'gemini-3.5-flash-lite',
+                'member',
+                true,
+                undefined,
+                undefined,
+                'SPY',
+                '0123456789abcdef',
+                extended
+            );
+        for (const key of [exact, peek]) {
+            expect(key(true)).toBe(`${key()}:ext=1`);
+            expect(key(false)).toBe(key());
+            expect(key()).not.toContain(':ext=');
+        }
+    });
+
     it('buildAnalysisPeekCacheKey: en은 :lang=en suffix를 붙인다', () => {
         const base = buildAnalysisPeekCacheKey(
             'AAPL',

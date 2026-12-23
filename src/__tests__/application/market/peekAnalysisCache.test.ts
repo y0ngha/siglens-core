@@ -132,6 +132,29 @@ describe('peekAnalysisCache 함수는', () => {
         expect(without).not.toContain(':bm=');
     });
 
+    it('includesExtendedHours를 넘기면 시간외 봉으로 쓴 분석의 :ext=1 키로 읽고, 안 넘기면 접미가 없는 키로 읽는다', async () => {
+        const keyFor = async (includesExtendedHours?: boolean) => {
+            mockCacheGet.mockClear();
+            await peekAnalysisCache(
+                SYMBOL,
+                TIMEFRAME,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { includesExtendedHours }
+            );
+            return mockCacheGet.mock.calls[0]?.[0];
+        };
+        const regular = await keyFor();
+        expect(await keyFor(true)).toBe(`${regular}:ext=1`);
+        expect(await keyFor(false)).toBe(regular);
+        expect(regular).not.toContain(':ext=');
+    });
+
     it('reasoning 미지정 시 기존 키(reasoning-off)와 동일한 키로 읽는다', async () => {
         mockCacheGet.mockResolvedValueOnce(cachedResult);
 

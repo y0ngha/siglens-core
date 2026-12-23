@@ -588,6 +588,33 @@ describe('runAnalysis', () => {
             cycleCards: [],
         });
 
+        it('keeps an analysis of extended-hours bars apart: its own keys, and the prompt is told', async () => {
+            const keysOf = async (options = {}) => {
+                mockCacheGet.mockClear();
+                mockCacheSet.mockClear();
+                mockFetchBarsWithIndicators.mockResolvedValue(mockBarsData);
+                await run('1Day', options);
+                return {
+                    read: mockCacheGet.mock.calls[0]?.[0] as string,
+                    written: mockCacheSet.mock.calls.map(c => c[0] as string),
+                    flag: (
+                        mockBuildAnalysisPrompt.mock.lastCall?.[0] as {
+                            includesExtendedHours?: boolean;
+                        }
+                    ).includesExtendedHours,
+                };
+            };
+            const regular = await keysOf();
+            const extended = await keysOf({ includesExtendedHours: true });
+
+            expect(extended.read).toBe(`${regular.read}:ext=1`);
+            expect(extended.written).toEqual(
+                regular.written.map(key => `${key}:ext=1`)
+            );
+            expect(regular.written.join()).not.toContain(':ext=');
+            expect([regular.flag, extended.flag]).toEqual([undefined, true]);
+        });
+
         it('builds the weekly series of a daily chart from its own daily history, with no extra fetch', async () => {
             mockFetchBarsWithIndicators.mockResolvedValue(weeklyOfRun);
 
