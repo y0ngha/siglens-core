@@ -108,6 +108,12 @@ export interface MarketWrapArticle {
      * day of an item when the news window spans a weekend or holiday.
      */
     readonly publishedLabel?: string;
+    /**
+     * `true` when the article was published before the session's regular close,
+     * so its levels, moves and investor amounts describe the session as it stood
+     * then, not the close. Absent or `false`: nothing is printed.
+     */
+    readonly beforeClose?: boolean;
 }
 
 /**

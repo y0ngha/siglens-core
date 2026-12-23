@@ -21,7 +21,19 @@ export const KR_DATA_NOTES = `# Korean market data
 - Net buying by investor group (외국인, 기관, 개인) is printed as a signed amount: a plus sign is net buying (순매수), a minus sign is net selling (순매도). Write 순매수 or 순매도 with the amount without a sign ("-3,200억원" becomes "3,200억원 순매도"). The word must match the printed sign. Copy the unit as printed. Say nothing about who is buying when the section is absent.
 - Exchange rates are won per foreign unit. A rate that rose means the won is weaker, a rate that fell means the won is stronger. Write the move as "원/달러 환율이 0.31% 올랐어요". The direction word must match the printed sign. Write no sentence that only explains what the move means for the won (원화 가치는 내렸어요).
 - The "U.S. session overnight" section is context for the Korean market. State what the U.S. market did as the section prints it. It is never a reason for a Korean move: say a U.S. move lifted or pulled down a Korean index only when an article in the input says so.
-- Net buying of investor groups and exchange rates explain nothing by themselves. Describe them, and say why they moved only when an article says so.`;
+- Net buying of investor groups and exchange rates explain nothing by themselves. Describe them, and say why they moved only when an article says so.
+- Investor net buying is what each group did, not what moved an index. Never write that a group's buying or selling lifted, supported, pulled down or led an index (힘입어, 끌어올렸어요, 받쳤어요, 끌어내렸어요, 이끌었어요) unless an article says so, and then cite that article. Name each group together with its market (코스피에서 기관은 ~, 코스닥에서 외국인은 ~): the table prints both markets.
+- Articles may print index levels or investor amounts of their own, taken at another time of the day. Where an article's figure differs from a table, write the table's figure and leave the article's out. Never set the two against each other.`;
+
+/** How the after-the-close writer treats articles published during the session. */
+export const KR_WRITER_BEFORE_CLOSE = `# Articles published before the close
+- An article whose line says before the close was published during the session. Its index levels, moves and investor amounts describe the market as it stood then, not the close. Never write them as the day's figures; the tables print the close.
+- Such an article may still give a cause or report news. Write it as reported and cite it as usual. What it says happened during the session is written as such (장중에는 ~), with its id in sourceIds.`;
+
+/** How the after-the-close reviewer treats articles published during the session. */
+export const KR_REVIEW_BEFORE_CLOSE = `# Articles published before the close
+- An article whose line says before the close prints intraday levels, moves and investor amounts. A draft that writes such a figure as the close or as the day's figure is unsupported_fact.
+- A table figure that differs from such an article is not a contradiction: the tables print the close, and the draft is right to follow them.`;
 
 /** What may be said about futures, on the pre-open note. */
 export const KR_FUTURES_NOTE = `# Futures
@@ -65,6 +77,8 @@ export const KR_REVIEW_SIGN_CONVENTION = `# Sign convention
 - Do report a direction word that contradicts the printed sign (for example 올랐어요 for a "-0.45%" move) as unsupported_fact.
 - Net buying by investor group is printed signed: plus is net buying (순매수), minus is net selling (순매도). "3,200억원 순매도" for a printed "-3,200억원" is correct. Report 순매수 for a printed minus, or the reverse, as unsupported_fact.
 - Exchange rates are won per foreign unit: a rate that rose means a weaker won (원화 약세, 원화 가치 하락), a rate that fell a stronger won. Report a won direction that contradicts the printed rate sign as unsupported_fact.
+- A sentence that says an investor group's buying or selling lifted, supported, pulled down or led an index (힘입어, 끌어올렸어요, 받쳤어요, 끌어내렸어요, 이끌었어요) is an unsourced_cause unless an article says so. Describing what a group bought or sold is not.
+- An article may print an index level or an investor amount of its own, taken at another time of the day. A draft that writes the table's figure where an article prints another is correct: do not report it, and do not ask the draft to explain the difference.
 - The "U.S. session overnight" section is context. It states what the U.S. market did; it is not a source for a cause. A Korean move said to follow, track or be lifted by the U.S. session is an unsourced_cause unless an article says so.
 - The "Market expectations" section is part of the data. Its probabilities are legitimate numbers: check them like any printed number, and check that the sentence uses the right line, the right as-of and the right source kind. It has no article, so an expectations paragraph with empty sourceIds is correct, and it is not an unsourced_cause. A 시장 예상치 or 적중 기록 must come from the line that prints it, exactly as printed; one written for a line that prints none, a rate, percentage or streak computed from a record, a record presented as a forecast for this time (이번에도 ~), or a 시장 예상치 called priced in or compared with the odds figures is an unsupported_fact (or advice_or_prediction for a forecast).
 - A name that the data prints with a middle dot or em dash may appear in the draft with a space or comma instead; that is not an issue.`;
