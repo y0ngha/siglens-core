@@ -405,6 +405,11 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 |---|---|
 | `computeRelativeVolume(bars, timeframe, clock)` — 마지막으로 **끝난** 봉의 거래량을 그 앞 20봉 평균으로 나눈 배수(`1.5` = 평소보다 50% 많음). `clock`(`MarketReferenceClock`) 시점에 아직 차고 있는 봉은 건너뛴다: 덜 찬 거래량은 늘 평균보다 작게 읽히기 때문이다. 일봉은 그날 정규장 마감 뒤, 주봉은 그 주 마지막 세션 마감 뒤, 분봉은 봉 길이가 지나면, 그리고 정규장에서 시작한 봉은 정규장이 닫혀도 끝난 봉이다(시간외에 시작한 봉은 제 길이를 다 채워야 한다). 24시간 시장(`CRYPTO_SESSION`)의 일봉에는 마감이 없어 마지막 봉을 늘 건너뛴다. 끝난 봉이 21개 미만이거나, 창 안에 비유한 값이 있거나, 평균이 0이면 `null`. 프롬프트의 `Volume` 줄과 같은 정의다(그 줄은 마지막 봉을 그대로 쓴다). | `domain/analysis/relativeVolume.ts` |
 
+**지표 상태의 이력 (1)** — 소비자의 기본 분석 화면이 "분산 3일째, 이전 매집 12일"을 적는 데 쓴다. **서버 전용**(index.client 미노출: 브라우저에서 쓰는 소비자가 아직 없다, API-1 비대칭).
+| Symbol | Source |
+|---|---|
+| `computeIndicatorStateRuns(bars, indicators, maPeriods = MA_DEFAULT_PERIODS)` — 지표마다 상태가 이어진 구간(`StateRun` = `{ state, bars }`)을 오래된 것부터 돌려준다. 마지막 구간이 지금 상태이고 `bars`가 이어진 봉 수다. 봉마다 최신 봉과 같은 규칙으로 판정한다: `priceVsMa`(종가와 기간별 이동평균, `LineSide`), `trend`(`classifyTrend`), `maStack`(`classifyMaStack`; 마지막 봉에 값이 있는 기간만, 모든 봉에서 같은 기간으로), `macdHistogram`(0선), `rsi`(`rsiZone`), `bollinger`(`BollingerPosition`: 밴드 밖 둘과 중심선 위아래), `cmf`(0선: `'above'`가 매집), `mfi`(`MoneyFlowState`: 80 / 20 구역, 그 사이는 50 기준 유입 / 유출). 상태를 알 수 없는 봉이 있으면 그 뒤만 센다(구간이 그 봉을 건너 이어지지 않는다). 마지막 봉에 값이 없으면 `[]`. 첫 구간은 이력이 시작하는 봉에서 잘렸을 수 있으므로 "최소"로 읽는다. 아직 차고 있는 봉도 한 봉으로 센다. 반환 타입 `IndicatorStateRuns`. 설명용이며 예측이 아니다. | `domain/analysis/indicatorStateRuns.ts` |
+
 **대시보드 헬퍼 (3)**
 | Symbol | Source |
 |---|---|

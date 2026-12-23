@@ -715,6 +715,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'validateKeyLevels',
         'computeMarketReference',
         'computeRelativeVolume',
+        'computeIndicatorStateRuns',
         'krxTickSize',
         'roundToKrxTick',
         'bucketizePosition',

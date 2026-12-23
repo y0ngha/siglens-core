@@ -448,6 +448,14 @@ export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';
 export { computeRelativeVolume } from './domain/analysis/relativeVolume';
+export { computeIndicatorStateRuns } from './domain/analysis/indicatorStateRuns';
+export type {
+    BollingerPosition,
+    IndicatorStateRuns,
+    LineSide,
+    MoneyFlowState,
+    StateRun,
+} from './domain/analysis/indicatorStateRuns';
 export {
     OVERLAY_LEVEL_LABELS,
     STRATEGY_KIND_SOURCE_REF,
