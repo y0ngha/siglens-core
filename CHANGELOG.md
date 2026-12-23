@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.25.0](https://github.com/y0ngha/siglens-core/compare/v3.24.0...v3.25.0) (2026-12-23)
+
+### Features
+
+* 분류하지 않은 기사로 뉴스 프롬프트를 만들고 종합 분석의 옵션 만기를 공개 ([#500](https://github.com/y0ngha/siglens-core/issues/500)) ([58674f5](https://github.com/y0ngha/siglens-core/commit/58674f5abb4eb1f614db2f29a07ba615363840fc))
+
 # [3.24.0](https://github.com/y0ngha/siglens-core/compare/v3.23.0...v3.24.0) (2026-12-23)
 
 ### Features
