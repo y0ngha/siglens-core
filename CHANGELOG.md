@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.26.0](https://github.com/y0ngha/siglens-core/compare/v3.25.0...v3.26.0) (2026-12-23)
+
+### Bug Fixes
+
+* 재무 점수표가 자료 없는 항목을 F로 매기지 않게 한다 ([#501](https://github.com/y0ngha/siglens-core/issues/501)) ([5372eea](https://github.com/y0ngha/siglens-core/commit/5372eea391219985e2ecabf428fb5437b492abfb))
+
 # [3.25.0](https://github.com/y0ngha/siglens-core/compare/v3.24.0...v3.25.0) (2026-12-23)
 
 ### Features
