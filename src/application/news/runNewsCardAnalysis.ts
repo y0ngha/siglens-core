@@ -9,15 +9,21 @@ import type {
     RunNewsCardAnalysisResult,
     SubmitNewsCardAnalysisOptions,
 } from '@/application/news/types';
+import {
+    finishedSentences,
+    isCutKoreanArticle,
+} from '@/domain/analysis/finishedSentences';
 import { normalizeNewsCardAnalysis } from '@/domain/analysis/normalizeNews';
 import { buildNewsCardAnalysisPrompt } from '@/domain/analysis/newsCardPrompt';
 import {
     DEFAULT_ANALYSIS_LOCALE,
     localeKeySuffixFor,
     outputLanguageReminder,
+    type AnalysisLocale,
 } from '@/domain/analysis/outputLocale';
 import { NEWS_CARD_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
 import { newsCardSystemPrompt } from '@/domain/analysis/systemPrompt';
+import type { NewsCardAnalysis, NewsItem } from '@/domain/types';
 import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 
 /**
@@ -43,6 +49,24 @@ import { analysisSeed } from '@/infrastructure/hash/analysisInput';
  * 완전히 끄지 못해 이 저비용 경로가 조용히 사고 토큰을 쓰기 시작한다.
  */
 export const NEWS_CARD_MODEL_ID = DEEPSEEK_V4_1_FLASH_MODEL;
+
+/**
+ * Fixes `bodyKo` of a cut-off Korean article, whose cut sentences the prompt leaves out
+ * (`newsCardPrompt.ts`). In Korean it is the source body itself, so code puts the whole text back.
+ * In another language it is a translation of the finished sentences, and `null` when there are none,
+ * because the model then had only the title to translate.
+ */
+function withSourceBody(
+    card: NewsCardAnalysis,
+    item: NewsItem,
+    locale: AnalysisLocale
+): NewsCardAnalysis {
+    if (!isCutKoreanArticle(item)) return card;
+    if (locale === 'ko') return { ...card, bodyKo: item.bodyEn };
+    return finishedSentences(item.bodyEn) === null
+        ? { ...card, bodyKo: null }
+        : card;
+}
 
 /**
  * Run a per-card news analysis end-to-end: build prompt → LLM call →
@@ -131,7 +155,7 @@ export async function runNewsCardAnalysis(
     // 코드펜스 제거·파싱·garbage 방어를 스스로 수행한다. 앞에서 파싱하면 LLM이
     // 비-JSON을 뱉었을 때 예외가 호출자까지 올라가 그 방어가 무력해진다
     // (구 poll* 경로도 파싱하지 않고 그대로 넘겼다).
-    const result = normalizeNewsCardAnalysis(raw);
+    const result = withSourceBody(normalizeNewsCardAnalysis(raw), item, locale);
 
     if (result.titleKo === '' && result.summaryKo === '') {
         console.warn('[RunNewsCardAnalysis] Empty news card analysis', {

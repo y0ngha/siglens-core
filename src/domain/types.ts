@@ -4447,7 +4447,9 @@ export interface NewsItem {
      * because the prompt asks it to preserve reported figures, growth rates, and
      * guidance — information the cut removed. Being told to surface facts that are not
      * there is exactly the setup that invites invention. Flagging the truncation lets
-     * the prompt ask for restraint instead.
+     * the prompt ask for restraint instead. For a Korean article
+     * ({@link NewsItem.sourceLanguage} `'ko'`) the news-card prompt also leaves out the
+     * sentences the cut broke off, because their verb, and so their meaning, is gone.
      *
      * Omitted means "not known to be truncated", which preserves the behaviour of every
      * feed that predates this field.

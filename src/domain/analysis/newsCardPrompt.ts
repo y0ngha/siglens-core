@@ -1,11 +1,33 @@
 // All AI-facing prompt strings must be in English — Korean reduces analysis quality.
 
 import {
+    finishedSentences,
+    isCutKoreanArticle,
+    REMOVED_TEXT_MARK,
+} from './finishedSentences';
+import {
     DEFAULT_ANALYSIS_LOCALE,
     outputLanguageName,
     type AnalysisLocale,
 } from './outputLocale';
 import type { AssembledPrompt, NewsItem } from '@/domain/types';
+
+/** Body line of a Korean excerpt in which no sentence finishes. */
+const NO_FINISHED_SENTENCE = '(No finished sentence — use the title only.)';
+
+/**
+ * The article body the model gets to read.
+ *
+ * A Korean sentence ends with its verb, so a cut one (`기관은 9,560억원을...`) has lost whether the
+ * amount was bought or sold, and the model fills that in from the sentences around it. An
+ * instruction not to does not hold while the sentence is in view, so it is not shown. An English
+ * sentence states its verb early and still says something when cut, so an English body stays whole.
+ */
+function promptBody(item: NewsItem): string | null {
+    return isCutKoreanArticle(item)
+        ? (finishedSentences(item.bodyEn) ?? NO_FINISHED_SENTENCE)
+        : item.bodyEn;
+}
 
 /**
  * @internal Builds the per-news-card LLM prompt.
@@ -67,9 +89,10 @@ export function buildNewsCardAnalysisPrompt(
     item: NewsItem,
     locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE
 ): AssembledPrompt {
+    const body = promptBody(item);
     const bodySection =
-        item.bodyEn != null
-            ? `Body${item.bodyTruncated ? ' (EXCERPT — cut off mid-article)' : ''}:\n${item.bodyEn}`
+        body !== null
+            ? `Body${item.bodyTruncated ? ' (EXCERPT — cut off mid-article)' : ''}:\n${body}`
             : '(No article body available — analyse title only.)';
 
     // Absent means English — every feed that predates `sourceLanguage` was English.
@@ -100,8 +123,14 @@ export function buildNewsCardAnalysisPrompt(
      * supply them itself. This rule says: report the gap instead of filling it.
      */
     const truncationRule = item.bodyTruncated
-        ? "- The article body below is an EXCERPT cut off mid-article — the rest was never provided. Summarise only what the excerpt actually states. Do not infer or invent figures, guidance, outcomes, or conclusions from the part you cannot see, and do not present the excerpt's opening framing as the article's conclusion. If the excerpt stops before the point is resolved, end summaryKo by noting that the article's later details are not available rather than guessing; never mention an excerpt, a body, or provided text in summaryKo."
+        ? "- The article body below is an EXCERPT cut off mid-article — the rest was never provided. For summaryKo this rule outranks the general rules above: state only what the title and the excerpt say, and one short sentence is a correct summary when they say no more. Do not infer or invent figures, guidance, outcomes, causes, significance, or conclusions from the part you cannot see, and do not present the excerpt's opening framing as the article's conclusion. If the excerpt stops before the point is resolved, end summaryKo by noting that the article's later details are not available rather than guessing; never mention an excerpt, a body, or provided text in summaryKo."
         : '';
+
+    // Gated on the article: a feed may print `[…]` itself in a body that code left whole.
+    const removedTextRule =
+        isCutKoreanArticle(item) && body?.includes(REMOVED_TEXT_MARK)
+            ? `- ${REMOVED_TEXT_MARK} in the body marks removed text. The words before and after it belong to different sentences: never give one the subject of the other.`
+            : '';
 
     const bodyRule = echoSource
         ? `- bodyKo: the article body is ALREADY in ${language} — copy it verbatim; null if no body was provided.`
@@ -203,7 +232,9 @@ ${summaryFewShot}
 }
 
 Field rules:
-${[titleRule, bodyRule, truncationRule].filter(Boolean).join('\n')}
+${[titleRule, bodyRule, truncationRule, removedTextRule]
+    .filter(Boolean)
+    .join('\n')}
 
 ## Article Metadata
 - Symbol: ${item.symbol}

@@ -223,6 +223,16 @@ there is racy and resets per call. Declare the cap on the tool's definition (`pe
 // ✅ perTurn: { max: AGENT_TURN_CAPS.maxFilingReads, counts: isFilingRead }, refused in TurnBudget.reserve
 ```
 
+<a id="APP-8"></a>
+#### APP-8 — Reject unusable input before the first side effect
+
+Check what a use-case can reject up front (a missing key, an unknown model id, empty or degraded required data) before it takes a lock, does I/O or makes a paid call, and fail with one descriptive error. A late check holds the lock or spends money for a call that cannot succeed.
+
+```typescript
+// ❌ await lock.acquire(key); const bars = await provider.getBars(o); if (!apiKey) throw ...
+// ✅ if (!apiKey) throw ...;   then acquire and fetch
+```
+
 ## Testing
 
 - Coverage target: **90% branch coverage** (required).

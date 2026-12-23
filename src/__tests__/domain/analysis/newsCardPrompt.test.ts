@@ -207,7 +207,7 @@ describe('bodyTruncated', () => {
         const prompt = buildNewsCardAnalysisPrompt(TRUNCATED_ITEM);
 
         expect(prompt).toContain(
-            'Do not infer or invent figures, guidance, outcomes, or conclusions'
+            'Do not infer or invent figures, guidance, outcomes, causes, significance, or conclusions'
         );
         // UX audit: 옛 문구("say so plainly")는 모델이 "제공된 본문은 ...
         // 잘려" 같은 입력 설명을 summaryKo에 그대로 옮기게 했다. 공백은 알리되
@@ -251,13 +251,87 @@ describe('bodyTruncated', () => {
         const prompt = buildNewsCardAnalysisPrompt({
             ...FULL_NEWS_ITEM,
             titleEn: '삼성전자, 3분기 영업이익 시장 기대 상회',
-            bodyEn: '삼성전자가 반도체 부문 회복에 힘입어',
+            bodyEn: '삼성전자가 3분기 실적을 냈다. 반도체 부문 회복에 힘입어',
             sourceLanguage: 'ko',
             bodyTruncated: true,
         });
 
         expect(prompt).toContain('EXCERPT — cut off mid-article');
         expect(prompt).toContain('ALREADY in Korean — copy it verbatim');
+    });
+
+    it('lets the excerpt outrank the rules that ask for more than it holds', () => {
+        expect(buildNewsCardAnalysisPrompt(TRUNCATED_ITEM)).toContain(
+            'this rule outranks the general rules above'
+        );
+    });
+
+    describe('잘린 문장', () => {
+        const KOREAN_CUT: NewsItem = {
+            ...FULL_NEWS_ITEM,
+            titleEn: '코스피 1% 상승 마감',
+            bodyEn: '코스피가 0.97% 올랐다. 개인과 외국인은 각각 9837억원, 27억원을...',
+            sourceLanguage: 'ko',
+            bodyTruncated: true,
+        };
+
+        it('한국어 기사는 동사 없이 끊긴 문장을 모델에 보이지 않는다', () => {
+            const prompt = buildNewsCardAnalysisPrompt(KOREAN_CUT);
+
+            expect(prompt).toContain('코스피가 0.97% 올랐다.');
+            expect(prompt).not.toContain('9837억원');
+        });
+
+        it('온전한 문장이 없으면 제목만 쓰라고 하고 지어내지 말라는 규칙은 남긴다', () => {
+            const prompt = buildNewsCardAnalysisPrompt({
+                ...KOREAN_CUT,
+                bodyEn: '개인과 외국인은 각각 9837억원, 27억원을...',
+            });
+
+            expect(prompt).toContain(
+                'No finished sentence — use the title only.'
+            );
+            expect(prompt).not.toContain('No article body available');
+            expect(prompt).not.toContain('9837억원');
+            expect(prompt).toContain('EXCERPT cut off mid-article');
+        });
+
+        it('사이에서 글을 뺐으면 앞뒤를 잇지 말라고 알리고, 아니면 말하지 않는다', () => {
+            const rule = 'marks removed text';
+            const glued = buildNewsCardAnalysisPrompt({
+                ...KOREAN_CUT,
+                bodyEn: '개인이 샀다. 기관은 9,560억원을... 순매도했다. 외국인은...',
+            });
+
+            expect(glued).toContain('개인이 샀다.\n[…]\n순매도했다.');
+            expect(glued).toContain(rule);
+            expect(buildNewsCardAnalysisPrompt(KOREAN_CUT)).not.toContain(rule);
+            // 피드가 스스로 찍은 표시는 코드가 글을 뺐다는 뜻이 아니다.
+            expect(
+                buildNewsCardAnalysisPrompt({
+                    ...TRUNCATED_ITEM,
+                    bodyEn: 'Shares rose. […] Analysts expect',
+                })
+            ).not.toContain(rule);
+        });
+
+        it('영어 기사는 끊긴 문장도 그대로 보인다', () => {
+            expect(buildNewsCardAnalysisPrompt(TRUNCATED_ITEM)).toContain(
+                TRUNCATED_ITEM.bodyEn!
+            );
+        });
+
+        it('잘리지 않은 한국어 기사는 그대로 보인다', () => {
+            const whole = '기관이 말을 아꼈다... 시장은 조용했다';
+
+            expect(
+                buildNewsCardAnalysisPrompt({
+                    ...KOREAN_CUT,
+                    bodyEn: whole,
+                    bodyTruncated: false,
+                })
+            ).toContain(whole);
+        });
     });
 });
 
@@ -399,7 +473,7 @@ const LEGACY_LINES_KO_TRANSLATE_TRUNCATED: readonly string[] = [
     '- Preserve important numbers and comparisons from the article body when they are material to the news implication.',
     '- If the title and body conflict, base summaryKo on the body and mention the tension only if it is explicit in the article.',
     '- If no body was provided, summaryKo may be shorter, but it must clearly state that the judgment is based only on the headline and avoid guessing missing details.',
-    "- The article body below is an EXCERPT cut off mid-article — the rest was never provided. Summarise only what the excerpt actually states. Do not infer or invent figures, guidance, outcomes, or conclusions from the part you cannot see, and do not present the excerpt's opening framing as the article's conclusion. If the excerpt stops before the point is resolved, end summaryKo by noting that the article's later details are not available rather than guessing; never mention an excerpt, a body, or provided text in summaryKo.",
+    "- The article body below is an EXCERPT cut off mid-article — the rest was never provided. For summaryKo this rule outranks the general rules above: state only what the title and the excerpt say, and one short sentence is a correct summary when they say no more. Do not infer or invent figures, guidance, outcomes, causes, significance, or conclusions from the part you cannot see, and do not present the excerpt's opening framing as the article's conclusion. If the excerpt stops before the point is resolved, end summaryKo by noting that the article's later details are not available rather than guessing; never mention an excerpt, a body, or provided text in summaryKo.",
     '- sentiment must be exactly one of: "bullish", "neutral", "bearish".',
     '- category must be exactly one of: "earnings", "m_and_a", "guidance", "regulation", "macro", "product", "other".',
     '- priceImpact must be exactly one of: "high", "medium", "low", "negligible".',
