@@ -346,6 +346,15 @@ function benchmarkKeySuffix(benchmarkSymbol?: string): string {
 }
 
 /**
+ * Cache-key segment for bars that include extended hours: `:ext=1`, absent for regular-session
+ * bars (the key every caller without the option reads today). The two read different bars and a
+ * different prompt line, so neither may serve the other.
+ */
+function extendedHoursKeySuffix(includesExtendedHours?: boolean): string {
+    return includesExtendedHours === true ? ':ext=1' : '';
+}
+
+/**
  * Cache-key segment for the market-context block the prompt carries (see
  * `renderAnalysisMarketContext`): a digest of the block's own text, never of the
  * raw inputs. The block already prints probabilities rounded to 5 points and
@@ -1420,7 +1429,7 @@ export const PROMPT_TEMPLATE_VERSION = 'p39' as const;
  * overall path would reuse a technical written for another context. A context
  * that prints nothing has no digest, so those keys are the ones without the option.
  *
- * Format: `analysis:peek:<SYM>:<TF>:<model>:<promptVersion>:<tier>[:reason=on][:pos=…][:lang=…][:bm=<benchmark>][:mctx=<digest>]`.
+ * Format: `analysis:peek:<SYM>:<TF>:<model>:<promptVersion>:<tier>[:reason=on][:pos=…][:lang=…][:bm=<benchmark>][:mctx=<digest>][:ext=1]`.
  */
 export function buildAnalysisPeekCacheKey(
     symbol: string,
@@ -1431,9 +1440,10 @@ export function buildAnalysisPeekCacheKey(
     positionBucket?: PositionBucket,
     locale?: AnalysisLocale,
     benchmarkSymbol?: string,
-    marketContextFingerprint?: string
+    marketContextFingerprint?: string,
+    includesExtendedHours?: boolean
 ): string {
-    return `analysis:peek:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}:${tier}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}`;
+    return `analysis:peek:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}:${tier}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}${extendedHoursKeySuffix(includesExtendedHours)}`;
 }
 
 /**
@@ -1489,6 +1499,8 @@ export function buildAnalysisPeekCacheKey(
  * @param marketContextFingerprint - Digest of the rendered market-context block (`prepareAnalysisMarketContext`).
  *   The LAST segment, `:mctx=<digest>`; `undefined` (no context, or nothing to print) adds nothing, so the key is the
  *   one every caller without a market context reads today. The peek pointer drops it, like `:hist=` and `:evt=`.
+ * @param includesExtendedHours - Whether the bars include extended hours (`SubmitAnalysisOptions.includesExtendedHours`).
+ *   Appended after the market context as `:ext=1`; regular-session bars add nothing.
  * @returns The cache key.
  *
  * @example
@@ -1516,12 +1528,13 @@ export function buildAnalysisCacheKey(
     historyFingerprint?: string,
     eventsFingerprint?: string,
     benchmarkSymbol?: string,
-    marketContextFingerprint?: string
+    marketContextFingerprint?: string,
+    includesExtendedHours?: boolean
 ): string {
     const base = `analysis:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}`;
     const withFingerprint =
         skillFingerprint !== undefined ? `${base}:${skillFingerprint}` : base;
-    return `${withFingerprint}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${historyKeySuffix(historyFingerprint)}${eventsKeySuffix(eventsFingerprint)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}`;
+    return `${withFingerprint}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${historyKeySuffix(historyFingerprint)}${eventsKeySuffix(eventsFingerprint)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}${extendedHoursKeySuffix(includesExtendedHours)}`;
 }
 
 /**

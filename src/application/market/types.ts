@@ -298,6 +298,18 @@ export interface SubmitAnalysisOptions
     marketContext?: AnalysisMarketContext;
 
     /**
+     * Whether the bars `marketDataProvider` returns include extended hours: intraday bars from
+     * pre-market and after-hours trading, or a latest daily / weekly bar priced at the latest
+     * extended-hours trade. Core does not detect or filter such bars; the consumer that supplies
+     * them says so here, and the prompt then tells the model how to read their thin volume.
+     *
+     * Part of the cache key and the peek pointer (`:ext=1`), so an analysis of extended-hours
+     * bars and one of regular-session bars never share an entry. Omitted or `false`: the prompt
+     * and the key are byte-identical to a run without this option.
+     */
+    includesExtendedHours?: boolean;
+
+    /**
      * Callback that receives the exact prompt sent to the model, for a
      * consumer that persists prompts alongside the analyses they produced
      * (offline evaluation, debugging).

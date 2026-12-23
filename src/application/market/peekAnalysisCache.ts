@@ -71,6 +71,8 @@ export interface PeekAnalysisOptions extends CacheOptions {
     now?: Date;
     /** The writer's `assetClass`; omitted = `'equity'`. A crypto chart also prints DVOL and funding. */
     assetClass?: AssetClass;
+    /** The writer's `includesExtendedHours`; omitted reads the regular-session analysis (`:ext=`). */
+    includesExtendedHours?: boolean;
 }
 
 /**
@@ -142,7 +144,7 @@ export interface PeekAnalysisOptions extends CacheOptions {
  *
  * @see runAnalysis
  *
- * @param options - Optional `{ cache, benchmarkSymbol, marketContext, now, assetClass }`. `marketContext` / `now` /
+ * @param options - Optional `{ cache, benchmarkSymbol, marketContext, now, assetClass, includesExtendedHours }`. `marketContext` / `now` /
  *   `assetClass` must match the writer's: the peek key carries the digest of the rendered block (`:mctx=`), so a
  *   peek without the writer's context misses a context-bearing entry. `cache`: injection; omitted → the Upstash
  *   cache from env, `null` → no cache (see {@link CacheOptions}). `benchmarkSymbol`: the `symbol` of the
@@ -186,7 +188,8 @@ export async function peekAnalysisCache(
         positionBucket,
         locale,
         options?.benchmarkSymbol,
-        marketContextFingerprint
+        marketContextFingerprint,
+        options?.includesExtendedHours
     );
 
     const cached = await cache

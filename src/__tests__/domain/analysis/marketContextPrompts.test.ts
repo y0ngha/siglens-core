@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildAnalysisPrompt } from '@/domain/analysis/prompt';
+import {
+    buildAnalysisPrompt,
+    EXTENDED_HOURS_CONTEXT,
+} from '@/domain/analysis/prompt';
 import { buildNewsAnalysisPrompt } from '@/domain/analysis/newsPrompt';
 import { buildOverallAnalysisPrompt } from '@/domain/analysis/overallPrompt';
 import {
@@ -44,7 +47,7 @@ const newsItem: EnrichedNewsItem = {
     },
 };
 
-const chart = (marketContextBlock?: string) =>
+const chart = (marketContextBlock?: string, includesExtendedHours?: boolean) =>
     buildAnalysisPrompt({
         symbol: 'AAPL',
         companyName: 'Apple Inc.',
@@ -53,6 +56,7 @@ const chart = (marketContextBlock?: string) =>
         skills: [],
         timeframe: '1Day',
         marketContextBlock,
+        includesExtendedHours,
     });
 
 const overall = (marketContextBlock?: string) =>
@@ -119,5 +123,22 @@ describe.each([
         expect(withBlock.dynamic.replace(`${BLOCK}\n\n`, '')).toBe(
             base.dynamic
         );
+    });
+});
+
+describe('extended-hours bars', () => {
+    it('adds one line under the timeframe, and leaves every other byte as it was', () => {
+        const regular = chart();
+        const extended = chart(undefined, true);
+
+        expect(extended.dynamic).toMatch(
+            /Timeframe interpretation: .*\nSession coverage: these bars include extended hours\./
+        );
+        expect(
+            extended.dynamic.replace(`\n${EXTENDED_HOURS_CONTEXT}`, '')
+        ).toBe(regular.dynamic);
+        expect(extended.stable).toBe(regular.stable);
+        expect(regular.dynamic).not.toContain('Session coverage');
+        expect(chart(undefined, false).dynamic).toBe(regular.dynamic);
     });
 });

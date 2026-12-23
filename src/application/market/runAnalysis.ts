@@ -437,7 +437,8 @@ async function runAnalysisImpl(
         historyFingerprint,
         eventsFingerprint,
         options.benchmark?.symbol,
-        marketContextFingerprint
+        marketContextFingerprint,
+        options.includesExtendedHours
     );
 
     if (!force && cache !== null) {
@@ -467,7 +468,8 @@ async function runAnalysisImpl(
                     options.positionBucket,
                     options.locale,
                     options.benchmark?.symbol,
-                    marketContextFingerprint
+                    marketContextFingerprint,
+                    options.includesExtendedHours
                 )
             );
             if (reused !== null) {
@@ -624,6 +626,7 @@ async function runAnalysisImpl(
         dailyBars: timeframe === '1Week' ? barsData.fearGreedBars : undefined,
         higherContext,
         marketContextBlock,
+        includesExtendedHours: options.includesExtendedHours,
     });
     // Logged here, before the model call, so a failure is reported even when
     // the generation itself fails: without it a throwing qualifier reads as
@@ -879,7 +882,8 @@ async function runAnalysisImpl(
                     options.positionBucket,
                     options.locale,
                     options.benchmark?.symbol,
-                    marketContextFingerprint
+                    marketContextFingerprint,
+                    options.includesExtendedHours
                 ),
                 { ...result, skillsDegraded },
                 ttl

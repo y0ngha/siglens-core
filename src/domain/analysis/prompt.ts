@@ -268,6 +268,13 @@ const SMC_MAX_EQUAL_LEVELS = 3;
 const SMC_MAX_SWING_POINTS = 5;
 
 /**
+ * @internal The line printed when the bars include extended hours. Without it a quiet
+ * pre-market or after-hours bar reads as a collapse in volume.
+ */
+export const EXTENDED_HOURS_CONTEXT =
+    'Session coverage: these bars include extended hours. Intraday bars cover pre-market and after-hours trading, and the latest daily or weekly bar is priced at the latest extended-hours trade. Extended-hours volume is normally far below the regular session, so do not read a thin extended-hours bar as fading interest, and do not call an extended-hours price an official close.';
+
+/**
  * One line per timeframe, printed under `Timeframe interpretation:`. Each line says what the
  * bars are and what a reading on them spans, and nothing about how reliable a signal is:
  * no reliability or "weight" comparison between timeframes was measured, so none is
@@ -2925,6 +2932,8 @@ export interface BuildAnalysisPromptOptions {
      * parameter existed. The caller renders it once and folds its digest into the cache key.
      */
     marketContextBlock?: string;
+    /** The bars include extended hours: prints {@link EXTENDED_HOURS_CONTEXT} under the timeframe. */
+    includesExtendedHours?: boolean;
 }
 
 /**
@@ -3015,6 +3024,7 @@ export function buildAnalysisPrompt({
     dailyBars,
     higherContext,
     marketContextBlock,
+    includesExtendedHours = false,
 }: BuildAnalysisPromptOptions): TechnicalAssembledPrompt {
     // Detect candle patterns once and thread the result to every consumer
     // (skill-selection gating + the recent-bars section) so the expensive
@@ -3289,7 +3299,11 @@ export function buildAnalysisPrompt({
     );
     const dynamicSections = [
         `Symbol: ${symbol}\nCompany: ${companyName}\n${assetContext}`,
-        `Timeframe: ${TIMEFRAME_LABEL[timeframe]}\nTimeframe interpretation: ${TIMEFRAME_CONTEXT[timeframe]}`,
+        [
+            `Timeframe: ${TIMEFRAME_LABEL[timeframe]}`,
+            `Timeframe interpretation: ${TIMEFRAME_CONTEXT[timeframe]}`,
+            ...(includesExtendedHours ? [EXTENDED_HOURS_CONTEXT] : []),
+        ].join('\n'),
         formatMarketSection(bars, quoting),
         formatLongTermContext(bars, quoting),
         formatRecentBarsSection(
