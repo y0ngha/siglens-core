@@ -1,5 +1,11 @@
 # Changelog
 
+# [3.21.0](https://github.com/y0ngha/siglens-core/compare/v3.20.1...v3.21.0) (2026-12-23)
+
+### Features
+
+* 지표 상태가 며칠째인지와 이전 상태를 세는 함수 추가 ([#495](https://github.com/y0ngha/siglens-core/issues/495)) ([0c6cadb](https://github.com/y0ngha/siglens-core/commit/0c6cadbf8bf0a3e59bf0a65f9c94e412f71ddf93))
+
 ## [3.20.1](https://github.com/y0ngha/siglens-core/compare/v3.20.0...v3.20.1) (2026-12-23)
 
 ### Bug Fixes
