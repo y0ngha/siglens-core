@@ -225,6 +225,7 @@ export async function prepareAnalysisHandoff(
         responseSchema: TECHNICAL_RESPONSE_SCHEMA,
         promptVersion: PROMPT_TEMPLATE_VERSION,
         state: serializeState(completion),
+        dataAsOf: completion.computed.dataAsOf,
         skillsDegraded,
     };
 }

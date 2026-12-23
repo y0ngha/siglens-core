@@ -289,6 +289,20 @@ describe('analysis handoff', () => {
         expect(state).toContain(skill.name);
     });
 
+    it('names the last bar it was built from, or null when there is no bar', async () => {
+        const last = makeBars(100).at(-1);
+        await expect(prepare()).resolves.toMatchObject({
+            dataAsOf: { barTime: last?.time, close: last?.close },
+        });
+        const noBars: MarketDataProvider = {
+            ...provider,
+            getBars: async () => [],
+        };
+        await expect(
+            prepare({ marketDataProvider: noBars })
+        ).resolves.toMatchObject({ dataAsOf: null });
+    });
+
     it('says so when the skill catalog failed to load', async () => {
         mockLoadSkillsCached.mockResolvedValue({
             skills: [],

@@ -10,6 +10,7 @@ import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import type { AnalysisMarketContext } from '@/domain/expectations/types';
 import { getAllowedTimeframes } from '@/domain/tier';
 import type {
+    AnalysisDataAsOf,
     AnalysisResponse,
     AssembledPromptRecord,
     AssetClass,
@@ -516,6 +517,11 @@ export interface AnalysisHandoff {
      * is, so a caller that could edit it could change the computed fields of the analysis.
      */
     state: string;
+    /**
+     * The last bar the prompt was built from. `null` when the provider returned no bars: the
+     * prompt then has no chart to analyse, so do not send it.
+     */
+    dataAsOf: AnalysisDataAsOf | null;
     /** The skill catalog failed to load, so the prompt carries fewer instructions. */
     skillsDegraded: boolean;
 }
