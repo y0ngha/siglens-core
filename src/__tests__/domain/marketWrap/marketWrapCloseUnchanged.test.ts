@@ -30,7 +30,8 @@ function sha256(text: string): string {
  * hype and exclamation marks; filler, hedging and jargon are writing) and again
  * at 2026-12-21.1 (standout rows are not a restated table, attributed news items
  * are not a headline list, a none claim about a loaded source is not an
- * unavailable-source issue).
+ * unavailable-source issue) and at 2026-12-23.1 (a printed table figure needs no
+ * cited article).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -69,7 +70,7 @@ describe('after-the-close prompts stay byte-identical', () => {
             'review system',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).system,
-            'aa918ea8e95e375b7868d7bed6daac1aff3d32ed9b0dce216373ea7726fabc48',
+            '9bb179ab5988ae9714c850f278d41d64b622ca77100de1bb8ab85630c46e1994',
         ],
         [
             'review dynamic',
