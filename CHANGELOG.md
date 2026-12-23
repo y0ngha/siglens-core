@@ -1,5 +1,15 @@
 # Changelog
 
+# [3.24.0](https://github.com/y0ngha/siglens-core/compare/v3.23.0...v3.24.0) (2026-12-23)
+
+### Features
+
+* 나머지 종목 분석 7종의 프롬프트를 넘기고 답을 마무리하는 함수 추가 ([#499](https://github.com/y0ngha/siglens-core/issues/499)) ([44c5642](https://github.com/y0ngha/siglens-core/commit/44c56420a2f9a398fac8b6f0d7570272fceb7bbf))
+
+### BREAKING CHANGES
+
+* completeAnalysisHandoff의 done이 kind로 갈리는 union이 됐다. unfilteredResult·lockedInfoDepth는 kind가 technical인지 확인한 뒤에 읽는다. 3.23.0이 만든 state는 stale_state가 되므로 프롬프트부터 다시 만든다.
+
 # [3.23.0](https://github.com/y0ngha/siglens-core/compare/v3.22.0...v3.23.0) (2026-12-23)
 
 ### Features
