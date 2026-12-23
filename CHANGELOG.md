@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.1](https://github.com/y0ngha/siglens-core/compare/v3.26.0...v3.26.1) (2026-12-23)
+
+### Bug Fixes
+
+* 한국 마감 글이 수급을 지수의 원인으로 쓰지 않고 장중 기사 수치를 마감 값으로 쓰지 않게 한다 ([#502](https://github.com/y0ngha/siglens-core/issues/502)) ([a373b66](https://github.com/y0ngha/siglens-core/commit/a373b66d8adfbb232138db437018423443186ef7))
+
 # [3.26.0](https://github.com/y0ngha/siglens-core/compare/v3.25.0...v3.26.0) (2026-12-23)
 
 ### Bug Fixes
