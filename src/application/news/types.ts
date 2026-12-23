@@ -14,6 +14,7 @@ import type {
     EarningsCalendarItem,
     EconomicCalendarEvent,
     EnrichedNewsItem,
+    NewsPromptItem,
     ModelId,
     NewsAnalysisResponse,
     NewsCardAnalysis,
@@ -372,11 +373,10 @@ export type RunNewsCardAnalysisResult = {
 // ─────────────────────────────────────────
 
 /** Options of `prepareNewsHandoff`: the `runNewsAnalysis` options that shape the prompt. */
-export type NewsHandoffOptions = Pick<
+export interface NewsHandoffOptions extends Pick<
     SubmitNewsAnalysisOptions,
     | 'symbol'
     | 'companyName'
-    | 'news'
     | 'upcomingCalendar'
     | 'macroCalendar'
     | 'tier'
@@ -386,7 +386,14 @@ export type NewsHandoffOptions = Pick<
     | 'marketContext'
     | 'currency'
     | 'locale'
->;
+> {
+    /**
+     * Articles, in the order the prompt numbers them. One without a `card` is printed with
+     * its original text for the consumer's model to judge, so a consumer can hand over fresh
+     * articles without paying for the per-card labelling `runNewsAnalysis` needs.
+     */
+    news: ReadonlyArray<NewsPromptItem>;
+}
 
 /** A news analysis stopped right before the model call. */
 export interface NewsHandoff extends PromptHandoff {

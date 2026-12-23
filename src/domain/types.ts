@@ -4573,6 +4573,13 @@ export type NewsCardTopic =
  */
 export type EnrichedNewsItem = NewsItem & { card: NewsCardAnalysis };
 
+/**
+ * An article of the news analysis prompt. Without `card` it is one no model has labelled
+ * yet: the prompt prints its original title and text and leaves the judgment to the model
+ * that writes the analysis.
+ */
+export type NewsPromptItem = NewsItem & { card?: NewsCardAnalysis };
+
 /** LLM-generated aggregate news analysis result returned to the caller. */
 export interface NewsAnalysisResponse {
     /** Opening paragraph explaining the news driver behind the current price action (Korean output). */
