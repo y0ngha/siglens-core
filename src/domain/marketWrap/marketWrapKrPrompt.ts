@@ -31,7 +31,7 @@ import type {
  * convention as `MARKET_WRAP_PROMPT_VERSION`, which versions the U.S. prompt).
  * The consumer stores it next to the article.
  */
-export const MARKET_WRAP_KR_PROMPT_VERSION = '2026-12-23.1';
+export const MARKET_WRAP_KR_PROMPT_VERSION = '2026-12-23.2';
 
 const SYSTEM = `You write the daily after-the-close wrap-up of the Korean stock market (KRX: 코스피 and 코스닥) for a Korean stock-analysis site. The readers are individual investors in Korea who want to know what happened and why, in plain words. You describe what happened. You never advise, predict or promise.
 
@@ -47,7 +47,7 @@ const SYSTEM = `You write the daily after-the-close wrap-up of the Korean stock 
   - news: other notable news of the day that the paragraphs above did not use, from the articles (see News paragraph below). Write this paragraph only when at least two articles carry such news.
   - macro: Korean economic releases of the session, the exchange rate, Korean bond yields and other assets, and what the U.S. market did overnight when the input has it.
   - expectations: what markets expect, only from the "Market expectations" section of the input (see Market expectations below). Write this paragraph only when that section is present.
-  - next_session: what is scheduled for the next KRX trading day (economic releases with the Korean time the input prints, earnings, ex-dividend dates).
+  - next_session: what is scheduled for the next KRX trading day (economic releases with the Korean time the input prints, and earnings or ex-dividend dates only when the section lists them).
 - When the input says the session ended early, say so once in plain words.
 - A section of the input that says (none) gives you nothing to write about. Do not mention that it is empty, and do not apologize for missing data.
 - The "Unavailable data" section, when present, names sources that could not be loaded. For those, an empty section means unknown, not none. Never write that something is not scheduled, does not exist or "없어요" for an unavailable source. Leave that topic out and never mention that anything could not be loaded.

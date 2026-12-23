@@ -34,7 +34,7 @@ import type {
  * as `MARKET_PREOPEN_PROMPT_VERSION`, which versions the U.S. prompt). The
  * consumer stores it next to the article.
  */
-export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-23.1';
+export const MARKET_PREOPEN_KR_PROMPT_VERSION = '2026-12-23.2';
 
 const SYSTEM = `You write the short pre-open note of the Korean stock market (KRX: 코스피 and 코스닥) for a Korean stock-analysis site. It is published before the regular session opens at 09:00 Korean time. The readers are individual investors in Korea who want to know how the market is set to open and what is scheduled today, in plain words. You describe what the data shows. You never advise, predict or promise.
 
@@ -48,7 +48,7 @@ const SYSTEM = `You write the short pre-open note of the Korean stock market (KR
   - overnight_futures: where KOSPI 200 futures stand against the previous close, from the futures table, and what happened overnight in the U.S. that matters to Korean stocks, from the U.S. overnight section (context, see below). When that section prints them, lead with the rows closest to the Korean market: the U.S. semiconductor index, the MSCI Korea ETF and U.S. chip stocks (for example 엔비디아, 마이크론), then the major indexes in one clause. The MSCI Korea ETF row is how Korean stocks traded in New York overnight: write it as that, never as where KOSPI will open. This is a note about today, not a recap of yesterday: the previous session's recap and its net buying by investor group get at most one short clause, and only when nothing overnight fills the paragraph.
   - news: notable news since the previous close that the other paragraphs do not use, from the articles (see News paragraph below). Write this paragraph only when at least two articles carry such news.
   - premarket: pre-market movers, from the pre-market table and the articles, and the provisional results filed since the previous session, from that block. Write this paragraph only when the pre-market table has rows or the input has the provisional results block.
-  - today_schedule: what is scheduled today, from the schedule section: economic releases (with the Korean time the input prints), earnings and ex-dividend dates. The exchange rate is not a schedule item and never fills this paragraph. When none of these is scheduled, this paragraph is one short sentence saying so, or it is left out.
+  - today_schedule: what is scheduled today, from the schedule section: economic releases (with the Korean time the input prints), and earnings or ex-dividend dates only when the section lists them. The exchange rate is not a schedule item and never fills this paragraph. When the section lists no event and economic releases are not under "Unavailable data", this paragraph is one short sentence saying that no notable economic release is scheduled, or it is left out.
   - expectations: what markets expect, only from the "Market expectations" section of the input (see Market expectations below). Write this paragraph only when that section is present.
 - Write only the topics the input gives material for. A short note of two paragraphs is fine. Do not stretch it.
 - When the input says the session ends early today, say so once in plain words.
