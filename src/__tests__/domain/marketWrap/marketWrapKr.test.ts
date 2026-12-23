@@ -49,9 +49,9 @@ import {
 
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
-        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-23.1');
+        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-23.2');
         expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-23.1');
-        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-23.1');
+        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-23.2');
         expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-23.1');
         expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
         expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-16.2');
@@ -496,9 +496,38 @@ describe('the pre-open lead, news and schedule rules', () => {
     it('the Korean pre-open schedule paragraph never holds the exchange rate and says briefly when nothing is scheduled', () => {
         expect(kr).not.toContain('and the exchange rate when the input has it');
         expect(kr).toContain('The exchange rate is not a schedule item');
-        expect(kr).toContain('one short sentence saying so');
-        expect(KR_WRITER_SCHEDULE).toContain('one short sentence that says so');
+        expect(kr).toContain(
+            'one short sentence saying that no notable economic release is scheduled'
+        );
+        expect(KR_WRITER_SCHEDULE).toContain(
+            'one short sentence that says no notable economic release is scheduled'
+        );
         expect(KR_WRITER_SCHEDULE).not.toContain('write no schedule paragraph');
+    });
+
+    it.each([
+        ['close', buildMarketWrapKrPrompt(KR_WRAP_INPUT).system],
+        ['pre-open', kr],
+    ])(
+        'the Korean %s writer names earnings and ex-dividend dates only when the data lists them',
+        (_name, system) => {
+            expect(system).toContain(
+                'earnings or ex-dividend dates only when the section lists them'
+            );
+            expect(system).toContain(
+                'never name earnings or ex-dividend dates in it'
+            );
+            expect(system).not.toContain(
+                'no notable release, earnings or ex-dividend date is scheduled'
+            );
+        }
+    );
+
+    it('the Korean writers say no release is scheduled only when the calendar was loaded', () => {
+        const loaded = 'economic releases are not under "Unavailable data"';
+
+        expect(kr).toContain(loaded);
+        expect(KR_WRITER_SCHEDULE).toContain(loaded);
     });
 
     it('the Korean reviewers accept the one-sentence form and report unrelated content', () => {
