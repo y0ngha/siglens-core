@@ -672,12 +672,13 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p10');
-        // The technical version has moved on since (p38, wider structure); the other eleven
-        // families still carry their p37-set versions.
+        // The technical version (p38, wider structure) and the financials version (p11,
+        // missing data not scored) have moved on since; the other ten families still carry
+        // their p37-set versions.
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
         expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p14');
         expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p13');
-        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p10');
+        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p11');
         expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');
         expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(OPTIONS_PROMPT_TEMPLATE_VERSION).toBe('p6');
@@ -686,7 +687,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
     it('financials and options keys carry the bumped version', () => {
         expect(
             buildFinancialsCacheKey('AAPL', 'gemini-3.5-flash-lite', 'annual')
-        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p10');
+        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p11');
         expect(
             buildOptionsCacheKey(
                 'AAPL',

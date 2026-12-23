@@ -216,7 +216,7 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 **재무제표 분석 헬퍼 (3)**
 | Symbol | Source |
 |---|---|
-| `computeFinancialsScorecard` | `domain/analysis/financialsScorecard.ts` |
+| `computeFinancialsScorecard` — 4축(성장성·수익성·안정성·현금창출력) 스코어카드. 기본 점수를 정하는 지표가 하나도 없는 축은 `insufficientData: true`(시그널 없음)이고 종합은 나머지 축의 평균이다. 모든 축이 그러면 `composite.insufficientData: true`. 이때의 `score` 0·`grade` 'F'는 자리값이라 표시하거나 평균에 넣지 않는다. 점수가 있는 축이 둘보다 적으면 `strongestAxis`·`weakestAxis`가 `insufficientData`인 축을 가리킬 수 있으므로, 평가나 등급을 적기 전에 그 축을 확인한다. | `domain/analysis/financialsScorecard.ts` |
 | `normalizeFinancialsAnalysisResponse` | `domain/analysis/normalizeFinancials.ts` |
 | `normalizeFinancialsSnapshot` | `domain/analysis/normalizeFinancialsSnapshot.ts` |
 

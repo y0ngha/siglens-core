@@ -41,6 +41,26 @@ const statementAmount =
         formatLargeAmount(n, row.reportedCurrency ?? undefined);
 
 const PERCENT_DECIMAL_PLACES = 1;
+/**
+ * The closing rule on `overallSentiment`. An axis without data is answered "neutral" but
+ * does not vote, so the rule names that exception.
+ */
+function sentimentBalanceRule({
+    growth,
+    quality,
+    solvency,
+    cash,
+    composite,
+}: FinancialsScorecard): string {
+    if (composite.insufficientData)
+        return 'overallSentiment must be "neutral": no axis could be scored.';
+    return [growth, quality, solvency, cash].some(axis => axis.insufficientData)
+        ? "overallSentiment must reflect the balance of the scored axes' sentiments; axes marked not scored are excluded."
+        : 'overallSentiment must reflect the balance of all 4 axis sentiments.';
+}
+
+/** Scorecard row text of an axis (or composite) with no data to score. */
+const NOT_SCORED = 'not scored (data missing)';
 const FRACTION_TO_PERCENT = 100;
 
 /**
@@ -325,11 +345,16 @@ export function buildFinancialsAnalysisPrompt(
             { key: 'cash', axis: cash },
         ] as const
     )
-        .map(
-            ({ key, axis }) =>
-                `  - ${key}: Grade ${axis.grade}, Score ${axis.score}/100 | Signals: ${axis.signals.length > 0 ? axis.signals.map(sg => sg.labelKo).join(', ') : 'None'}`
+        .map(({ key, axis }) =>
+            axis.insufficientData
+                ? `  - ${key}: ${NOT_SCORED}. In axisAssessments use "neutral" for it and say in rationaleKo that the data is missing.`
+                : `  - ${key}: Grade ${axis.grade}, Score ${axis.score}/100 | Signals: ${axis.signals.length > 0 ? axis.signals.map(sg => sg.labelKo).join(', ') : 'None'}`
         )
         .join('\n');
+
+    const compositeRow = composite.insufficientData
+        ? `- Composite: ${NOT_SCORED}`
+        : `- Composite: Grade ${composite.grade}, Score ${composite.score}/100 | ${composite.summaryKo}`;
 
     const schemaLang = schemaLanguageLabel(locale);
     const stable = `## Financial Analysis Frameworks (Active Skills)
@@ -363,7 +388,7 @@ ${formatIncomeGrowthSection(snapshot.incomeGrowth)}
 ${formatCashFlowGrowthSection(snapshot.cashFlowGrowth)}
 
 ## Scorecard Summary
-- Composite: Grade ${composite.grade}, Score ${composite.score}/100 | ${composite.summaryKo}
+${compositeRow}
 ${axisRows}
 
 ${CORE_SKILL_REFERENCE_POINTER}
@@ -386,7 +411,7 @@ Rules:
 - Respond with valid JSON only. No markdown fences.
 ${localizedFieldDirective(locale)}
 - axisAssessments must include all 4 axes (growth, quality, solvency, cash) in any order.
-- overallSentiment must reflect the balance of all 4 axis sentiments.`;
+- ${sentimentBalanceRule(scorecard)}`;
 
     return { stable, dynamic };
 }

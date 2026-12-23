@@ -222,6 +222,23 @@ describe('computeOverallScore', () => {
     });
 
     describe('financials axis', () => {
+        it('abstains like a missing scorecard when the composite has no data', () => {
+            const unscored = financials(0);
+            unscored.composite = {
+                ...unscored.composite,
+                insufficientData: true,
+            };
+
+            const result = computeOverallScore(
+                { financials: unscored },
+                '1Day'
+            );
+
+            expect(scoreOf(result, 'financials')).toEqual(
+                scoreOf(computeOverallScore({}, '1Day'), 'financials')
+            );
+        });
+
         it('passes its own 0–100 composite through unchanged', () => {
             const result = computeOverallScore(
                 { financials: financials(82) },

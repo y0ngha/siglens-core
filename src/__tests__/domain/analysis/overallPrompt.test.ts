@@ -1146,6 +1146,69 @@ describe('buildOverallAnalysisPrompt', () => {
             expect(prompt).toContain('financialsBulletsKo');
         });
 
+        const buildWith = (card: FinancialsScorecard): string =>
+            buildOverallAnalysisPrompt(
+                TEST_SYMBOL,
+                TEST_COMPANY_NAME,
+                MOCK_TECHNICAL,
+                MOCK_FUNDAMENTAL,
+                MOCK_NEWS,
+                '1Day' as Timeframe,
+                undefined,
+                undefined,
+                undefined,
+                card
+            );
+        const unscoredAxis = (
+            axis: FinancialsScorecard['growth']
+        ): FinancialsScorecard['growth'] => ({
+            ...axis,
+            score: 0,
+            grade: 'F',
+            signals: [],
+            insufficientData: true,
+        });
+
+        it('prints an axis without data as 자료 부족, never a grade', () => {
+            const prompt = buildWith({
+                ...MOCK_SCORECARD,
+                quality: unscoredAxis(MOCK_SCORECARD.quality),
+            });
+
+            expect(prompt).toContain('수익성과 질: 자료 부족, 안정성:');
+            expect(prompt).not.toContain('수익성과 질: F');
+        });
+
+        it('prints an unscored composite as the 데이터 없음 line', () => {
+            const prompt = buildWith({
+                ...MOCK_SCORECARD,
+                composite: {
+                    ...MOCK_SCORECARD.composite,
+                    score: 0,
+                    grade: 'F',
+                    insufficientData: true,
+                },
+            });
+
+            expect(prompt).toContain(
+                '[재무 스코어카드] 데이터 없음. financialsBulletsKo는 빈 배열로 둘 것.'
+            );
+            expect(prompt).not.toContain('종합: F');
+        });
+
+        it('keeps the scorecard section byte-identical with full data', () => {
+            const prompt = buildWith(MOCK_SCORECARD);
+            const start = prompt.indexOf('## Financials Scorecard');
+
+            expect(prompt.slice(start, prompt.indexOf('\n\n', start)))
+                .toMatchInlineSnapshot(`
+              "## Financials Scorecard
+              종합: B (77/100), 수익성 우수(A), 안정성 주의(C)
+              성장성: B, 수익성과 질: A, 안정성: C, 현금창출력: B
+              시그널: 매출 성장 가속, 영업이익률 개선, 잉여현금흐름 흑자"
+            `);
+        });
+
         it('treats an omitted financials arg the same as null (데이터 없음 hint)', () => {
             const prompt = buildOverallAnalysisPrompt(
                 TEST_SYMBOL,

@@ -119,6 +119,7 @@ describe('computeFinancialsScorecard — empty snapshot', () => {
             expect(axis.score).toBe(0);
             expect(axis.grade).toBe('F');
             expect(axis.signals).toEqual([]);
+            expect(axis.insufficientData).toBe(true);
         }
     });
 
@@ -140,6 +141,7 @@ describe('computeFinancialsScorecard — empty snapshot', () => {
     it('composite is score 0 / grade F with a deterministic summary', () => {
         expect(card.composite.score).toBe(0);
         expect(card.composite.grade).toBe('F');
+        expect(card.composite.insufficientData).toBe(true);
         expect(typeof card.composite.summaryKo).toBe('string');
         expect(card.composite.summaryKo.length).toBeGreaterThan(0);
     });
@@ -670,14 +672,8 @@ describe('composite summaryKo', () => {
     // every axis collapses to the same score/grade.
     it('all-F (empty) snapshot names two different axes (top !== bottom)', () => {
         const summary = computeFinancialsScorecard(empty()).composite.summaryKo;
-        // Format: "<top> 우수(F), <bottom> 주의(F)"
-        const top = summary.split(' 우수')[0];
-        const bottom = summary.split(', ')[1].split(' 주의')[0];
-        expect(top).not.toBe(bottom);
-        // Both grades render as F (all axes empty), so the bug would have made
-        // them identical; the fix forces distinct axis labels.
-        expect(summary).toContain('우수(F)');
-        expect(summary).toContain('주의(F)');
+        // All axes are unscored, yet the two named axes still differ.
+        expect(summary).toBe('성장성 자료 부족, 수익성 자료 부족');
     });
 
     it('all-equal-score axes still resolve to two distinct axes', () => {
@@ -720,8 +716,8 @@ describe('composite summaryKo', () => {
         };
         const card = computeFinancialsScorecard(snap);
         // top must be one of the high scorers; bottom one of the 0-score axes.
-        expect(card.composite.summaryKo).toContain('우수');
-        expect(card.composite.summaryKo).toContain('주의(F)');
+        // solvency and cash have no data, so they are not ranked.
+        expect(card.composite.summaryKo).toBe('성장성 우수(A), 수익성 주의(A)');
     });
 });
 
@@ -924,12 +920,217 @@ describe('computeFinancialsScorecard — stable identifiers', () => {
             expect(composite.strongestAxis).not.toBe(composite.weakestAxis);
             expect(
                 composite.summaryKo.startsWith(
-                    `${LABEL[composite.strongestAxis]} 우수`
+                    `${LABEL[composite.strongestAxis]} `
                 )
             ).toBe(true);
             expect(composite.summaryKo).toContain(
-                `, ${LABEL[composite.weakestAxis]} 주의`
+                `, ${LABEL[composite.weakestAxis]} `
             );
         }
+    });
+});
+
+// ─── Missing data is not scored as worst ─────────────────────────────────────
+
+describe('computeFinancialsScorecard — an axis without base metrics', () => {
+    const unscored = {
+        score: 0,
+        grade: 'F',
+        signals: [],
+        insufficientData: true,
+    };
+
+    it('growth: rows present but every growth band null', () => {
+        const { growth } = computeFinancialsScorecard({
+            ...empty(),
+            financialGrowth: [
+                finGrowth({ debtGrowth: 0.2 }),
+                finGrowth({ revenueGrowth: 0.3 }),
+            ],
+            incomeGrowth: [incGrowth()],
+        });
+        expect(growth).toMatchObject(unscored);
+    });
+
+    it('quality: no margins, so no accrual signal either', () => {
+        const { quality } = computeFinancialsScorecard({
+            ...empty(),
+            income: [income({ netIncome: 100 })],
+            cashFlow: [cash({ operatingCashFlow: 120 })],
+        });
+        expect(quality).toMatchObject(unscored);
+    });
+
+    it('solvency: no ratios, so no net-cash or debt signal either', () => {
+        const { solvency } = computeFinancialsScorecard({
+            ...empty(),
+            balance: [balance({ netDebt: -10 })],
+            financialGrowth: [finGrowth({ debtGrowth: 0.2 })],
+        });
+        expect(solvency).toMatchObject(unscored);
+    });
+
+    it('cash: nothing to score, so no capex signal either', () => {
+        const { cash: axis } = computeFinancialsScorecard({
+            ...empty(),
+            income: [income({ revenue: 1000 })],
+            cashFlow: [cash({ capitalExpenditure: -500 })],
+            cashFlowGrowth: [cashGrowth()],
+        });
+        expect(axis).toMatchObject(unscored);
+    });
+
+    it('omits the flag entirely on a scored axis and composite', () => {
+        const card = computeFinancialsScorecard({
+            ...empty(),
+            income: [income({ netMargin: 25 })],
+        });
+        expect(card.quality).not.toHaveProperty('insufficientData');
+        expect(card.composite).not.toHaveProperty('insufficientData');
+    });
+});
+
+describe('computeFinancialsScorecard — revenue missing at the provider', () => {
+    // Revenue, margins and EPS are null; net income, operating income and cash
+    // flow are reported.
+    const card = computeFinancialsScorecard({
+        income: [
+            income({ netIncome: 450, operatingIncome: 430 }),
+            income({ netIncome: 340, operatingIncome: 330 }),
+        ],
+        balance: [
+            balance({
+                currentRatio: 2.4,
+                totalLiabilities: 27,
+                totalAssets: 100,
+                netDebt: -500,
+            }),
+        ],
+        cashFlow: [
+            cash({ operatingCashFlow: 730, freeCashFlow: 370 }),
+            cash({ operatingCashFlow: 440, freeCashFlow: 190 }),
+        ],
+        incomeGrowth: [
+            incGrowth({ growthNetIncome: 0.3, growthOperatingIncome: 0.33 }),
+        ],
+        financialGrowth: [
+            finGrowth({ netIncomeGrowth: 0.3, freeCashFlowGrowth: 0.9 }),
+        ],
+        cashFlowGrowth: [
+            cashGrowth({
+                growthOperatingCashFlow: 0.65,
+                growthFreeCashFlow: 0.9,
+            }),
+        ],
+    });
+
+    it('does not score quality', () => {
+        expect(card.quality.insufficientData).toBe(true);
+        expect(card.quality.signals).toEqual([]);
+    });
+
+    it('scores the other three axes from what is there', () => {
+        // growth: no revenueGrowth, so the band average (100) with no
+        // consistency term, blended with the income band (100).
+        expect([card.growth.score, card.growth.grade]).toEqual([100, 'A']);
+        expect([card.solvency.score, card.solvency.grade]).toEqual([100, 'A']);
+        // cash: avg(positive share 100, conversion 370/730 → 50) = 75,
+        // blended with the cash-growth band 100 at 0.15 = 78.75.
+        expect([card.cash.score, card.cash.grade]).toEqual([79, 'B']);
+    });
+
+    it('averages the composite over the three scored axes', () => {
+        expect(card.composite).toEqual({
+            score: 93,
+            grade: 'A',
+            summaryKo: '성장성 우수(A), 현금창출력 주의(B)',
+            strongestAxis: 'growth',
+            weakestAxis: 'cash',
+        });
+    });
+});
+
+describe('computeFinancialsScorecard — partial growth data', () => {
+    it('growth: band average alone when no row reports revenue growth', () => {
+        const { growth } = computeFinancialsScorecard({
+            ...empty(),
+            financialGrowth: [finGrowth({ netIncomeGrowth: 0.15 })],
+        });
+        expect(growth.score).toBe(75);
+    });
+
+    it('growth: an all-null income-growth row does not pull the blend to 0', () => {
+        const { growth } = computeFinancialsScorecard({
+            ...empty(),
+            financialGrowth: [finGrowth({ revenueGrowth: 0.15 })],
+            incomeGrowth: [incGrowth()],
+        });
+        expect(growth.score).toBe(83);
+    });
+
+    it('growth: the income band is the base when financial growth has none', () => {
+        const { growth } = computeFinancialsScorecard({
+            ...empty(),
+            incomeGrowth: [incGrowth({ growthOperatingIncome: 0.15 })],
+        });
+        expect(growth.score).toBe(75);
+        expect(growth).not.toHaveProperty('insufficientData');
+        expect(growth.signals.map(s => s.type)).toEqual([
+            'operating_income_growth',
+        ]);
+    });
+
+    it('cash: an all-null cash-growth row does not pull the blend to 0', () => {
+        const { cash: axis } = computeFinancialsScorecard({
+            ...empty(),
+            cashFlow: [cash({ fcfMargin: 15 })],
+            cashFlowGrowth: [cashGrowth()],
+        });
+        expect(axis.score).toBe(75);
+    });
+
+    it('cash: the growth band is the base when the level metrics are all null', () => {
+        const { cash: axis } = computeFinancialsScorecard({
+            ...empty(),
+            cashFlowGrowth: [cashGrowth({ growthOperatingCashFlow: 0.15 })],
+        });
+        expect(axis.score).toBe(75);
+        expect(axis).not.toHaveProperty('insufficientData');
+    });
+});
+
+describe('computeFinancialsScorecard — composite over scored axes', () => {
+    it('one scored axis: it is the composite, the other name is unscored', () => {
+        const { composite } = computeFinancialsScorecard({
+            ...empty(),
+            balance: [balance({ currentRatio: 0.5 })],
+        });
+        expect(composite).toEqual({
+            score: 15,
+            grade: 'F',
+            summaryKo: '안정성 우수(F), 성장성 자료 부족',
+            strongestAxis: 'solvency',
+            weakestAxis: 'growth',
+        });
+    });
+
+    it('a scored axis at 0 still ranks above an unscored one', () => {
+        const { composite } = computeFinancialsScorecard({
+            ...empty(),
+            balance: [balance({ currentRatio: 0.5 })],
+            financialGrowth: [finGrowth({ debtGrowth: 0.2 })],
+        });
+        expect(composite.strongestAxis).toBe('solvency');
+    });
+
+    it('no scored axis: placeholder values and the flag', () => {
+        expect(computeFinancialsScorecard(empty()).composite).toEqual({
+            score: 0,
+            grade: 'F',
+            summaryKo: '성장성 자료 부족, 수익성 자료 부족',
+            strongestAxis: 'growth',
+            weakestAxis: 'quality',
+            insufficientData: true,
+        });
     });
 });

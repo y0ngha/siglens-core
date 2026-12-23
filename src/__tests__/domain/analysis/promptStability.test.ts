@@ -734,9 +734,10 @@ describe('split builders — stable/dynamic assembly-split boundary invariants',
             scorecard,
             []
         );
+        // No axis of the empty snapshot is scored, which decides the wording of the last rule.
         expect(
             dynamic.endsWith(
-                '- overallSentiment must reflect the balance of all 4 axis sentiments.'
+                '- overallSentiment must be "neutral": no axis could be scored.'
             )
         ).toBe(true);
         expect(dynamic.indexOf('## Scorecard Summary')).toBeLessThan(

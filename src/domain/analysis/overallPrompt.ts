@@ -39,6 +39,7 @@ import type {
     Bar,
     CurrencyCode,
     FearGreedSnapshot,
+    AxisScore,
     FinancialsScorecard,
     InvestorFlowsMarket,
     InvestorFlowsScorecard,
@@ -381,21 +382,28 @@ function formatAxisScore(score: OverallScore): string {
     ].join('\n');
 }
 
+/** An axis without data has no grade to print (its 'F' is a placeholder). */
+function financialsAxisText(axis: AxisScore): string {
+    return axis.insufficientData ? '자료 부족' : axis.grade;
+}
+
 /**
  * Formats the financials-scorecard section for the prompt.
  *
- * The financials axis is **synchronously precomputed** (not a polled
- * dependency job), so the scorecard is injected directly by the caller. Like
- * {@link formatOptions}, a null/undefined scorecard renders a Korean hint that
- * instructs the LLM to leave `financialsBulletsKo` empty rather than inventing
- * financial content. When present, the composite grade/score/summary, the four
- * per-axis grades, and the merged signal labels are surfaced so the LLM can
- * weave the financial-health view into its synthesis.
+ * The financials axis is **synchronously precomputed** (not a polled dependency
+ * job), so the scorecard is injected directly by the caller. Like
+ * {@link formatOptions}, a null/undefined scorecard, or one whose composite has
+ * `insufficientData`, renders a Korean hint that instructs the LLM to leave
+ * `financialsBulletsKo` empty rather than inventing financial content. When
+ * present, the composite grade/score/summary, the four per-axis grades, and the
+ * merged signal labels are surfaced so the LLM can weave the financial-health
+ * view into its synthesis. An axis with `insufficientData` shows 자료 부족 in place
+ * of its grade.
  */
 function formatFinancials(
     scorecard: FinancialsScorecard | null | undefined
 ): string {
-    if (scorecard == null)
+    if (scorecard == null || scorecard.composite.insufficientData)
         return '[재무 스코어카드] 데이터 없음. financialsBulletsKo는 빈 배열로 둘 것.';
     const { growth, quality, solvency, cash, composite } = scorecard;
     const signals =
@@ -409,7 +417,7 @@ function formatFinancials(
             .join(', ') || '없음';
     return [
         `종합: ${composite.grade} (${composite.score}/100), ${composite.summaryKo}`,
-        `성장성: ${growth.grade}, 수익성과 질: ${quality.grade}, 안정성: ${solvency.grade}, 현금창출력: ${cash.grade}`,
+        `성장성: ${financialsAxisText(growth)}, 수익성과 질: ${financialsAxisText(quality)}, 안정성: ${financialsAxisText(solvency)}, 현금창출력: ${financialsAxisText(cash)}`,
         `시그널: ${signals}`,
     ].join('\n');
 }
@@ -572,7 +580,8 @@ function koTerminologyRule(
  * @param financials     - Optional precomputed financials scorecard, or `null`
  *                         when no financial data is available. Unlike the four
  *                         polled axes, this is synchronously injected; a
- *                         missing scorecard renders a Korean "데이터 없음" hint.
+ *                         missing or unscored (`composite.insufficientData`)
+ *                         scorecard renders a Korean "데이터 없음" hint.
  * @param assetClass - Instrument asset class. `'crypto'` treats absent fundamental,
  *   options, and financials axis data as intentional (not missing) and adjusts the
  *   role line and axis label accordingly. Defaults to `'equity'`.
