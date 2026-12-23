@@ -27,6 +27,10 @@ export { peekAnalysisCache } from './application/market/peekAnalysisCache';
 export type { PeekAnalysisOptions } from './application/market/peekAnalysisCache';
 export { peekBriefingCache } from './application/market/peekBriefingCache';
 export { runAnalysis } from './application/market/runAnalysis';
+export {
+    completeAnalysisHandoff,
+    prepareAnalysisHandoff,
+} from './application/market/analysisHandoff';
 export { runBriefing } from './application/market/runBriefing';
 
 // News analysis use-cases
@@ -1185,6 +1189,12 @@ export type {
     AnalysisUsageOptions,
     PollAnalysisOptions,
     RunAnalysisResult,
+    TechnicalPromptOptions,
+    AnalysisHandoffOptions,
+    AnalysisHandoff,
+    PrepareAnalysisHandoffResult,
+    CompleteAnalysisHandoffOptions,
+    CompleteAnalysisHandoffResult,
     SubmitAnalysisGatedResult,
     SubmitAnalysisMissNoTrigger,
     SubmitAnalysisOptions,

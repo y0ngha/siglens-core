@@ -32,7 +32,8 @@ import { tierCapKeyPart } from '@/infrastructure/skills/sampling';
  * never persists it; see `runAnalysis`'s `isFallbackAnalysis` skip), so the
  * peek treats it as a cache miss rather than serving an empty body.
  *
- * @internal Shared with `runAnalysis`'s overall reuse path; not exported from
+ * @internal Shared with `runAnalysis`'s overall reuse path and `completeAnalysisHandoff`
+ * (which applies it to the model's reply before the computed cards); not exported from
  * the package entrypoints.
  */
 export function isEmptyAnalysis(result: AnalysisResponse): boolean {

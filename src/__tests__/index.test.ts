@@ -626,6 +626,8 @@ describe('package entrypoint export presence (API-1)', () => {
         'peekAnalysisCache',
         'peekBriefingCache',
         'runAnalysis',
+        'prepareAnalysisHandoff',
+        'completeAnalysisHandoff',
         'runBriefing',
         'runNewsAnalysis',
         'runNewsCardAnalysis',
