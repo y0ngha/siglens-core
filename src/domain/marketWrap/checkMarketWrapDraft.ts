@@ -860,7 +860,9 @@ function isReporter(sentence: string, outlet: string): boolean {
  * A sentence that reports what an outlet said must stand on an article of that outlet. When the paragraph
  * cites none, either another outlet's story was put under the name or the id is missing. A sentence that
  * also mentions a cited outlet is fine (CNBC가 WSJ를 인용해 전했어요), and so is one that shortens its name
- * (CNBC for a cited CNBC Television while another article is printed as CNBC). A paragraph that cites nothing the
+ * (CNBC for a cited CNBC Television while another article is printed as CNBC). A short name that only happens
+ * to stand inside a cited one (AP in an outlet spelled with those letters) goes unreported for the same
+ * reason: the check errs toward silence. A paragraph that cites nothing the
  * input has is `sourceIssues`' to report. Only a name spelled as the input prints it is seen: an outlet
  * written in another language (NYTimes, 뉴욕타임스) is left to the reviewer. Reported as `unsourced_cause`.
  */
