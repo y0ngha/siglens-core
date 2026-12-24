@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.4](https://github.com/y0ngha/siglens-core/compare/v3.26.3...v3.26.4) (2026-12-24)
+
+### Bug Fixes
+
+* 시황 글 검토가 맞는 문장을 빼지 않게 한다 ([#505](https://github.com/y0ngha/siglens-core/issues/505)) ([97055c3](https://github.com/y0ngha/siglens-core/commit/97055c3c264022c0a50e3fbd52ae538d95c5ca7f))
+
 ## [3.26.3](https://github.com/y0ngha/siglens-core/compare/v3.26.2...v3.26.3) (2026-12-24)
 
 ### Bug Fixes
