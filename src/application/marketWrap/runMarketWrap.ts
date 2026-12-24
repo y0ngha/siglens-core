@@ -8,9 +8,9 @@ import type {
     RunMarketWrapOptions,
     RunMarketWrapResult,
 } from '@/application/marketWrap/types';
+import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
 import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
 import { bestTrimmedDraft } from '@/domain/marketWrap/dropFlaggedText';
-import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
 import {
     buildMarketPreopenKrPrompt,
     MARKET_PREOPEN_KR_PROMPT_VERSION,

@@ -192,6 +192,10 @@ describe('runMarketWrap', () => {
         const last = result.verification.attempts[MAX_ATTEMPTS - 1];
         expect(last.check?.issues.map(i => i.kind)).toEqual(['writing']);
         expect(last.review?.issues.map(i => i.kind)).toEqual(['writing']);
+        expect(result.verification.trimmed).toEqual({
+            attempt: MAX_ATTEMPTS - 1,
+            removed: [],
+        });
     });
 
     it('publishes an earlier draft without blocking issues when the last one has one', async () => {
