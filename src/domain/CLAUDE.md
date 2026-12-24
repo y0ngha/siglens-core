@@ -702,6 +702,16 @@ A pattern or name match over feed text or model output is written and tested for
 
 A check that can only read one spelling may stay when it errs toward silence (a name it cannot read gives no finding) and its comment says what it leaves to the reviewer.
 
+<a id="DOM-18"></a>
+#### DOM-18 — A blank string from the input never reaches a text search
+
+A name or label taken from the input is dropped or rejected when blank before it is searched for, and the guard sits in the shared search function so a new caller inherits it. `includes('')` matches every text, which can silently switch a check off, and a loop that advances on `indexOf('')` never ends.
+
+```typescript
+// ❌ for (let at = text.indexOf(label); at !== -1; at = text.indexOf(label, at + label.length))
+// ✅ if (label === '') return [];   // before the loop
+```
+
 
 ## Lazy Evaluation
 
