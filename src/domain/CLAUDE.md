@@ -690,6 +690,16 @@ An axis (or input group) is "sufficient" only when it holds evidence the consume
 // ✅ rows.filter(r => isUsableAsOf(r, now)).length >= MIN_ROWS
 ```
 
+<a id="DOM-17"></a>
+#### DOM-17 — A text check handles every language its input comes in
+
+A pattern or name match over feed text or model output is written and tested for each language and script both sides can carry, not only the one it was drafted in. Otherwise it cuts Korean text on English punctuation, or misses a name that the input prints in English and the draft writes in Korean.
+
+```typescript
+// ❌ draft.includes(sourceOutletName)          // input "NYTimes", draft "뉴욕타임스"
+// ✅ decide from the ids of the cited articles, not from the spelling of the name
+```
+
 
 ## Lazy Evaluation
 
