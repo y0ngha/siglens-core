@@ -7,6 +7,7 @@ import { buildMarketPreopenPrompt } from '@/domain/marketWrap/marketPreopenPromp
 import { buildMarketPreopenKrPrompt } from '@/domain/marketWrap/marketPreopenKrPrompt';
 import { validateMarketWrapInput } from '@/domain/marketWrap/validateMarketWrapInput';
 import type {
+    MarketWrapArticle,
     MarketWrapEarningsResult,
     MarketWrapNarrative,
     MarketWrapRemark,
@@ -75,7 +76,9 @@ describe('schedule results in the prompts', () => {
         expect(dynamic).toContain('<outlet>에 따르면 <person>은');
         expect(dynamic).toContain('- 제롬 파월(연준 의장), at: 의회 증언');
         expect(dynamic).toContain('  [id: r1] outlet: 로이터');
-        expect(dynamic).toContain('Reviewer: report a remark written without');
+        expect(dynamic).toContain(
+            'Reviewer: report a remark written without its outlet as writing'
+        );
         expect(dynamic).toContain('sectors_stocks');
     });
 
@@ -223,6 +226,54 @@ describe('checkMarketWrapDraft with remarks and earnings', () => {
             ),
             input
         );
+        expect(result.issues.map(i => i.kind)).toEqual(['unsourced_cause']);
+    });
+
+    describe('when an article names the speaker', () => {
+        const naming = (article: Partial<MarketWrapArticle>) => ({
+            ...input,
+            articles: input.articles.map(a =>
+                a.id === 'a2' ? { ...a, ...article } : a
+            ),
+        });
+
+        it.each([
+            ['title', { title: '의회, 법안을 파월 의장에게 송부' }],
+            ['summary', { summary: '의회가 법안을 파월 의장에게 보냈다.' }],
+        ])('accepts its story when it is cited (%s)', (_name, article) => {
+            const result = checkMarketWrapDraft(
+                withBody('의회가 법안을 파월 의장에게 보냈다고 전했어요.', [
+                    'a2',
+                ]),
+                naming(article)
+            );
+            expect(result.issues).toEqual([]);
+        });
+
+        it('still asks for the remark id when it is not cited', () => {
+            const result = checkMarketWrapDraft(
+                withBody('파월 의장은 지표를 보고 판단하겠다고 말했어요.', [
+                    'a1',
+                ]),
+                naming({ title: '의회, 법안을 파월 의장에게 송부' })
+            );
+            expect(result.issues.map(i => i.kind)).toEqual(['unsourced_cause']);
+        });
+    });
+
+    it.each([
+        [
+            'the cited article is from the outlet of the remark',
+            '로이터에 따르면 파월 의장은 지표를 보고 판단하겠다고 말했어요.',
+            ['a1'],
+        ],
+        [
+            'the cited article does not name the speaker',
+            '파월 의장은 블룸버그 행사에서 지표를 보고 판단하겠다고 말했어요.',
+            ['a2'],
+        ],
+    ])('still asks for the remark id when %s', (_name, body, sourceIds) => {
+        const result = checkMarketWrapDraft(withBody(body, sourceIds), input);
         expect(result.issues.map(i => i.kind)).toEqual(['unsourced_cause']);
     });
 

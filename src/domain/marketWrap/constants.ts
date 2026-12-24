@@ -11,7 +11,7 @@ export const MARKET_WRAP_MIN_PARAGRAPHS = 3;
 /** Most paragraphs an article may have; the normalizer drops the rest. */
 export const MARKET_WRAP_MAX_PARAGRAPHS = 6;
 
-/** Most issues a review may carry; the normalizer drops the rest. */
+/** Most issues a review may carry, entries taken back not counted; the normalizer drops the rest. */
 export const MARKET_WRAP_MAX_REVIEW_ISSUES = 12;
 
 /** Longest excerpt or reason kept from a review issue, in characters. */
@@ -52,6 +52,12 @@ export const MARKET_WRAP_ISSUE_KINDS: readonly MarketWrapIssueKind[] = [
     'writing',
     'other',
 ];
+
+/**
+ * Kind of a review entry the reviewer takes back: writing its reason showed that the draft is right.
+ * Only the reply schema knows it; `normalizeMarketWrapReview` drops such an entry.
+ */
+export const MARKET_WRAP_WITHDRAWN_KIND = 'none';
 
 /** IANA zone of the Korean exchange (KRX); it has no daylight saving time. */
 export const KR_MARKET_TIME_ZONE = 'Asia/Seoul';

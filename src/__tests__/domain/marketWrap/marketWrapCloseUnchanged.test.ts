@@ -31,7 +31,9 @@ function sha256(text: string): string {
  * at 2026-12-21.1 (standout rows are not a restated table, attributed news items
  * are not a headline list, a none claim about a loaded source is not an
  * unavailable-source issue) and at 2026-12-23.1 (a printed table figure needs no
- * cited article).
+ * cited article), and the writer system, review system and review schema hashes at
+ * 2026-12-24.1 (a summary in words, an entry for every clause, the reason before
+ * the kind and the issues before the verdict).
  */
 describe('after-the-close prompts stay byte-identical', () => {
     const rewriteIssues = [
@@ -47,7 +49,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'writer system',
             () => buildMarketWrapPrompt(WRAP_INPUT).system,
-            '64ad4f303ea1c0ea8c12a8d87976ba5cb940e3effefb57a8e2248cca22ec7aee',
+            '9738cf1d371a555bd324e3e8af4af3911597a793b3e599a35e998896f6ac8af1',
         ],
         [
             'writer dynamic',
@@ -70,7 +72,7 @@ describe('after-the-close prompts stay byte-identical', () => {
             'review system',
             () =>
                 buildMarketWrapReviewPrompt(WRAP_INPUT, GOOD_NARRATIVE).system,
-            '9bb179ab5988ae9714c850f278d41d64b622ca77100de1bb8ab85630c46e1994',
+            '4e9af913d21d7b0308aa6bb477f08d7f8b85db52fc705dd11b64c7fe54e8a5ef',
         ],
         [
             'review dynamic',
@@ -86,7 +88,7 @@ describe('after-the-close prompts stay byte-identical', () => {
         [
             'review response schema',
             () => JSON.stringify(MARKET_WRAP_REVIEW_RESPONSE_SCHEMA),
-            '81ff8083fc624c314967f51da0a281ecc0f7dde5095490f9c3602cb459abd306',
+            '00df8c559023dd634dd49f627fccaffc81a004257675df874d338929b1a845ea',
         ],
     ])('%s', (_name, build, hash) => {
         expect(sha256(build())).toBe(hash);

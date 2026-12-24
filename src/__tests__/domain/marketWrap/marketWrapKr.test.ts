@@ -49,12 +49,12 @@ import {
 
 describe('Korean prompt versions', () => {
     it('are their own constants, apart from the U.S. ones', () => {
-        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-23.3');
-        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-23.2');
-        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-24.1');
-        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-24.1');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
-        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-16.2');
+        expect(MARKET_WRAP_KR_PROMPT_VERSION).toBe('2026-12-24.1');
+        expect(MARKET_WRAP_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-24.1');
+        expect(MARKET_PREOPEN_KR_PROMPT_VERSION).toBe('2026-12-24.2');
+        expect(MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION).toBe('2026-12-24.2');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-24.1');
+        expect(MARKET_PREOPEN_PROMPT_VERSION).toBe('2026-12-24.2');
     });
 });
 
@@ -289,6 +289,9 @@ describe('the Korean reviewer prompts', () => {
         );
         expect(prompt.system).toContain('Korean market (KRX) session data');
         expect(prompt.system).toContain('Report 순매수 for a printed minus');
+        expect(prompt.system).toContain(
+            'check only its direction, amount and market against the rows'
+        );
         expect(prompt.system).toContain('a rate that rose means a weaker won');
         expect(prompt.system).toContain('이번에도');
         expect(prompt.dynamic).toContain('# Draft');
@@ -410,6 +413,18 @@ describe('the investor-flow direction check', () => {
         ).toEqual([]);
     });
 
+    it('gives an amount between two words to the nearer one', () => {
+        expect(
+            flowIssues('외국인은 순매수했고 기관은 980억원 순매도했어요.')
+        ).toEqual([]);
+
+        const issues = flowIssues(
+            '외국인은 순매도했고 기관은 980억원 순매수했어요.'
+        );
+        expect(issues).toHaveLength(1);
+        expect(issues[0].reason).toContain('not 순매수');
+    });
+
     it('leaves an amount no row prints, and a row printed with both signs, to other checks', () => {
         expect(flowIssues('외국인은 777억원 순매도했어요.')).toEqual([]);
         const both = {
@@ -474,7 +489,7 @@ describe('the pre-open lead, news and schedule rules', () => {
             expect(system).toContain(
                 'A move of a fraction of a percent never goes ahead of a futures move of several percent'
             );
-            expect(system).toContain('must not say the same thing twice');
+            expect(system).toContain('Neither repeats a sentence of the other');
             expect(system).toContain('N일 정규장');
             expect(system).toContain('Never write a bare 정규장');
             expect(system).toContain('# Using the articles');

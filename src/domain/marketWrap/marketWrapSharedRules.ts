@@ -30,7 +30,7 @@ export const KR_WRITER_SCHEDULE = `# Schedule paragraphs
 /** Writer rule for the pre-open notes: what the summary leads with, no repeat, and the previous session's date. */
 export const WRITER_PREOPEN_LEAD = `# Lead and previous session
 - The summary opens with the biggest market-relevant move of the input: the index futures (KOSPI 200 futures for the Korean market) or a major index comes first. Something else (an exchange rate, a commodity, one stock) leads only when its printed move is clearly larger and matters to the whole market. A move of a fraction of a percent never goes ahead of a futures move of several percent. Compare the printed sizes; never calculate.
-- The summary and the first paragraph must not say the same thing twice. When the summary states the futures move, the first paragraph does not open with that fact again in other words: it starts with what the summary left out (other indexes, the overnight session, investor flows, the previous session), or the summary leaves that fact to the paragraph.
+- The summary says in words which way the lead move went. The first paragraph gives its figure once and goes on to what the summary left out (other indexes, the overnight session, investor flows, the previous session). Neither repeats a sentence of the other.
 - Whenever you cite the previous regular session (how an index closed), say which session it was by its date as the input prints it, for example N일 정규장. Never write a bare 정규장 for a past session. When the input prints no date for it, write 전 거래일 or 직전 정규장.`;
 
 /** Writer rule for the pre-open notes: relevant articles are used. */
@@ -61,12 +61,12 @@ export const WRITER_NEWS_PARAGRAPH = `# News paragraph
 
 /** Reviewer rule for every market article: the news paragraph. */
 export const REVIEW_NEWS_PARAGRAPH = `# News paragraph
-- A news paragraph is allowed. Report as unsourced_cause a news item that names no outlet (or writes 보도에 따르면 for an aggregator) or whose article id is not in "sourceIds", as unsupported_fact an item the cited article does not support or a date the input does not print, and as writing a news paragraph that retells a story another paragraph already told or reads as a bare list of headlines (an item that is a title fragment or does not say what its article reports). Two to four items on different subjects, each a sentence that says what its article reports and names the outlet, is the paragraph the writer is asked for: items on different subjects need no connective, so do not report them as a list of headlines. A news paragraph that gives a cause for a market move is an unsourced_cause issue unless the cited article says so.`;
+- A news paragraph is allowed. Report as unsupported_fact an item that no article supports or a date the input does not print, and as writing an item that does not say who reported it (its outlet, or 보도에 따르면 when the outlet is an aggregator), a news paragraph that retells a story another paragraph already told or reads as a bare list of headlines (an item that is a title fragment or does not say what its article reports). Two to four items on different subjects, each a sentence that says what its article reports and names the outlet, is the paragraph the writer is asked for: items on different subjects need no connective, so do not report them as a list of headlines. A news paragraph that gives a cause for a market move is an unsourced_cause issue unless an article says so.`;
 
 /** Writer rule for every market article: a few figures, the standout move and its reason. */
 export const WRITER_FOCUS = `# What mattered, not every figure
 - The page shows every table beside the article, so the article tells the reader what mattered: the move that stood out (an index, a sector or a stock) and the reason an article gives for it. Open the summary and each paragraph with that move and, when an article supports it, its reason, never with a run of figures.
-- Use the 2 or 3 figures that matter most in the summary and at most 3 figures in a paragraph (a figure is a move, level, amount or probability; dates and times do not count). A sentence that lists the moves of several rows one after another (sectors, investor groups, exchange rates, yields, commodities, indexes) restates a table: name the one or two rows that stood out and leave the rest to the table.
+- The summary says in words what moved which way and why, and leaves the outlet to the paragraph. It has no percentage, index level, price or amount; a date or a time is fine. The paragraphs print the figures, at most 3 in each (a figure is a move, level, amount or probability; dates and times do not count), and each figure is written once in the whole article. A sentence that lists the moves of several rows one after another (sectors, investor groups, exchange rates, yields, commodities, indexes) restates a table: name the one or two rows that stood out and leave the rest to the table.
 - Investor flows: name only the group whose buying or selling stood out, in one clause. An exchange rate, a yield or another asset is written only when it moved notably or an article ties it to the day; otherwise leave it out, and never add a sentence that only explains what a rate move means.
 - Market expectations: for each line write only the outcome with the highest printed probability and that probability, never every outcome of the line, and write at most 2 lines.`;
 
@@ -80,7 +80,7 @@ export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
 - Report as writing a sentence that only lists the moves of several table rows one after another (sectors, investor groups, exchange rates, yields, commodities), a paragraph with more than 3 figures (moves, levels, amounts or probabilities; dates and times do not count), a sentence that only explains what an exchange-rate move means, and an expectations sentence that goes through every outcome of a line instead of the one with the highest printed probability.
 - Naming the rows that stood out with their figures (the 2 or 3 biggest gainers or losers, the investor group whose flow stood out), as the writer is asked to, is not a restated table, even in one sentence. Report a sentence as a restated table only when it goes through 4 or more rows, or through rows none of which stood out.
 - A figure that a table of the data prints (an index or sector move, investor flows, an exchange rate, a yield) is supported by that table, whatever the paragraph's sourceIds. sourceIds back only what an article says (a cause, an event, a figure no table prints). Never report a printed table figure because the cited article does not print it, and never ask for a table figure to be cited.
-- A stock price, move or level that no table prints must come from a cited article. Report as unsupported_fact one whose direction or figure differs from that article (for example 올랐어요 when the article says the stock fell), and as number one taken from the market briefing or the news digest or that only an earlier summary prints.`;
+- A stock price, move or level that no table prints must come from an article. Report as unsupported_fact one whose direction or figure differs from that article (for example 올랐어요 when the article says the stock fell), and as number one taken from the market briefing or the news digest or that only an earlier summary prints.`;
 
 /**
  * Reviewer kinds `tone` and `writing` for every market article, so the four
@@ -90,5 +90,23 @@ export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
  * quotation marks) is no reviewer kind: `normalizeMarketWrap` replaces it before
  * the check and the review see the draft.
  */
-export const REVIEW_TONE_WRITING_KINDS = `- tone: not 해요체 (the sentences must end politely in 요; 합니다체 and plain 한다체 are wrong), hype, inflated or dramatic words (see Writing quality below), or an exclamation mark.
+export const REVIEW_TONE_WRITING_KINDS = `- tone: a sentence that ends in 합니다체 or plain 한다체 (an ending in 요, 예요 and 이에요 included, is 해요체, and ~한다고 or 밝혔다고 inside a sentence is no ending), hype, inflated or dramatic words (see Writing quality below), or an exclamation mark.
 - writing: a soft writing-quality problem: filler or hedging wording, jargon an ordinary investor would not know, over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, or a missing line break at a subject shift (see Writing quality below). Report only clear cases; when in doubt, do not report.`;
+
+/**
+ * Reviewer rule for every market article: an entry for every clause, how it is written, what makes a
+ * cause sourced and what is never an issue. The reviewer runs without reasoning, so the entries are its
+ * only room to look a claim up before it judges it; the order of their fields is that of
+ * `MARKET_WRAP_REVIEW_RESPONSE_SCHEMA`. The unit is the clause: asked for one entry per sentence, it
+ * looked up the first claim of a sentence and passed a wrong move in the second.
+ */
+export const REVIEW_ENTRIES = `# Entries
+- Write one entry for every clause of the draft that states a move, a cause or a report, right or wrong, the summary first. A sentence joined by ~고, ~지만 or ~가운데 has two. Fill an entry in this order: where, excerpt, reason, kind.
+- Open the reason with what the data prints about the clause: the row of every index, sector and stock it names, or the article id with its outlet and what its title or summary says. Compare the figure, the direction, the order of size and the outlet the sentence names. Then say what the draft gets wrong, if anything.
+- Choose kind last, from the reason you just wrote. When the data supports the sentence, or you cannot name what the draft gets wrong, kind is none and the entry is dropped. Never give another kind to words your own reason calls supported, correct or acceptable.
+- Before you report a cause, read the title and summary of every article. One article that says it, in whatever words and whichever market it covers, makes the cause sourced, even where the tables print only the figures.
+- The summary has no sourceIds and names no outlet by design. A cause in it is correct when any article says it, and unsourced_cause when none does. In a paragraph, a cause that an article says but the sentence attributes to no one is writing.
+- Saying that a sector or a stock led the rise or the fall (이끌었어요, 두드러졌어요) describes the table when that row is among the biggest moves in that direction. It is not a cause.
+- What the data lists under a speaker is what that person said, apart from an index level or a price change the item reports beside it. A unit the item is quoted in (달러 for oil and gold) may be written although the row prints only the number.
+- What a sentence leaves out is not an issue: a second cause, a figure, an amount, a time, a role, or other rows of a list.
+- Leave sourceIds, paragraph topics and figures repeated between the summary and a paragraph alone: never report them.`;

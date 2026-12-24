@@ -212,7 +212,7 @@ describe('buildMarketWrapReviewPrompt', () => {
         expect(system).toContain('# Sign convention');
         expect(system).toContain('do not report an unsigned number');
         expect(system).toContain(
-            'verdict is "pass" only when you found no issue'
+            '"pass" when no entry is left or every kind is none'
         );
     });
 
@@ -332,8 +332,8 @@ describe('market expectations', () => {
 
     it('keeps the rules in system, not in dynamic, and bumps both versions together', () => {
         expect(writer.dynamic).not.toContain('Only a line whose source kind');
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-23.1');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-24.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-24.1');
     });
 });
 
@@ -356,13 +356,19 @@ describe('response schemas', () => {
         ]);
     });
 
-    it('the review schema requires verdict and issues with the plan kinds', () => {
-        expect(MARKET_WRAP_REVIEW_RESPONSE_SCHEMA.required).toEqual([
-            'verdict',
-            'issues',
-        ]);
+    it('the review schema asks for the issues before the verdict and the reason before the kind', () => {
+        const { properties, required } = MARKET_WRAP_REVIEW_RESPONSE_SCHEMA;
+        const item = properties.issues.items;
+        const entryOrder = ['where', 'excerpt', 'reason', 'kind'];
+
+        expect(Object.keys(properties)).toEqual(['issues', 'verdict']);
+        expect(required).toEqual(['issues', 'verdict']);
+        expect(Object.keys(item.properties)).toEqual(entryOrder);
+        expect(item.required).toEqual(entryOrder);
+    });
+
+    it('the review schema allows every issue kind, and none for an entry taken back', () => {
         const item = MARKET_WRAP_REVIEW_RESPONSE_SCHEMA.properties.issues.items;
-        expect(item.required).toEqual(['where', 'kind', 'excerpt', 'reason']);
         expect(item.properties.kind.enum).toEqual([
             'unsupported_fact',
             'unsourced_cause',
@@ -371,6 +377,7 @@ describe('response schemas', () => {
             'tone',
             'writing',
             'other',
+            'none',
         ]);
         expect(item.properties.where.enum).toEqual([
             'summary',

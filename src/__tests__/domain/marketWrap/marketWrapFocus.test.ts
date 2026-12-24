@@ -9,6 +9,7 @@ import { KR_DATA_NOTES } from '@/domain/marketWrap/marketWrapKrRules';
 import { buildMarketWrapPrompt } from '@/domain/marketWrap/marketWrapPrompt';
 import { buildMarketWrapReviewPrompt } from '@/domain/marketWrap/marketWrapReviewPrompt';
 import {
+    REVIEW_ENTRIES,
     REVIEW_FOCUS_FIGURES,
     WRITER_ARTICLE_FIGURES,
     WRITER_FOCUS,
@@ -80,6 +81,20 @@ describe('few figures, the standout move and article figures', () => {
         }
     );
 
+    it.each(REVIEWERS)(
+        '%s reviewer looks every claim up and may take an entry back',
+        (_name, build) => {
+            expect(build()).toContain(REVIEW_ENTRIES);
+        }
+    );
+
+    it.each(REVIEWERS)(
+        '%s reviewer leaves the source ids to the code',
+        (_name, build) => {
+            expect(build()).not.toContain('sourceIds do not include');
+        }
+    );
+
     it('does not report the standout rows the writer is asked to name as a restated table', () => {
         expect(REVIEW_FOCUS_FIGURES).toContain(
             'Naming the rows that stood out with their figures'
@@ -88,11 +103,28 @@ describe('few figures, the standout move and article figures', () => {
     });
 
     it('limits figures and expectation outcomes', () => {
-        expect(WRITER_FOCUS).toContain('at most 3 figures in a paragraph');
+        expect(WRITER_FOCUS).toContain(
+            'The paragraphs print the figures, at most 3 in each'
+        );
         expect(WRITER_FOCUS).toContain(
             'only the outcome with the highest printed probability'
         );
     });
+
+    it.each(WRITERS)(
+        '%s writer keeps figures out of the summary',
+        (_name, build) => {
+            const system = build();
+            expect(system).toContain('in words, without figures');
+            expect(system).toContain('leaves the outlet to the paragraph');
+            expect(system).toContain(
+                'It has no percentage, index level, price or amount'
+            );
+            expect(system).toContain(
+                'each figure is written once in the whole article'
+            );
+        }
+    );
 
     it('keeps an article figure in its article direction and never takes one from an earlier summary', () => {
         expect(WRITER_ARTICLE_FIGURES).toContain(
@@ -177,6 +209,14 @@ describe('sector flow', () => {
         expect(
             renderMarketWrapInput({ ...KR_WRAP_INPUT, sectorFlow: FLOW })
         ).toContain('- Rising 8, falling 3');
+    });
+
+    it('keeps the group average out of the summary, which has no figures', () => {
+        expect(
+            renderMarketWrapInput({ ...WRAP_INPUT, sectorFlow: FLOW })
+        ).toContain(
+            'Copy a group average only when it is the point, never in the summary'
+        );
     });
 
     it('rejects broken counts and blank groups as invalid input', () => {

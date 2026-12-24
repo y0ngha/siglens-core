@@ -7,6 +7,7 @@ import {
     isNearDuplicate,
     normalizedSentences,
     occurrences,
+    outletsById,
 } from '@/domain/marketWrap/checkMarketWrapDraft';
 import { isBlockingIssue } from '@/domain/marketWrap/decideMarketWrapOutcome';
 import type {
@@ -138,20 +139,6 @@ function flaggedPositions(
     return units.map((_, unit) => new Set(found.flatMap(f => f[unit])));
 }
 
-/** The outlet behind every source id a paragraph may cite. */
-function outletsById(input: MarketWrapSessionInput): Map<string, string> {
-    return new Map([
-        ...(input.articles ?? []).map(
-            ({ id, publisher }) => [id, publisher] as const
-        ),
-        ...(input.remarks ?? []).flatMap(remark =>
-            remark.items.map(
-                ({ sourceId, outlet }) => [sourceId, outlet] as const
-            )
-        ),
-    ]);
-}
-
 /** Without the ids whose outlet only the removed text named. */
 function remainingSourceIds(
     sourceIds: readonly string[],
@@ -243,10 +230,22 @@ interface ReviewedDraft {
     readonly review: MarketWrapReview | null;
 }
 
+/** A trimmed draft and the index of the round it comes from. */
+interface TrimmedAttempt extends TrimmedDraft {
+    readonly attempt: number;
+}
+
+interface Candidate {
+    readonly draft: TrimmedAttempt;
+    /** `writing` issues the code check still finds in the trimmed text. */
+    readonly softIssues: number;
+}
+
 function trimAttempt(
     { narrative, check, review }: ReviewedDraft,
+    attempt: number,
     input: MarketWrapSessionInput
-): TrimmedDraft | null {
+): Candidate | null {
     if (narrative === null || check === null || review === null) return null;
     // A failed review that names nothing (an unreadable reply), or whose list is not whole, leaves
     // sentences nobody can vouch for.
@@ -261,18 +260,30 @@ function trimAttempt(
         input
     );
     if (trimmed === null) return null;
-    const left = checkMarketWrapDraft(trimmed.narrative, input);
-    return left.issues.some(isBlockingIssue) ? null : trimmed;
+    const left = checkMarketWrapDraft(trimmed.narrative, input).issues;
+    return left.some(isBlockingIssue)
+        ? null
+        : { draft: { ...trimmed, attempt }, softIssues: left.length };
+}
+
+/** Whether a later draft is at least as good: fewer sentences lost, then fewer `writing` issues. */
+function isAtLeastAsGood(later: Candidate, best: Candidate): boolean {
+    const lost = (candidate: Candidate): number =>
+        candidate.draft.removed.length;
+    return lost(later) === lost(best)
+        ? later.softIssues <= best.softIssues
+        : lost(later) < lost(best);
 }
 
 /**
  * @internal
  * The article to publish when no draft passed: of the drafts, each without the sentences a blocking
- * issue points at, the one that loses the fewest sentences (the later one on a tie, since it had more
- * rewrites). `writing` issues are soft and take nothing out.
+ * issue points at, the one that loses the fewest sentences. On a tie it is the one with the fewest
+ * `writing` issues of the code check, then the later one, since it had more rewrites. `writing` issues are
+ * soft and take nothing out.
  *
- * The reviewer names a new problem in almost every draft, true or not, so asking for a draft with none
- * threw away whole articles over one sentence.
+ * The reviewer may name a new problem in every draft, true or not, so asking for a draft with none threw
+ * away whole articles over one sentence.
  *
  * @param attempts - Every round, in order.
  * @param input - The data the drafts were written from.
@@ -282,15 +293,16 @@ function trimAttempt(
 export function bestTrimmedDraft(
     attempts: readonly ReviewedDraft[],
     input: MarketWrapSessionInput
-): (TrimmedDraft & { readonly attempt: number }) | null {
-    return attempts.reduce<(TrimmedDraft & { attempt: number }) | null>(
-        (best, attempt, index) => {
-            const trimmed = trimAttempt(attempt, input);
-            return trimmed !== null &&
-                (best === null || trimmed.removed.length <= best.removed.length)
-                ? { ...trimmed, attempt: index }
+): TrimmedAttempt | null {
+    const chosen = attempts.reduce<Candidate | null>(
+        (best, reviewed, index) => {
+            const candidate = trimAttempt(reviewed, index, input);
+            return candidate !== null &&
+                (best === null || isAtLeastAsGood(candidate, best))
+                ? candidate
                 : best;
         },
         null
     );
+    return chosen?.draft ?? null;
 }

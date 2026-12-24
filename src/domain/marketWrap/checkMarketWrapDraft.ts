@@ -10,6 +10,7 @@ import {
     MARKET_WRAP_TOPICS,
 } from '@/domain/marketWrap/constants';
 import type {
+    MarketWrapArticle,
     MarketWrapCheck,
     MarketWrapInput,
     MarketWrapIssue,
@@ -287,6 +288,47 @@ function summaryRepeatIssues(
     });
 }
 
+/**
+ * A move, level, price or amount: a percentage, an amount in 조, 억 or 만, or a number with a thousands
+ * separator or decimals. Dates, times, counts and index names (코스피 200) have none of these.
+ */
+const FIGURE_RE =
+    /(?<![\d.,])(?:\d[\d,]*조(?:\s?\d[\d,]*억)?|\d[\d,]*(?:\.\d+)?[억만]|\d+(?:\.\d+)?%(?:포인트)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)/g;
+
+/** The figures of a text, without the spaces and separators a writer may vary (`1조 5,424억`, `1조5424억`). */
+function figuresOf(text: string): Set<string> {
+    return new Set(
+        [...text.matchAll(FIGURE_RE)].map(([figure]) =>
+            figure.replace(/[\s,]/g, '')
+        )
+    );
+}
+
+/**
+ * The summary tells the day in words and the paragraphs print the figures, so a figure in both is said
+ * twice. Reported once, with every repeated figure. Soft (`writing`).
+ */
+function repeatedFigureIssues(
+    narrative: MarketWrapAnyNarrative
+): MarketWrapIssue[] {
+    const inParagraphs = new Set(
+        narrative.paragraphs.flatMap(({ body }) => [...figuresOf(body)])
+    );
+    const repeated = [...figuresOf(narrative.summary)].filter(figure =>
+        inParagraphs.has(figure)
+    );
+    return repeated.length === 0
+        ? []
+        : [
+              {
+                  where: 'summary',
+                  kind: 'writing',
+                  excerpt: narrative.summary.slice(0, EXCERPT_MAX_CHARS),
+                  reason: `The summary prints ${repeated.join(', ')}, which a paragraph prints too. Say it in words in the summary and leave the figure to the paragraph.`,
+              },
+          ];
+}
+
 /** @internal Every index at which `label` occurs in `text`. */
 export function occurrences(text: string, label: string): number[] {
     const found: number[] = [];
@@ -531,6 +573,24 @@ const CLAUSE_SPLIT_RE = /\.(?!\d)|,(?!\d)|\n/;
 /** Longest gap in characters between the amount and its 순매수/순매도 word for them to belong together. */
 const FLOW_WORD_WINDOW = 15;
 
+/** Where a flow word or an amount stands in its clause. */
+interface FlowSpan {
+    readonly start: number;
+    readonly end: number;
+}
+
+/** The span of `spans` closest to `to`, or `undefined` when none is within {@link FLOW_WORD_WINDOW}. */
+function nearestSpan<S extends FlowSpan>(
+    to: FlowSpan,
+    spans: readonly S[]
+): S | undefined {
+    const gapTo = (span: FlowSpan): number =>
+        Math.max(0, span.start - to.end, to.start - span.end);
+    return spans
+        .filter(span => gapTo(span) <= FLOW_WORD_WINDOW)
+        .sort((a, b) => gapTo(a) - gapTo(b))[0];
+}
+
 /** `amount token -> signs` of the printed investor-flow rows: `'2150억'` to a set of `'+'`/`'-'`. */
 function printedFlowSigns(
     flows: readonly MarketWrapRow[]
@@ -553,9 +613,11 @@ function printedFlowSigns(
  * Direction of an investor flow against the printed sign. The input prints a
  * flow signed (`-980억원` is net selling); the draft writes the word and an
  * unsigned amount. Within one clause, a 순매수 next to an amount whose printed
- * value is negative, or a 순매도 next to a positive one, is reported. An amount
- * that matches no printed flow, or one printed with both signs, is left alone
- * (the grounded-number check and the reviewer handle those).
+ * value is negative, or a 순매도 next to a positive one, is reported. The two must
+ * be each other's nearest: in 외국인은 순매수했고 기관은 507억원 순매도했어요 the
+ * amount belongs to 순매도 only. An amount that matches no printed flow, or one
+ * printed with both signs, is left alone (the grounded-number check and the
+ * reviewer handle those).
  *
  * @internal
  */
@@ -571,22 +633,18 @@ export function flowSignIssues<W>(
             start: match.index,
             end: match.index + match[0].length,
         }));
-        return [...clause.matchAll(FLOW_WORD_RE)].flatMap(word => {
-            const wordEnd = word.index + word[0].length;
-            const near = amounts
-                .map(amount => ({
-                    ...amount,
-                    gap:
-                        amount.end <= word.index
-                            ? word.index - amount.end
-                            : Math.max(0, amount.start - wordEnd),
-                }))
-                .filter(amount => amount.gap <= FLOW_WORD_WINDOW)
-                .sort((a, b) => a.gap - b.gap)[0];
-            if (near === undefined) return [];
+        const words = [...clause.matchAll(FLOW_WORD_RE)].map(match => ({
+            text: match[0],
+            start: match.index,
+            end: match.index + match[0].length,
+        }));
+        return words.flatMap(word => {
+            const near = nearestSpan(word, amounts);
+            if (near === undefined || nearestSpan(near, words) !== word)
+                return [];
             const signs = printed.get(near.key);
             if (signs === undefined || signs.size !== 1) return [];
-            const buying = word[0] === '순매수';
+            const buying = word.text === '순매수';
             const negative = signs.has('-');
             if (buying !== negative) return [];
             return [
@@ -595,9 +653,9 @@ export function flowSignIssues<W>(
                     kind: 'unsupported_fact' as const,
                     excerpt: excerptAt(
                         clause,
-                        Math.min(word.index, near.start),
-                        Math.max(wordEnd, near.end) -
-                            Math.min(word.index, near.start)
+                        Math.min(word.start, near.start),
+                        Math.max(word.end, near.end) -
+                            Math.min(word.start, near.start)
                     ),
                     reason: buying
                         ? 'The input prints this amount as negative (net selling), not 순매수.'
@@ -608,12 +666,64 @@ export function flowSignIssues<W>(
     });
 }
 
+/** The parts of an amount after its first unit, written together or apart: `2986억`, ` 2,986억`, `5000`. */
+const AMOUNT_REST = String.raw`(?:\s?\d[\d,]*[억만])*(?:\s?\d[\d,]*)?`;
+
+/** A plain number or an amount in Korean units: 25,000, 1조2986억, 2만5000. */
+const AMOUNT_RE = new RegExp(
+    String.raw`\d[\d,]*(?:\.\d+)?(?:[조억만]${AMOUNT_REST})?`,
+    'g'
+);
+
+/** An amount in more than one part: 1조2986억, 1조 2,986억, 2만5000. */
+const COMPOUND_AMOUNT_RE = new RegExp(
+    String.raw`(?<![\d.,])\d[\d,]*[조억만](?=\s?\d)${AMOUNT_REST}`,
+    'g'
+);
+
+const AMOUNT_PART_RE = /(\d[\d,]*(?:\.\d+)?)([조억만])?/g;
+
+function amountValue(amount: string): number {
+    return [...amount.matchAll(AMOUNT_PART_RE)].reduce(
+        (sum, [, digits, unit]) =>
+            sum +
+            Number(digits.replace(/,/g, '')) *
+                (unit === undefined ? 1 : KOREAN_UNIT_MULTIPLIER[unit]),
+        0
+    );
+}
+
+/**
+ * The text without the amounts in several parts that the input prints, however either side writes them
+ * (`1조2986억`, `1조 2,986억`, `12,986억`). The grounded-number check reads each part on its own and no number
+ * right after a letter, so it would call `2,986억` a number the input never printed.
+ */
+function withoutPrintedAmounts(
+    text: string,
+    groundTruth: readonly string[]
+): string {
+    if (text.search(COMPOUND_AMOUNT_RE) === -1) return text;
+    const printed = new Set(
+        groundTruth.flatMap(truth =>
+            [...truth.matchAll(AMOUNT_RE)].map(([amount]) =>
+                amountValue(amount)
+            )
+        )
+    );
+    return text.replace(COMPOUND_AMOUNT_RE, amount =>
+        printed.has(amountValue(amount)) ? ' ' : amount
+    );
+}
+
 /** @internal */
 export function numberIssues<W>(
     unit: TextUnit<W>,
     groundTruth: readonly string[]
 ): TextIssue<W>[] {
-    return findUngroundedNumbers(unit.text, groundTruth).map(token => ({
+    return findUngroundedNumbers(
+        withoutPrintedAmounts(unit.text, groundTruth),
+        groundTruth
+    ).map(token => ({
         where: unit.where,
         kind: 'number',
         excerpt: token,
@@ -703,6 +813,84 @@ export function sourceIssues<W>(
     return [...unknown, ...unsourced];
 }
 
+/** @internal The outlet behind every source id a paragraph may cite. */
+export function outletsById(
+    input: MarketWrapSessionInput
+): ReadonlyMap<string, string> {
+    return new Map([
+        ...(input.articles ?? []).map(
+            ({ id, publisher }) => [id, publisher] as const
+        ),
+        ...(input.remarks ?? []).flatMap(remark =>
+            remark.items.map(
+                ({ sourceId, outlet }) => [sourceId, outlet] as const
+            )
+        ),
+    ]);
+}
+
+/** The outlets a paragraph's source ids stand for. */
+function citedOutlets(
+    sourceIds: readonly string[],
+    outlets: ReadonlyMap<string, string>
+): string[] {
+    return [...new Set(sourceIds.flatMap(id => outlets.get(id) ?? []))];
+}
+
+/** Directly after the outlet: 로이터에 따르면, 로이터 보도에 따르면. */
+const ACCORDING_TO_RE = /^(?:\s?보도)?에 따르면/;
+/** After the outlet: it is the subject of a verb of reporting (로이터는 ~라고 전했어요). */
+const REPORTS_RE =
+    /^(?:은|는|이|가|도|와|과).*(?:보도(?:됐|되었|했)|전했|밝혔)/;
+const WORD_CHAR_RE = /[\p{L}\p{N}]/u;
+
+/** Whether `outlet` is who reports in `sentence`, not a word or a name that happens to be in it. */
+function isReporter(sentence: string, outlet: string): boolean {
+    return occurrences(sentence, outlet).some(at => {
+        if (WORD_CHAR_RE.test(sentence.charAt(at - 1))) return false;
+        const after = sentence.slice(at + outlet.length);
+        return ACCORDING_TO_RE.test(after) || REPORTS_RE.test(after);
+    });
+}
+
+/**
+ * A sentence that reports what an outlet said must stand on an article of that outlet. When the paragraph
+ * cites none, either another outlet's story was put under the name or the id is missing. A sentence that
+ * also mentions a cited outlet is fine (CNBC가 WSJ를 인용해 전했어요), and a paragraph that cites nothing the
+ * input has is `sourceIssues`' to report. Only a name spelled as the input prints it is seen: an outlet
+ * written in another language (NYTimes, 뉴욕타임스) is left to the reviewer. Reported as `unsourced_cause`.
+ */
+function outletSourceIssues<W>(
+    unit: TextUnit<W>,
+    outlets: ReadonlyMap<string, string>
+): TextIssue<W>[] {
+    const { sourceIds } = unit;
+    if (sourceIds === null) return [];
+    const cited = citedOutlets(sourceIds, outlets);
+    if (cited.length === 0) return [];
+    const known = [...new Set(outlets.values())];
+    return splitSentences(unit.text).flatMap((sentence): TextIssue<W>[] => {
+        const named = known.filter(outlet => isReporter(sentence, outlet));
+        if (
+            named.length === 0 ||
+            cited.some(outlet => sentence.includes(outlet))
+        )
+            return [];
+        const names = named.join(', ');
+        const ids = [...outlets]
+            .filter(([, outlet]) => named.includes(outlet))
+            .map(([id]) => id);
+        return [
+            {
+                where: unit.where,
+                kind: 'unsourced_cause',
+                excerpt: sentence.slice(0, EXCERPT_MAX_CHARS),
+                reason: `The sentence names ${names}, but the paragraph cites only ${cited.join(', ')}. If it reports an article of ${names} (${ids.join(', ')}), add that id to sourceIds; otherwise name the outlet of the article it reports.`,
+            },
+        ];
+    });
+}
+
 /** Words that report what a person said; a sentence with the speaker and one of them is a remark. */
 const SPEECH_VERB_RE =
     /말했|밝혔|언급|강조|설명|전했|내비쳤|시사|발언했|주장|경고|지적|답했/;
@@ -723,23 +911,35 @@ function speakerNames(speaker: string): string[] {
  * A sentence that reports what an official of the input's remarks said must have
  * one of that official's item ids in the paragraph's `sourceIds`. A sentence is
  * taken as a remark when it names the speaker (full name or last name) and
- * carries a speech verb. Reported as `unsourced_cause`, like an unsourced
- * attribution.
+ * carries a speech verb. A paragraph that cites an article whose title or summary
+ * names the speaker has a source for the sentence (의회가 법안을 대통령에게 보냈다고
+ * 전했어요) and is left alone. The outlet's name would not tell: the input prints
+ * NYTimes and the draft writes 뉴욕타임스. Reported as `unsourced_cause`, like an
+ * unsourced attribution.
  */
 function remarkSourceIssues<W>(
     unit: TextUnit<W>,
-    remarks: readonly MarketWrapRemark[]
+    remarks: readonly MarketWrapRemark[],
+    articles: readonly MarketWrapArticle[]
 ): TextIssue<W>[] {
     const { sourceIds } = unit;
     if (sourceIds === null) return [];
+    const cited = articles.filter(({ id }) => sourceIds.includes(id));
     return remarks.flatMap(remark => {
-        const ids = remark.items.map(item => item.sourceId);
-        if (ids.some(id => sourceIds.includes(id))) return [];
         const names = speakerNames(remark.speaker);
+        const namesSpeaker = (text: string): boolean =>
+            names.some(name => text.includes(name));
+        if (
+            remark.items.some(({ sourceId }) => sourceIds.includes(sourceId)) ||
+            cited.some(
+                ({ title, summary }) =>
+                    namesSpeaker(title) || namesSpeaker(summary)
+            )
+        )
+            return [];
         const sentence = splitSentences(unit.text).find(
             candidate =>
-                SPEECH_VERB_RE.test(candidate) &&
-                names.some(name => candidate.includes(name))
+                SPEECH_VERB_RE.test(candidate) && namesSpeaker(candidate)
         );
         return sentence === undefined
             ? []
@@ -822,8 +1022,9 @@ function withoutPreviousCloseUrl(
  * - quotation characters (`“ ” " 「 」 『 』 ‘`);
  * - source ids that are neither article ids nor remark item ids of the input, a
  *   sentence that reports what a remark's speaker said while the paragraph cites none of
- *   that remark's ids, a speaker called `인사` although the input gives a role, and an attribution
- *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in a paragraph with no source id;
+ *   that remark's ids and no article that names the speaker, a speaker called `인사` although the input gives a role, an attribution
+ *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in a paragraph with no source id, and one to an outlet none of
+ *   whose articles the paragraph cites;
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
  * - an investor-flow direction word against the printed sign (순매수 beside an
@@ -834,9 +1035,9 @@ function withoutPreviousCloseUrl(
  * and, for the whole draft, fewer paragraphs than the minimum, a topic that
  * has more than one paragraph, a summary sentence that near-duplicates a
  * paragraph sentence (sentences of 10+ normalized characters; character 3-gram Jaccard of 0.8 or more,
- * or containment where the shorter sentence is at least 60% of the longer),
- * a sectors_stocks paragraph naming more than 6 sectors of the input, and a
- * news paragraph with no source id.
+ * or containment where the shorter sentence is at least 60% of the longer), a figure printed in both the
+ * summary and a paragraph, a sectors_stocks paragraph naming more than 6 sectors of the input, and a news
+ * paragraph with no source id.
  *
  * It does not judge whether a cause is true or an article supports a sentence;
  * that is the reviewer's job.
@@ -861,10 +1062,8 @@ export function checkMarketWrapDraft(
     );
     const groundTruth = [inputJson, negativeMagnitudes(inputJson)];
     const remarks = input.remarks ?? [];
-    const knownSourceIds = new Set([
-        ...(input.articles ?? []).map(article => article.id),
-        ...remarks.flatMap(remark => remark.items.map(item => item.sourceId)),
-    ]);
+    const outlets = outletsById(input);
+    const knownSourceIds = new Set(outlets.keys());
     const minParagraphs = preopen
         ? MARKET_PREOPEN_MIN_PARAGRAPHS
         : MARKET_WRAP_MIN_PARAGRAPHS;
@@ -890,6 +1089,7 @@ export function checkMarketWrapDraft(
         ...uncitedNewsIssues(narrative),
         ...activeIssueIssues(narrative, input),
         ...summaryRepeatIssues(narrative),
+        ...repeatedFigureIssues(narrative),
         ...(input.session === 'preopen'
             ? []
             : sectorListIssues(narrative, input)),
@@ -897,7 +1097,8 @@ export function checkMarketWrapDraft(
             ...numberIssues(unit, groundTruth),
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
-            ...remarkSourceIssues(unit, remarks),
+            ...outletSourceIssues(unit, outlets),
+            ...remarkSourceIssues(unit, remarks, input.articles ?? []),
             ...remarkRoleIssues(unit, remarks),
             ...phraseIssues(unit),
             ...wrapPhraseIssues(unit),

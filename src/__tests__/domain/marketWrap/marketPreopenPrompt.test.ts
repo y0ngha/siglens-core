@@ -47,8 +47,8 @@ describe('pre-open prompt versions', () => {
     });
 
     it('is a separate constant from the close versions', () => {
-        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-16.1');
-        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-23.1');
+        expect(MARKET_WRAP_PROMPT_VERSION).toBe('2026-12-24.1');
+        expect(MARKET_WRAP_REVIEW_PROMPT_VERSION).toBe('2026-12-24.1');
     });
 });
 
@@ -229,7 +229,7 @@ describe('buildMarketPreopenReviewPrompt', () => {
             'a schedule time that differs from the Korean time the data prints',
             'futures described as a forecast of how the session will go',
             'for a futures move or a pre-market mover',
-            'overnight_futures, news, premarket, today_schedule, expectations',
+            'A draft that calls it by its date and 정규장 (N월 N일 정규장)',
             'Never rewrite, improve or shorten the draft',
         ]) {
             expect(system).toContain(text);
