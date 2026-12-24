@@ -419,8 +419,8 @@ export type MarketWrapTopicOf<S extends MarketWrapSession> = S extends 'preopen'
 /**
  * What kind of defect an issue reports. `writing` is soft (sentence count,
  * length, connectives, line breaks, choppiness, over-explaining): it triggers a
- * rewrite, but when only `writing` issues remain on the last attempt the article
- * is published. Every other kind blocks.
+ * rewrite but never keeps text from being published. A sentence with any other kind of
+ * issue is never published.
  */
 export type MarketWrapIssueKind =
     | 'unsupported_fact'
@@ -446,6 +446,8 @@ export interface MarketWrapIssue {
 export interface MarketWrapReview {
     readonly verdict: 'pass' | 'fail';
     readonly issues: readonly MarketWrapIssue[];
+    /** Set when the reply listed an issue that is not in `issues` (unreadable, or past the cap). */
+    readonly incomplete?: boolean;
 }
 
 /** Result of the deterministic check over a draft. */

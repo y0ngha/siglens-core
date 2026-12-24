@@ -194,7 +194,7 @@ describe('runMarketWrap', () => {
         expect(last.review?.issues.map(i => i.kind)).toEqual(['writing']);
     });
 
-    it('still falls to data_only on the final attempt when a blocking issue sits next to a writing one', async () => {
+    it('publishes an earlier draft without blocking issues when the last one has one', async () => {
         script(repeat(MAX_ATTEMPTS, narrativeReply(CHOPPY_NARRATIVE)), [
             ...repeat(MAX_ATTEMPTS - 1, WRITING_FAIL),
             FAIL,
@@ -202,8 +202,42 @@ describe('runMarketWrap', () => {
 
         const result = await runMarketWrap(WRAP_INPUT);
 
-        expect(result.status).toBe('data_only');
-        expect(result.narrative).toBeNull();
+        expect(result.status).toBe('published');
+        expect(result.narrative).toEqual(CHOPPY_NARRATIVE);
+        expect(result.verification.trimmed).toEqual({
+            attempt: MAX_ATTEMPTS - 2,
+            removed: [],
+        });
+    });
+
+    it('publishes the draft without the flagged sentence when every draft has a blocking issue', async () => {
+        const flagged = JSON.stringify({
+            verdict: 'fail',
+            issues: [
+                {
+                    where: '1',
+                    kind: 'unsupported_fact',
+                    excerpt: '러셀 2000은 1.2% 올랐어요',
+                    reason: 'REVIEWER-REASON-MARKER',
+                },
+            ],
+        });
+        script(
+            repeat(MAX_ATTEMPTS, narrativeReply()),
+            repeat(MAX_ATTEMPTS, flagged)
+        );
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.narrative?.paragraphs[1].body).toBe(
+            '기술 업종이 올랐고 에너지 업종은 내렸어요.'
+        );
+        expect(result.verification.trimmed).toEqual({
+            attempt: MAX_ATTEMPTS - 1,
+            removed: ['러셀 2000은 1.2% 올랐어요.'],
+        });
+        expect(result.verification.attempts).toHaveLength(MAX_ATTEMPTS);
     });
 
     it('does not publish a writing-only first attempt without trying a rewrite', async () => {
@@ -242,7 +276,7 @@ describe('runMarketWrap', () => {
         );
     });
 
-    it('falls to data_only when every rewrite fails too', async () => {
+    it('falls to data_only when no draft stands without its flagged text', async () => {
         script(
             repeat(MAX_ATTEMPTS, narrativeReply()),
             repeat(MAX_ATTEMPTS, FAIL)
@@ -268,22 +302,39 @@ describe('runMarketWrap', () => {
         expect(callsOf('market:wrap')).toHaveLength(MAX_ATTEMPTS);
     });
 
-    it('is data_only without a rewrite when the review reply cannot be read', async () => {
-        script([narrativeReply()], ['this is not JSON']);
+    it('writes afresh when the review reply cannot be read, then publishes', async () => {
+        script(repeat(2, narrativeReply()), ['this is not JSON', PASS]);
+
+        const result = await runMarketWrap(WRAP_INPUT);
+
+        expect(result.status).toBe('published');
+        expect(result.verification.trimmed).toBeUndefined();
+        expect(result.verification.attempts[0].review).toEqual({
+            verdict: 'fail',
+            issues: [],
+        });
+        const [first, second] = callsOf('market:wrap');
+        expect(second.prompt).toEqual(first.prompt);
+    });
+
+    it('is data_only when no review reply can be read', async () => {
+        script(
+            repeat(MAX_ATTEMPTS, narrativeReply()),
+            repeat(MAX_ATTEMPTS, 'this is not JSON')
+        );
 
         const result = await runMarketWrap(WRAP_INPUT);
 
         expect(result.status).toBe('data_only');
         expect(result.narrative).toBeNull();
-        expect(result.verification.attempts[0].review).toEqual({
-            verdict: 'fail',
-            issues: [],
-        });
-        expect(mockCall).toHaveBeenCalledTimes(2);
+        expect(mockCall).toHaveBeenCalledTimes(MAX_ATTEMPTS * 2);
     });
 
     it('treats a review callAnalysisAi gave up parsing (SyntaxError) as an unreadable review', async () => {
-        script([narrativeReply()], [new SyntaxError('Unexpected token')]);
+        script(
+            repeat(MAX_ATTEMPTS, narrativeReply()),
+            repeat(MAX_ATTEMPTS, new SyntaxError('Unexpected token'))
+        );
 
         const result = await runMarketWrap(WRAP_INPUT);
 

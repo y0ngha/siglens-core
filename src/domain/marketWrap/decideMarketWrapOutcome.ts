@@ -26,6 +26,11 @@ interface DecideOptions {
 /** The soft kind: a style problem that never blocks the last attempt. */
 const SOFT_KIND = 'writing';
 
+/** @internal Whether text with this issue must not be published. */
+export function isBlockingIssue(issue: IssueLike): boolean {
+    return issue.kind !== SOFT_KIND;
+}
+
 /**
  * Decides what to do with a draft from the deterministic check and the review.
  *
@@ -35,10 +40,9 @@ const SOFT_KIND = 'writing';
  *   `writing` (soft) and the review was readable: the draft is kept and the issues stay in the verification
  *   record. Any other kind still blocks.
  * - `data_only`: the review did not pass but named nothing to fix (an unreadable
- *   reply fails closed this way); a rewrite would have nothing to act on.
+ *   reply fails closed this way), so this draft cannot be used.
  *
- * The caller owns the attempt budget: a `rewrite` on the last attempt is
- * `data_only`.
+ * The caller owns the attempt budget and decides what a `rewrite` on the last attempt becomes.
  *
  * @param check - Result of `checkMarketWrapDraft`.
  * @param review - Result of the review pass.
@@ -55,7 +59,7 @@ export function decideMarketWrapOutcome(
         return 'publish';
     }
     if (issues.length === 0) return 'data_only';
-    const onlySoft = issues.every(issue => issue.kind === SOFT_KIND);
+    const onlySoft = !issues.some(isBlockingIssue);
     // A review that failed without naming anything (an unreadable reply) never approves.
     const reviewApproved =
         review.verdict === 'pass' || review.issues.length > 0;
