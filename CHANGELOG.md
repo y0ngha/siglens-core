@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.3](https://github.com/y0ngha/siglens-core/compare/v3.26.2...v3.26.3) (2026-12-24)
+
+### Bug Fixes
+
+* 시황 글이 지적 한 문장 때문에 통째로 버려지지 않게 한다 ([#504](https://github.com/y0ngha/siglens-core/issues/504)) ([a344e68](https://github.com/y0ngha/siglens-core/commit/a344e68169897b6ba3aa9ce32997f078dbf0a2d7))
+
 ## [3.26.2](https://github.com/y0ngha/siglens-core/compare/v3.26.1...v3.26.2) (2026-12-23)
 
 ### Bug Fixes
