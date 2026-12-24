@@ -268,6 +268,65 @@ describe('normalizeMarketWrapReview', () => {
         ).toBe('fail');
     });
 
+    describe('entries the reviewer took back', () => {
+        const withdrawn = {
+            where: '0',
+            excerpt: '올랐어요',
+            reason: 'The table prints a rise, so the sentence is supported.',
+            kind: 'none',
+        };
+
+        it('drops them and keeps the issues that stand', () => {
+            expect(
+                normalizeMarketWrapReview({
+                    issues: [withdrawn, issue, withdrawn],
+                    verdict: 'fail',
+                })
+            ).toEqual({
+                verdict: 'fail',
+                issues: [
+                    {
+                        where: 1,
+                        kind: 'number',
+                        excerpt: '0.07%',
+                        reason: 'The input prints no such number.',
+                    },
+                ],
+            });
+        });
+
+        it.each(['pass', 'fail'])(
+            'approves a reply that lists nothing else and says %s',
+            verdict => {
+                expect(
+                    normalizeMarketWrapReview({ issues: [withdrawn], verdict })
+                ).toEqual({ verdict: 'pass', issues: [] });
+            }
+        );
+
+        it('still fails a reply without a readable verdict', () => {
+            expect(
+                normalizeMarketWrapReview({ issues: [withdrawn] }).verdict
+            ).toBe('fail');
+        });
+
+        it('do not count toward the cap', () => {
+            const review = normalizeMarketWrapReview({
+                issues: [...Array.from({ length: 20 }, () => withdrawn), issue],
+                verdict: 'fail',
+            });
+
+            expect(review.issues).toHaveLength(1);
+            expect(review.incomplete).toBeUndefined();
+        });
+    });
+
+    it('fails a verdict of fail that lists nothing', () => {
+        expect(
+            normalizeMarketWrapReview({ issues: [], verdict: 'fail' })
+        ).toEqual({ verdict: 'fail', issues: [] });
+    });
+
     it('fails a pass whose only listed issue is unreadable', () => {
         expect(
             normalizeMarketWrapReview({ verdict: 'pass', issues: ['broken'] })

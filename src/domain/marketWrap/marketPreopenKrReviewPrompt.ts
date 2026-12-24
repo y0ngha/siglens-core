@@ -1,6 +1,7 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
     KR_REVIEW_SCHEDULE,
+    REVIEW_ENTRIES,
     REVIEW_FOCUS_FIGURES,
     REVIEW_NEWS_PARAGRAPH,
     REVIEW_PIPELINE_ISSUES_OUTLETS,
@@ -23,7 +24,7 @@ import type {
  * as `MARKET_PREOPEN_REVIEW_PROMPT_VERSION`). The consumer stores it next to the
  * article.
  */
-export const MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION = '2026-12-24.1';
+export const MARKET_PREOPEN_KR_REVIEW_PROMPT_VERSION = '2026-12-24.2';
 
 const SYSTEM = `You are the fact-checking editor of a Korean stock-analysis site. You receive the Korean market (KRX) pre-open data a short note was written from and the draft note (a summary and numbered paragraphs). Check every sentence of the draft against the data. You only check. Never rewrite, improve or shorten the draft.
 
@@ -35,7 +36,10 @@ ${krReviewKinds(
 ${KR_REVIEW_SIGN_CONVENTION}
 
 # Writing quality of this article type
-Report these as writing (soft), only in clear cases: a summary sentence that repeats a paragraph sentence (the summary should be the gist, not a copy); a table number repeated across the summary and paragraphs without a reason; a note stretched with background the data does not give. A paragraph topic that is not one of overnight_futures, news, premarket, today_schedule, expectations is an other issue.
+Report these as writing (soft), only in clear cases: a summary sentence that repeats a paragraph sentence (the summary should be the gist, not a copy); a note stretched with background the data does not give.
+
+# Previous session
+- The recap of the previous session describes its regular session. A draft that calls it by its date and 정규장 (N월 N일 정규장), as the writer is asked to, is correct.
 
 # Futures at the previous close
 - A futures row whose note says it is the previous session's close is that session's closing price. A draft that leaves the row out, or says how futures ended that session, is correct. Report as unsupported_fact a draft that writes it as a price trading now.
@@ -52,6 +56,8 @@ ${REVIEW_FOCUS_FIGURES}
 ${KR_REVIEW_SCHEDULE}
 
 ${ARTICLE_REVIEWER_WRITING_RULES}
+
+${REVIEW_ENTRIES}
 
 ${krReviewRules(
     'A short note that leaves a topic out is correct; an "Unavailable data" source means the empty section is unknown, so leaving that topic out is correct.'

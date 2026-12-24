@@ -71,9 +71,9 @@ const LOG_TAG = '[RunMarketWrap]' as const;
  * Two attempts were enough while the articles ran on DeepSeek Pro with reasoning,
  * whose rewrite fixed what the review found. On Flash with reasoning off
  * (2026-12-16) every close article from 12-16 to 12-18 used both attempts and
- * ended in `data_only`, while a Flash round (write and review) takes about 5 to
- * 10 s and a few thousand tokens. Two more rewrites cost well under a minute of
- * the caller's 12-minute deadline. Revisit this before moving the articles back
+ * ended in `data_only`, while a Flash round (write and review) takes about 10 to
+ * 20 s and a few thousand tokens. Two more rewrites cost under a minute of the
+ * caller's 12-minute deadline. Revisit this before moving the articles back
  * to a slow model: four Pro rounds would not fit that deadline.
  */
 const MAX_ATTEMPTS = 4;

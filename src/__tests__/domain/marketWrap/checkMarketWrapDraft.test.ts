@@ -167,6 +167,55 @@ describe('checkMarketWrapDraft', () => {
         });
     });
 
+    describe('amounts written without a space', () => {
+        const input: MarketWrapInput = {
+            ...WRAP_INPUT,
+            articles: WRAP_INPUT.articles.map((article, index) =>
+                index === 0
+                    ? {
+                          ...article,
+                          summary: '연기금이 1조2986억원 순매수했어요.',
+                      }
+                    : article
+            ),
+        };
+        const numbersOf = (amount: string) =>
+            checkMarketWrapDraft(
+                withParagraph(0, { body: `연기금은 ${amount} 순매수했어요.` }),
+                input
+            )
+                .issues.filter(({ kind }) => kind === 'number')
+                .map(({ excerpt }) => excerpt);
+
+        it.each(['1조2986억원', '1조2,986억원', '1조 2,986억원'])(
+            'reads %s as the printed 1조2986억원',
+            amount => {
+                expect(numbersOf(amount)).toEqual([]);
+            }
+        );
+
+        it('reads an amount in units as the printed plain number', () => {
+            const plain: MarketWrapInput = {
+                ...WRAP_INPUT,
+                articles: WRAP_INPUT.articles.map(article => ({
+                    ...article,
+                    summary: '목표가는 25,000원이에요.',
+                })),
+            };
+
+            expect(
+                checkMarketWrapDraft(
+                    withParagraph(0, { body: '목표가는 2만5,000원이에요.' }),
+                    plain
+                ).issues.filter(({ kind }) => kind === 'number')
+            ).toEqual([]);
+        });
+
+        it('still flags an amount the input does not print', () => {
+            expect(numbersOf('1조 2,987억원')).toEqual(['2,987억']);
+        });
+    });
+
     describe('signed input values written as words', () => {
         const DOWN_INPUT: MarketWrapInput = {
             ...WRAP_INPUT,
@@ -283,6 +332,98 @@ describe('checkMarketWrapDraft', () => {
             expect(result.issues).toEqual([
                 expect.objectContaining({ where: 0, kind: 'unsourced_cause' }),
             ]);
+        });
+
+        describe('the outlet a sentence names', () => {
+            const sourceIssuesOf = (
+                body: string,
+                sourceIds: string[],
+                input: MarketWrapInput = WRAP_INPUT
+            ) =>
+                checkMarketWrapDraft(
+                    withParagraph(0, { body, sourceIds }),
+                    input
+                ).issues.filter(({ kind }) => kind === 'unsourced_cause');
+
+            it('flags an outlet none of whose articles the paragraph cites', () => {
+                const body = '블룸버그는 반도체 수요가 좋아졌다고 전했어요.';
+
+                expect(sourceIssuesOf(body, ['a1'])).toEqual([
+                    {
+                        where: 0,
+                        kind: 'unsourced_cause',
+                        excerpt: body,
+                        reason: 'The sentence names 블룸버그, but the paragraph cites only 로이터. If it reports an article of 블룸버그 (a2), add that id to sourceIds; otherwise name the outlet of the article it reports.',
+                    },
+                ]);
+            });
+
+            it.each([
+                [
+                    'an outlet whose article is cited',
+                    '로이터에 따르면 반도체주가 올랐어요.',
+                ],
+                [
+                    'a cited outlet that quotes another',
+                    '로이터가 블룸버그를 인용해 전했어요. 로이터와 블룸버그는 같은 소식을 보도했어요.',
+                ],
+                [
+                    'an outlet name that is not the reporter',
+                    '보도에 따르면 블룸버그는 이날 새 지수를 내놨어요.',
+                ],
+                [
+                    'an outlet name inside another word',
+                    '뉴블룸버그는 이날 상장한다고 밝혔어요.',
+                ],
+            ])('accepts %s', (_name, body) => {
+                expect(sourceIssuesOf(body, ['a1'])).toEqual([]);
+            });
+
+            it.each([
+                '블룸버그에 따르면 유가가 내렸어요.',
+                '블룸버그 보도에 따르면 유가가 내렸어요.',
+                '유가가 내렸다고 블룸버그가 보도했어요.',
+            ])('takes the outlet of "%s" as the reporter', body => {
+                expect(sourceIssuesOf(body, ['a1'])).toHaveLength(1);
+            });
+
+            it('leaves ids the input does not have to the source check', () => {
+                expect(
+                    sourceIssuesOf('블룸버그는 유가가 내렸다고 전했어요.', [
+                        'zzz',
+                    ]).map(({ excerpt }) => excerpt)
+                ).toEqual(['zzz']);
+            });
+
+            it('knows the outlet of a cited remark', () => {
+                const input: MarketWrapInput = {
+                    ...WRAP_INPUT,
+                    remarks: [
+                        {
+                            speaker: '홍길동',
+                            role: '총재',
+                            event: null,
+                            items: [
+                                {
+                                    summary: '물가를 지켜보겠다고 했어요.',
+                                    outlet: 'CNBC',
+                                    sourceId: 'r1',
+                                },
+                            ],
+                        },
+                    ],
+                };
+                const body = 'CNBC에 따르면 홍길동 총재는 물가를 언급했어요.';
+
+                expect(sourceIssuesOf(body, ['r1'], input)).toEqual([]);
+                expect(
+                    sourceIssuesOf(
+                        body.replace('홍길동 총재는 ', ''),
+                        ['a1'],
+                        input
+                    )
+                ).toHaveLength(1);
+            });
         });
 
         it('does not demand sources from the summary', () => {
@@ -764,6 +905,88 @@ describe('checkMarketWrapDraft', () => {
                 WRAP_INPUT
             );
             expect(result).toEqual({ ok: true, issues: [] });
+        });
+    });
+
+    describe('a figure in both the summary and a paragraph', () => {
+        const repeatsOf = (summary: string, body: string) =>
+            checkMarketWrapDraft(
+                { ...withParagraph(0, { body }), summary },
+                WRAP_INPUT
+            ).issues.filter(({ reason }) =>
+                reason.includes('which a paragraph prints too')
+            );
+
+        it.each([
+            [
+                'a percentage',
+                '나스닥이 0.16% 올랐어요.',
+                '0.16% 오른 건 나스닥이에요.',
+                '0.16%',
+            ],
+            [
+                'a whole percentage',
+                '인상 확률은 85%예요.',
+                '선물은 85%를 가리켜요.',
+                '85%',
+            ],
+            [
+                'an amount, whatever its spacing',
+                '기관이 1조 5,424억원 순매수했어요.',
+                '순매수는 기관이 1조5424억 원이에요.',
+                '1조5424억',
+            ],
+            [
+                'an index level',
+                '코스피가 5,246.90에 마감했어요.',
+                '종가는 5,246.90이에요.',
+                '5246.90',
+            ],
+        ])('reports %s as writing', (_name, summary, body, figure) => {
+            expect(repeatsOf(summary, body)).toEqual([
+                expect.objectContaining({
+                    where: 'summary',
+                    kind: 'writing',
+                    reason: expect.stringContaining(
+                        `The summary prints ${figure},`
+                    ),
+                }),
+            ]);
+        });
+
+        it('reports several repeated figures once', () => {
+            const issues = repeatsOf(
+                '나스닥은 0.16%, 다우는 0.45% 움직였어요.',
+                '다우 0.45%, 나스닥 0.16%였어요.'
+            );
+
+            expect(issues).toHaveLength(1);
+            expect(issues[0].reason).toContain('0.16%, 0.45%');
+        });
+
+        it.each([
+            [
+                'a date, a time and a count',
+                '12월 9일 밤 10시 30분에 7개 종목이 움직였어요.',
+                '7개 종목은 12월 9일 밤 10시 30분에 정해져요.',
+            ],
+            [
+                'an index name',
+                'S&P 500과 러셀 2000이 올랐어요.',
+                '러셀 2000과 S&P 500은 강했어요.',
+            ],
+            [
+                'another figure',
+                '나스닥이 0.16% 올랐어요.',
+                '다우는 0.45% 내렸어요.',
+            ],
+            [
+                'percent against percentage points',
+                '나스닥이 0.03% 올랐어요.',
+                '금리는 0.03%포인트 올랐어요.',
+            ],
+        ])('does not report %s', (_name, summary, body) => {
+            expect(repeatsOf(summary, body)).toEqual([]);
         });
     });
 

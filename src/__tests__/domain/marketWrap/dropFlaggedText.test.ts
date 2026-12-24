@@ -295,6 +295,36 @@ describe('bestTrimmedDraft', () => {
         ).toBe(1);
     });
 
+    it('빼는 문장 수가 같으면 코드 검사의 가벼운 지적이 적은 초안을 고른다', () => {
+        const wordy = {
+            ...reviewed(oneSentence),
+            narrative: {
+                ...GOOD_NARRATIVE,
+                summary: `${GOOD_NARRATIVE.summary}\n다양한 소식이 있었어요.`,
+            },
+        };
+
+        expect(
+            bestTrimmedDraft([reviewed(oneSentence), wordy], WRAP_INPUT)
+                ?.attempt
+        ).toBe(0);
+    });
+
+    it('가벼운 지적이 있어도 덜 빼는 초안이 먼저다', () => {
+        const wordy = {
+            ...reviewed(oneSentence),
+            narrative: {
+                ...GOOD_NARRATIVE,
+                summary: `${GOOD_NARRATIVE.summary}\n다양한 소식이 있었어요.`,
+            },
+        };
+
+        expect(
+            bestTrimmedDraft([wordy, reviewed(...twoSentences)], WRAP_INPUT)
+                ?.attempt
+        ).toBe(0);
+    });
+
     it('가벼운 지적(writing)은 문장을 빼지 않는다', () => {
         expect(
             bestTrimmedDraft(

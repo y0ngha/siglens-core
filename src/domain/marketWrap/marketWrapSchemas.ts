@@ -3,6 +3,7 @@ import {
     MARKET_WRAP_ISSUE_KINDS,
     MARKET_WRAP_MAX_PARAGRAPHS,
     MARKET_WRAP_TOPICS,
+    MARKET_WRAP_WITHDRAWN_KIND,
 } from '@/domain/marketWrap/constants';
 import type { ResponseJsonSchema } from '@/domain/types';
 
@@ -73,29 +74,36 @@ const REVIEW_WHERE_VALUES: readonly string[] = [
 /**
  * @internal
  * Structured-output schema for {@link MarketWrapReview}.
+ *
+ * The property order is the order the model writes in, and the reviewer runs without reasoning, so
+ * what it writes first it cannot take back. The issues come before the verdict and the reason before
+ * the kind; with the verdict and the kind first, it kept entries whose own reason ended in "no issue".
  */
 export const MARKET_WRAP_REVIEW_RESPONSE_SCHEMA = {
     type: 'object',
     properties: {
-        verdict: { type: 'string', enum: ['pass', 'fail'] },
         issues: {
             type: 'array',
             items: {
                 type: 'object',
                 properties: {
                     where: { type: 'string', enum: [...REVIEW_WHERE_VALUES] },
-                    kind: {
-                        type: 'string',
-                        enum: [...MARKET_WRAP_ISSUE_KINDS],
-                    },
                     excerpt: { type: 'string' },
                     reason: { type: 'string' },
+                    kind: {
+                        type: 'string',
+                        enum: [
+                            ...MARKET_WRAP_ISSUE_KINDS,
+                            MARKET_WRAP_WITHDRAWN_KIND,
+                        ],
+                    },
                 },
-                required: ['where', 'kind', 'excerpt', 'reason'],
+                required: ['where', 'excerpt', 'reason', 'kind'],
                 additionalProperties: false,
             },
         },
+        verdict: { type: 'string', enum: ['pass', 'fail'] },
     },
-    required: ['verdict', 'issues'],
+    required: ['issues', 'verdict'],
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;

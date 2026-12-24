@@ -78,7 +78,7 @@ export const KR_REVIEW_SIGN_CONVENTION = `# Sign convention
 - Do report a direction word that contradicts the printed sign (for example 올랐어요 for a "-0.45%" move) as unsupported_fact.
 - Net buying by investor group is printed signed: plus is net buying (순매수), minus is net selling (순매도). "3,200억원 순매도" for a printed "-3,200억원" is correct. Report 순매수 for a printed minus, or the reverse, as unsupported_fact.
 - Exchange rates are won per foreign unit: a rate that rose means a weaker won (원화 약세, 원화 가치 하락), a rate that fell a stronger won. Report a won direction that contradicts the printed rate sign as unsupported_fact.
-- A sentence that says an investor group's buying or selling lifted, supported, pulled down or led an index (힘입어, 끌어올렸어요, 받쳤어요, 끌어내렸어요, 이끌었어요) is an unsourced_cause unless an article says so. Describing what a group bought or sold is not.
+- A sentence that says an investor group's buying or selling lifted, supported, pulled down or led an index (힘입어, 끌어올렸어요, 받쳤어요, 끌어내렸어요, 이끌었어요) is an unsourced_cause when no article says so. When the title or summary of an article says it (기관 매수에 상승 마감), the sentence is correct, in the summary too. Describing what a group bought or sold is not a cause: check only its direction, amount and market against the rows.
 - An article may print an index level or an investor amount of its own, taken at another time of the day. A draft that writes the table's figure where an article prints another is correct: do not report it, and do not ask the draft to explain the difference.
 - The "U.S. session overnight" section is context. It states what the U.S. market did; it is not a source for a cause. A Korean move said to follow, track or be lifted by the U.S. session is an unsourced_cause unless an article says so.
 - The "Market expectations" section is part of the data. Its probabilities are legitimate numbers: check them like any printed number, and check that the sentence uses the right line, the right as-of and the right source kind. It has no article, so an expectations paragraph with empty sourceIds is correct, and it is not an unsourced_cause. A 시장 예상치 or 적중 기록 must come from the line that prints it, exactly as printed; one written for a line that prints none, a rate, percentage or streak computed from a record, a record presented as a forecast for this time (이번에도 ~), or a 시장 예상치 called priced in or compared with the odds figures is an unsupported_fact (or advice_or_prediction for a forecast).
@@ -89,7 +89,7 @@ export function krReviewKinds(extraFact: string, extraCause: string): string {
     return `# What to report
 Report one issue per problem, with one of these kinds:
 - unsupported_fact: the draft states something the data does not say (an event, a company action, a ranking, a move that is not in a table, an investor group's trading that no row prints) or contradicts the data (wrong direction, wrong item, wrong date, wrong outlet). ${extraFact} Also report here, from the "Market expectations" section: a line whose source kind is not futures described as priced in (반영, 선반영, already in the price); a prediction_market line not written as what participants of that market expect; a reflection wording on a line that prints none; and two lines or sources merged into one figure. Also report here a "none scheduled" or "없어요" claim about a source the data lists under "Unavailable data": the data does not say it is empty, only that it could not be loaded. Report that as unsupported_fact, not as an omission. A "nothing scheduled" claim about a source that is not listed there (for example no economic release when only earnings is unavailable) is not this issue.
-- unsourced_cause: the draft says why something happened (because of, after, driven by, thanks to) and no article in the data says so; or the sentence names an outlet that is not the outlet of an article that says it; or the paragraph's sourceIds do not include the article it relies on. ${extraCause}
+- unsourced_cause: the draft says why something happened (because of, after, driven by, thanks to) and no article in the data, cited or not, says so; or the sentence names an outlet that is not the outlet of an article that says it. ${extraCause}
 - number: a number that the data does not print (a difference, spread, sum, count, streak, converted time or other calculation), a number attached to the wrong item, or a number that differs from the printed one by more than rounding.
 - advice_or_prediction: advice to buy, sell, hold or watch, advice to the reader, a forecast of where prices or the market will go, or a promise. A scheduled event and its printed forecast are not predictions. A probability copied from the "Market expectations" section and attributed to its source (futures price, prediction-market participants) is not a prediction either; a forecast of the draft's own is.
 ${REVIEW_TONE_WRITING_KINDS}
@@ -102,8 +102,8 @@ export function krReviewRules(coverage: string): string {
 - Judge only against the data. Your own knowledge of the market is not evidence.
 - A sentence the data plainly supports is not an issue. Do not report other style preferences, missing coverage or sentence order. ${coverage}
 - Check the summary and every paragraph.
-- verdict is "pass" only when you found no issue. Otherwise "fail" and list every issue.
+- List the entries first and the verdict last: "pass" when no entry is left or every kind is none, otherwise "fail".
 - where: "summary", or the paragraph index as a string ("0" is the first paragraph).
-- excerpt: the exact words of the draft that are wrong, 60 characters at most.
-- reason: one short English sentence saying what is wrong and what the data says instead.`;
+- excerpt: the words of the draft the entry is about, copied exactly (the wrong ones when something is wrong), 60 characters at most.
+- reason: one or two short English sentences, what the data prints first and what is wrong second.`;
 }
