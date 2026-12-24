@@ -700,6 +700,8 @@ A pattern or name match over feed text or model output is written and tested for
 // ✅ decide from the ids of the cited articles, not from the spelling of the name
 ```
 
+A check that can only read one spelling may stay when it errs toward silence (a name it cannot read gives no finding) and its comment says what it leaves to the reviewer.
+
 
 ## Lazy Evaluation
 

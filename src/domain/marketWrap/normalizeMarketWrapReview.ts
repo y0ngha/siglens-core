@@ -63,7 +63,8 @@ function isWithdrawn(raw: unknown): boolean {
  *
  * Entries the reviewer took back are dropped first. A draft is then approved only when the reply is
  * readable, lists no issue (an entry too broken to keep still counts as listed) and says `pass`, or
- * says `fail` about nothing but entries it took back. Anything else is `fail`: an unparseable reply, a
+ * says `fail` about nothing but entries it took back: the verdict sums up the list, so with every entry
+ * withdrawn there is nothing left to fail on. Anything else is `fail`: an unparseable reply, a
  * missing or unknown verdict, a `pass` that still lists issues, or a `fail` that lists nothing. A reply
  * that says `fail` keeps its readable issues (at most {@link MARKET_WRAP_MAX_REVIEW_ISSUES}); an unknown
  * `kind` becomes `other` and an unreadable `where` becomes `summary`. `incomplete` marks a list that

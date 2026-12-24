@@ -702,6 +702,7 @@ function withoutPrintedAmounts(
     text: string,
     groundTruth: readonly string[]
 ): string {
+    if (text.search(COMPOUND_AMOUNT_RE) === -1) return text;
     const printed = new Set(
         groundTruth.flatMap(truth =>
             [...truth.matchAll(AMOUNT_RE)].map(([amount]) =>

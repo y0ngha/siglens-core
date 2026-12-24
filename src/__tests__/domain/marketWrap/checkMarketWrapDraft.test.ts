@@ -194,22 +194,25 @@ describe('checkMarketWrapDraft', () => {
             }
         );
 
-        it('reads an amount in units as the printed plain number', () => {
-            const plain: MarketWrapInput = {
-                ...WRAP_INPUT,
-                articles: WRAP_INPUT.articles.map(article => ({
-                    ...article,
-                    summary: '목표가는 25,000원이에요.',
-                })),
-            };
+        it.each(['목표가는 2만5,000원이에요.', '목표가는 2만 5,000원이에요.'])(
+            'reads an amount in units as the printed plain number: %s',
+            body => {
+                const plain: MarketWrapInput = {
+                    ...WRAP_INPUT,
+                    articles: WRAP_INPUT.articles.map(article => ({
+                        ...article,
+                        summary: '목표가는 25,000원이에요.',
+                    })),
+                };
 
-            expect(
-                checkMarketWrapDraft(
-                    withParagraph(0, { body: '목표가는 2만5,000원이에요.' }),
-                    plain
-                ).issues.filter(({ kind }) => kind === 'number')
-            ).toEqual([]);
-        });
+                expect(
+                    checkMarketWrapDraft(
+                        withParagraph(0, { body }),
+                        plain
+                    ).issues.filter(({ kind }) => kind === 'number')
+                ).toEqual([]);
+            }
+        );
 
         it('still flags an amount the input does not print', () => {
             expect(numbersOf('1조 2,987억원')).toEqual(['2,987억']);
