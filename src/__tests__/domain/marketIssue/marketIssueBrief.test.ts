@@ -18,6 +18,11 @@ import {
 import { normalizeMarketIssueBrief } from '@/domain/marketIssue/normalizeMarketIssueBrief';
 import { normalizeMarketIssueBriefReview } from '@/domain/marketIssue/normalizeMarketIssueBriefReview';
 import {
+    REVIEW_EXCERPT_REASON,
+    REVIEW_KIND_LAST,
+    REVIEW_VERDICT_LAST,
+} from '@/domain/marketWrap/marketWrapSharedRules';
+import {
     KOREA_IMPLICATION_NOT_REQUESTED_LINE,
     KOREA_IMPLICATION_REQUESTED_LINE,
 } from '@/domain/marketIssue/marketIssueBriefPrompt';
@@ -182,6 +187,7 @@ describe('normalizeMarketIssueBriefReview', () => {
         ['no verdict', '{"issues":[]}'],
         ['an unknown verdict', '{"verdict":"ok","issues":[]}'],
         ['a pass with no issues array', '{"verdict":"pass"}'],
+        ['a fail that lists nothing', '{"verdict":"fail","issues":[]}'],
         [
             'a pass that lists an issue',
             JSON.stringify({ verdict: 'pass', issues: [issue] }),
@@ -192,6 +198,34 @@ describe('normalizeMarketIssueBriefReview', () => {
         ],
     ])('fails closed on %s', (_name, raw) => {
         expect(normalizeMarketIssueBriefReview(raw).verdict).toBe('fail');
+    });
+
+    describe('when the reviewer takes entries back', () => {
+        const withdrawn = { ...issue, kind: 'none' };
+
+        it.each(['pass', 'fail'])(
+            'approves a %s whose every entry was taken back',
+            verdict => {
+                expect(
+                    normalizeMarketIssueBriefReview({
+                        issues: [withdrawn, withdrawn],
+                        verdict,
+                    })
+                ).toEqual({ verdict: 'pass', issues: [] });
+            }
+        );
+
+        it('keeps only the entries that stand', () => {
+            const result = normalizeMarketIssueBriefReview({
+                issues: [...Array.from({ length: 20 }, () => withdrawn), issue],
+                verdict: 'fail',
+            });
+
+            expect(result.verdict).toBe('fail');
+            expect(result.issues.map(i => i.kind)).toEqual([
+                'unsupported_fact',
+            ]);
+        });
     });
 
     it('keeps the writing kind instead of turning it into other', () => {
@@ -292,9 +326,28 @@ describe('market issue brief prompts', () => {
         expect(dynamic).toContain('- event key: (none)');
     });
 
-    it('pins the prompt versions of the one-figure-per-metric release', () => {
+    it('pins the prompt versions: the writer of the one-figure-per-metric release, the reviewer of the entry order', () => {
         expect(MARKET_ISSUE_BRIEF_PROMPT_VERSION).toBe('2026-12-11.8');
-        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-11.8');
+        expect(MARKET_ISSUE_BRIEF_REVIEW_PROMPT_VERSION).toBe('2026-12-24.1');
+    });
+
+    it('the reviewer looks every claim up, chooses the kind last and sums up in the verdict', () => {
+        const { system } = buildMarketIssueBriefReviewPrompt(
+            BRIEF_INPUT,
+            GOOD_BRIEF
+        );
+
+        for (const rule of [
+            REVIEW_KIND_LAST,
+            REVIEW_VERDICT_LAST,
+            REVIEW_EXCERPT_REASON,
+        ]) {
+            expect(system).toContain(rule);
+        }
+        expect(system).toContain(
+            'Write one entry for the title, then one for every clause of the summary'
+        );
+        expect(system).not.toContain('list every issue');
     });
 
     it('the writer asks for one figure per metric and the reviewer reports extra values', () => {
@@ -453,5 +506,22 @@ describe('market issue brief prompts', () => {
             MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA.properties.issues.items
                 .properties.where.enum
         ).toEqual(['title', 'summary', 'koreaImplication']);
+    });
+
+    it('the review schema asks for the reason before the kind and the issues before the verdict', () => {
+        const { properties, required } =
+            MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA;
+        const entry = properties.issues.items;
+
+        expect(Object.keys(properties)).toEqual(['issues', 'verdict']);
+        expect(required).toEqual(['issues', 'verdict']);
+        expect(Object.keys(entry.properties)).toEqual([
+            'where',
+            'excerpt',
+            'reason',
+            'kind',
+        ]);
+        expect(entry.required).toEqual(['where', 'excerpt', 'reason', 'kind']);
+        expect(entry.properties.kind.enum).toContain('none');
     });
 });

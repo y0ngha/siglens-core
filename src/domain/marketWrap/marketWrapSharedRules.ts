@@ -82,6 +82,9 @@ export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
 - A figure that a table of the data prints (an index or sector move, investor flows, an exchange rate, a yield) is supported by that table, whatever the paragraph's sourceIds. sourceIds back only what an article says (a cause, an event, a figure no table prints). Never report a printed table figure because the cited article does not print it, and never ask for a table figure to be cited.
 - A stock price, move or level that no table prints must come from an article. Report as unsupported_fact one whose direction or figure differs from that article (for example 올랐어요 when the article says the stock fell), and as number one taken from the market briefing or the news digest or that only an earlier summary prints.`;
 
+/** The polite-ending fault of the reviewer kind `tone`, for every article. */
+export const REVIEW_POLITE_ENDING = `a sentence that ends in 합니다체 or plain 한다체 (an ending in 요, 예요 and 이에요 included, is 해요체, and ~한다고 or 밝혔다고 inside a sentence is no ending)`;
+
 /**
  * Reviewer kinds `tone` and `writing` for every market article, so the four
  * reviewer prompts cannot drift apart. Only a wrong register, hype words and an
@@ -90,8 +93,18 @@ export const REVIEW_FOCUS_FIGURES = `# Restated tables and article figures
  * quotation marks) is no reviewer kind: `normalizeMarketWrap` replaces it before
  * the check and the review see the draft.
  */
-export const REVIEW_TONE_WRITING_KINDS = `- tone: a sentence that ends in 합니다체 or plain 한다체 (an ending in 요, 예요 and 이에요 included, is 해요체, and ~한다고 or 밝혔다고 inside a sentence is no ending), hype, inflated or dramatic words (see Writing quality below), or an exclamation mark.
+export const REVIEW_TONE_WRITING_KINDS = `- tone: ${REVIEW_POLITE_ENDING}, hype, inflated or dramatic words (see Writing quality below), or an exclamation mark.
 - writing: a soft writing-quality problem: filler or hedging wording, jargon an ordinary investor would not know, over-explaining, a choppy paragraph, a run-on sentence, unrelated facts chained together, or a missing line break at a subject shift (see Writing quality below). Report only clear cases; when in doubt, do not report.`;
+
+/** Reviewer rule for every article: the kind follows from the reason, and an entry can be taken back. */
+export const REVIEW_KIND_LAST = `- Choose kind last, from the reason you just wrote. When the data supports the sentence, or you cannot name what the draft gets wrong, kind is none and the entry is dropped. Never give another kind to words your own reason calls supported, correct or acceptable.`;
+
+/** Closing reviewer rule for every article: the verdict sums up the entries. */
+export const REVIEW_VERDICT_LAST = `- List the entries first and the verdict last: "pass" when no entry is left or every kind is none, otherwise "fail".`;
+
+/** Closing reviewer rule for every article: what an entry's excerpt and reason hold. */
+export const REVIEW_EXCERPT_REASON = `- excerpt: the words of the draft the entry is about, copied exactly (the wrong ones when something is wrong), 60 characters at most.
+- reason: one or two short English sentences, what the data prints first and what is wrong second.`;
 
 /**
  * Reviewer rule for every market article: an entry for every clause, how it is written, what makes a
@@ -103,7 +116,7 @@ export const REVIEW_TONE_WRITING_KINDS = `- tone: a sentence that ends in 합니
 export const REVIEW_ENTRIES = `# Entries
 - Write one entry for every clause of the draft that states a move, a cause or a report, right or wrong, the summary first. A sentence joined by ~고, ~지만 or ~가운데 has two. Fill an entry in this order: where, excerpt, reason, kind.
 - Open the reason with what the data prints about the clause: the row of every index, sector and stock it names, or the article id with its outlet and what its title or summary says. Compare the figure, the direction, the order of size and the outlet the sentence names. Then say what the draft gets wrong, if anything.
-- Choose kind last, from the reason you just wrote. When the data supports the sentence, or you cannot name what the draft gets wrong, kind is none and the entry is dropped. Never give another kind to words your own reason calls supported, correct or acceptable.
+${REVIEW_KIND_LAST}
 - Before you report a cause, read the title and summary of every article. One article that says it, in whatever words and whichever market it covers, makes the cause sourced, even where the tables print only the figures.
 - The summary has no sourceIds and names no outlet by design. A cause in it is correct when any article says it, and unsourced_cause when none does. In a paragraph, a cause that an article says but the sentence attributes to no one is writing.
 - Saying that a sector or a stock led the rise or the fall (이끌었어요, 두드러졌어요) describes the table when that row is among the biggest moves in that direction. It is not a cause.

@@ -55,7 +55,7 @@ export const MARKET_WRAP_ISSUE_KINDS: readonly MarketWrapIssueKind[] = [
 
 /**
  * Kind of a review entry the reviewer takes back: writing its reason showed that the draft is right.
- * Only the reply schema knows it; `normalizeMarketWrapReview` drops such an entry.
+ * Only the reply schemas know it; `readReviewReply` drops such an entry.
  */
 export const MARKET_WRAP_WITHDRAWN_KIND = 'none';
 

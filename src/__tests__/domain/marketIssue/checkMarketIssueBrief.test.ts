@@ -117,6 +117,65 @@ describe('checkMarketIssueBrief', () => {
         ]);
     });
 
+    describe('when the summary names an outlet of the input', () => {
+        const naming = (sourceIds: string[]) =>
+            check({
+                summary:
+                    '미국 연방정부가 일부 기능을 멈췄어요.\n블룸버그는 상원이 임시 예산안 표결 일정을 잡았다고 전했어요.',
+                sourceIds,
+            }).issues;
+
+        it('reports it when no article of that outlet is cited', () => {
+            expect(naming(['a1'])).toEqual([
+                expect.objectContaining({
+                    where: 'summary',
+                    kind: 'unsourced_cause',
+                    reason: expect.stringContaining(
+                        'The sentence names 블룸버그, but the paragraph cites only 로이터.'
+                    ),
+                }),
+            ]);
+        });
+
+        it('accepts it when one is cited', () => {
+            expect(naming(['a1', 'a2'])).toEqual([]);
+        });
+
+        it('accepts the short name of a cited outlet that another article is printed under', () => {
+            const brief = {
+                ...GOOD_BRIEF,
+                summary:
+                    '미국 연방정부가 일부 기능을 멈췄어요.\nCNBC는 시장 변동성이 커졌다고 전했어요.',
+                sourceIds: ['tv'],
+            };
+            const input = {
+                ...BRIEF_INPUT,
+                articles: [
+                    ...BRIEF_INPUT.articles,
+                    {
+                        ...BRIEF_INPUT.articles[2],
+                        id: 'tv',
+                        publisher: 'CNBC Television',
+                    },
+                ],
+            };
+
+            expect(checkMarketIssueBrief(brief, input).issues).toEqual([]);
+        });
+
+        it('finishes on an article without a publisher', () => {
+            const input = {
+                ...BRIEF_INPUT,
+                articles: [
+                    ...BRIEF_INPUT.articles,
+                    { ...BRIEF_INPUT.articles[2], id: 'a4', publisher: '' },
+                ],
+            };
+
+            expect(checkMarketIssueBrief(GOOD_BRIEF, input).ok).toBe(true);
+        });
+    });
+
     it('accepts a summary of four short lines with one sentence each', () => {
         expect(
             check({
@@ -287,6 +346,26 @@ describe('checkKoreaImplication', () => {
             'tone'
         );
         expect(kinds('반도체·자동차 업종이 노출돼요.')).toContain('tone');
+    });
+
+    it('reports an outlet of the input that the brief does not cite', () => {
+        const withKorea = (koreaImplication: string) =>
+            checkKoreaImplication(
+                { ...GOOD_BRIEF, sourceIds: ['a1'], koreaImplication },
+                BRIEF_INPUT
+            );
+
+        expect(
+            withKorea('블룸버그는 상원이 표결 일정을 잡았다고 전했어요.')
+        ).toEqual([
+            expect.objectContaining({
+                where: 'koreaImplication',
+                kind: 'unsourced_cause',
+            }),
+        ]);
+        expect(
+            withKorea('로이터는 연방정부 일부 기능이 멈췄다고 전했어요.')
+        ).toEqual([]);
     });
 
     it('reports more than two sentences, and an unknown source id', () => {

@@ -398,6 +398,55 @@ describe('checkMarketWrapDraft', () => {
                 ).toEqual(['zzz']);
             });
 
+            it.each([
+                ['an article without an outlet name', ''],
+                ['another article under a shorter name', 'CNBC'],
+            ])(
+                'accepts the short name of a cited outlet beside %s',
+                (_name, publisher) => {
+                    const input: MarketWrapInput = {
+                        ...WRAP_INPUT,
+                        articles: [
+                            { ...WRAP_INPUT.articles[0], publisher },
+                            {
+                                ...WRAP_INPUT.articles[1],
+                                publisher: 'CNBC Television',
+                            },
+                        ],
+                    };
+
+                    expect(
+                        sourceIssuesOf(
+                            'CNBC는 유가가 내렸다고 전했어요.',
+                            [WRAP_INPUT.articles[1].id],
+                            input
+                        )
+                    ).toEqual([]);
+                }
+            );
+
+            it('still reports a wrong outlet when a cited article has no outlet name', () => {
+                const input: MarketWrapInput = {
+                    ...WRAP_INPUT,
+                    articles: [
+                        ...WRAP_INPUT.articles,
+                        {
+                            ...WRAP_INPUT.articles[0],
+                            id: 'blank',
+                            publisher: '',
+                        },
+                    ],
+                };
+
+                expect(
+                    sourceIssuesOf(
+                        '블룸버그는 유가가 내렸다고 전했어요.',
+                        ['a1', 'blank'],
+                        input
+                    )
+                ).toHaveLength(1);
+            });
+
             it('knows the outlet of a cited remark', () => {
                 const input: MarketWrapInput = {
                     ...WRAP_INPUT,

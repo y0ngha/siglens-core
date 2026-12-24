@@ -1,5 +1,4 @@
 import {
-    asArray,
     asObject,
     asOptionalEnum,
     asString,
@@ -16,6 +15,7 @@ import {
     MARKET_WRAP_MAX_ISSUE_TEXT_LENGTH,
     MARKET_WRAP_MAX_REVIEW_ISSUES,
 } from '@/domain/marketWrap/constants';
+import { readReviewReply } from '@/domain/marketWrap/readReviewReply';
 
 /** What a reply that cannot be read counts as: not approved. */
 const FAIL_CLOSED: MarketIssueBriefReview = { verdict: 'fail', issues: [] };
@@ -50,9 +50,8 @@ function normalizeIssue(raw: unknown): MarketIssueBriefIssue | null {
 /**
  * @internal
  * Normalizes a raw reviewer reply into a {@link MarketIssueBriefReview}, failing
- * closed: a brief is approved only when the reply is readable, says `pass`, and
- * lists no issue. An unparseable reply, a missing or unknown verdict, or a `pass`
- * that still lists issues is `fail`. A `fail` keeps its readable issues (at most
+ * closed. {@link readReviewReply} says when a reply approves the brief; anything
+ * else, an unparseable reply included, is `fail`. A `fail` keeps its readable issues (at most
  * {@link MARKET_WRAP_MAX_REVIEW_ISSUES}); an unknown `kind` becomes `other` and an
  * unreadable `where` becomes `summary`.
  *
@@ -65,15 +64,11 @@ export function normalizeMarketIssueBriefReview(
     try {
         const o = asObject(parseLlmPayload(raw));
         if (o === null) return FAIL_CLOSED;
-        const rawIssues = asArray(o.issues);
-        const issues = rawIssues
+        const { entries, passed } = readReviewReply(o);
+        const issues = entries
             .map(normalizeIssue)
             .filter((i): i is MarketIssueBriefIssue => i !== null)
             .slice(0, MARKET_WRAP_MAX_REVIEW_ISSUES);
-        const passed =
-            o.verdict === 'pass' &&
-            Array.isArray(o.issues) &&
-            rawIssues.length === 0;
         return { verdict: passed ? 'pass' : 'fail', issues };
     } catch {
         return FAIL_CLOSED;

@@ -331,6 +331,8 @@ function repeatedFigureIssues(
 
 /** @internal Every index at which `label` occurs in `text`. */
 export function occurrences(text: string, label: string): number[] {
+    // `indexOf('')` never answers -1, so the loop below would not end on an empty label.
+    if (label === '') return [];
     const found: number[] = [];
     for (
         let at = text.indexOf(label);
@@ -829,12 +831,12 @@ export function outletsById(
     ]);
 }
 
-/** The outlets a paragraph's source ids stand for. */
+/** The outlets a paragraph's source ids stand for, without the blank name of an article that has none. */
 function citedOutlets(
     sourceIds: readonly string[],
     outlets: ReadonlyMap<string, string>
 ): string[] {
-    return [...new Set(sourceIds.flatMap(id => outlets.get(id) ?? []))];
+    return [...new Set(sourceIds.flatMap(id => outlets.get(id) || []))];
 }
 
 /** Directly after the outlet: 로이터에 따르면, 로이터 보도에 따르면. */
@@ -854,13 +856,17 @@ function isReporter(sentence: string, outlet: string): boolean {
 }
 
 /**
+ * @internal
  * A sentence that reports what an outlet said must stand on an article of that outlet. When the paragraph
  * cites none, either another outlet's story was put under the name or the id is missing. A sentence that
- * also mentions a cited outlet is fine (CNBC가 WSJ를 인용해 전했어요), and a paragraph that cites nothing the
+ * also mentions a cited outlet is fine (CNBC가 WSJ를 인용해 전했어요), and so is one that shortens its name
+ * (CNBC for a cited CNBC Television while another article is printed as CNBC). A short name that only happens
+ * to stand inside a cited one (AP in an outlet spelled with those letters) goes unreported for the same
+ * reason: the check errs toward silence. A paragraph that cites nothing the
  * input has is `sourceIssues`' to report. Only a name spelled as the input prints it is seen: an outlet
  * written in another language (NYTimes, 뉴욕타임스) is left to the reviewer. Reported as `unsourced_cause`.
  */
-function outletSourceIssues<W>(
+export function outletSourceIssues<W>(
     unit: TextUnit<W>,
     outlets: ReadonlyMap<string, string>
 ): TextIssue<W>[] {
@@ -873,7 +879,11 @@ function outletSourceIssues<W>(
         const named = known.filter(outlet => isReporter(sentence, outlet));
         if (
             named.length === 0 ||
-            cited.some(outlet => sentence.includes(outlet))
+            cited.some(
+                outlet =>
+                    sentence.includes(outlet) ||
+                    named.some(name => outlet.includes(name))
+            )
         )
             return [];
         const names = named.join(', ');

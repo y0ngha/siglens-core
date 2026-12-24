@@ -1,10 +1,12 @@
 import { ARTICLE_REVIEWER_WRITING_RULES } from '@/domain/articleWriting/writingRules';
 import {
     REVIEW_ENTRIES,
+    REVIEW_EXCERPT_REASON,
     REVIEW_FOCUS_FIGURES,
     REVIEW_NEWS_PARAGRAPH,
     REVIEW_PIPELINE_ISSUES_OUTLETS,
     REVIEW_TONE_WRITING_KINDS,
+    REVIEW_VERDICT_LAST,
 } from '@/domain/marketWrap/marketWrapSharedRules';
 import { buildMarketPreopenKrReviewPrompt } from '@/domain/marketWrap/marketPreopenKrReviewPrompt';
 import { renderMarketWrapPreopenInput } from '@/domain/marketWrap/renderMarketWrapPreopenInput';
@@ -58,10 +60,9 @@ ${REVIEW_ENTRIES}
 - Judge only against the data. Your own knowledge of the market is not evidence.
 - A sentence the data plainly supports is not an issue. Do not report other style preferences, missing coverage or sentence order. A short note that leaves a topic out is correct; an "Unavailable data" source means the empty section is unknown, so leaving that topic out is correct.
 - Check the summary and every paragraph.
-- List the entries first and the verdict last: "pass" when no entry is left or every kind is none, otherwise "fail".
+${REVIEW_VERDICT_LAST}
 - where: "summary", or the paragraph index as a string ("0" is the first paragraph).
-- excerpt: the words of the draft the entry is about, copied exactly (the wrong ones when something is wrong), 60 characters at most.
-- reason: one or two short English sentences, what the data prints first and what is wrong second.`;
+${REVIEW_EXCERPT_REASON}`;
 
 /**
  * Builds the pre-open reviewer prompt: it checks a draft against the same data
