@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.5](https://github.com/y0ngha/siglens-core/compare/v3.26.4...v3.26.5) (2026-12-24)
+
+### Bug Fixes
+
+* 이슈 글 검토 순서를 바로잡고 검사가 멈추는 경우를 없앤다 ([#506](https://github.com/y0ngha/siglens-core/issues/506)) ([b271867](https://github.com/y0ngha/siglens-core/commit/b271867b74663725bd3bf19b8628bc1fd03c15da))
+
 ## [3.26.4](https://github.com/y0ngha/siglens-core/compare/v3.26.3...v3.26.4) (2026-12-24)
 
 ### Bug Fixes
