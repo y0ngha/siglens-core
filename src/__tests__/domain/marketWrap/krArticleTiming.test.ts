@@ -159,3 +159,34 @@ describe('investor flows are not a cause', () => {
         }
     });
 });
+
+describe('the Korean pre-open prompts agree on what the writer is asked to write', () => {
+    it('tells the writer not to write the previous close of futures as a price trading now', () => {
+        expect(buildMarketPreopenKrPrompt(KR_PREOPEN_INPUT).system).toContain(
+            "A row whose note says it is the previous session's close is that session's closing price, not a price trading now."
+        );
+    });
+
+    it('puts that rule above the lead rule, and tells the reviewer what the writer was asked', () => {
+        expect(buildMarketPreopenKrPrompt(KR_PREOPEN_INPUT).system).toContain(
+            'this outranks every other rule of this prompt about futures, the lead of the summary included'
+        );
+        expect(
+            buildMarketPreopenKrReviewPrompt(
+                KR_PREOPEN_INPUT,
+                GOOD_KR_PREOPEN_NARRATIVE
+            ).system
+        ).toContain(
+            'A draft that leaves the row out, or says how futures ended that session, is correct.'
+        );
+    });
+
+    it('tells the reviewer that the MSCI Korea ETF is how Korean stocks traded in New York', () => {
+        expect(
+            buildMarketPreopenKrReviewPrompt(
+                KR_PREOPEN_INPUT,
+                GOOD_KR_PREOPEN_NARRATIVE
+            ).system
+        ).toContain('is a fund of Korean stocks that trades in New York');
+    });
+});

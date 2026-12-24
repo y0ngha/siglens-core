@@ -26,10 +26,20 @@ export interface MarketWrapAttempt<S extends MarketWrapSession = 'close'> {
     readonly review: MarketWrapReview | null;
 }
 
+/** Which draft was published although none passed, and what was taken out of it. */
+export interface MarketWrapTrimming {
+    /** Zero-based index into {@link MarketWrapVerification.attempts}. */
+    readonly attempt: number;
+    /** The sentences taken out, in reading order; empty when only `writing` issues were left. */
+    readonly removed: readonly string[];
+}
+
 /** What was checked, for the consumer to store as the article's verification record. */
 export interface MarketWrapVerification<S extends MarketWrapSession = 'close'> {
-    /** One entry per round: one, or two when the first draft was rewritten. */
+    /** One entry per round, four at most. */
     readonly attempts: readonly MarketWrapAttempt<S>[];
+    /** Set when no draft passed and one was published without its flagged sentences. */
+    readonly trimmed?: MarketWrapTrimming;
 }
 
 /** Prompt versions the article was produced with. */
@@ -44,7 +54,10 @@ export interface RunMarketWrapResult<S extends MarketWrapSession = 'close'> {
     readonly session: S;
     /** Which market was written: `'kr'` for an input with `market: 'kr'`, otherwise `'us'`. */
     readonly market: MarketWrapMarket;
-    /** `published`: the narrative passed the check and the review. `data_only`: no draft passed, publish the tables only. */
+    /**
+     * `published`: the narrative passed the check and the review, or is a draft without the sentences they
+     * flagged (`verification.trimmed`). `data_only`: no draft stands even so, publish the tables only.
+     */
     readonly status: 'published' | 'data_only';
     /** The approved narrative, or `null` for `data_only`. */
     readonly narrative: MarketWrapNarrative<MarketWrapTopicOf<S>> | null;

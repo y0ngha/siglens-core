@@ -274,7 +274,22 @@ describe('normalizeMarketWrapReview', () => {
         ).toEqual({
             verdict: 'fail',
             issues: [],
+            incomplete: true,
         });
+    });
+
+    it('marks the list incomplete only when an entry was lost', () => {
+        const incompleteOf = (issues: unknown[]) =>
+            normalizeMarketWrapReview({ verdict: 'fail', issues }).incomplete;
+
+        expect(incompleteOf([issue])).toBeUndefined();
+        expect(incompleteOf([issue, 'broken'])).toBe(true);
+        expect(
+            incompleteOf(Array.from({ length: 12 }, () => issue))
+        ).toBeUndefined();
+        expect(incompleteOf(Array.from({ length: 13 }, () => issue))).toBe(
+            true
+        );
     });
 
     it.each([

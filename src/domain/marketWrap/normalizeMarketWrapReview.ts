@@ -59,7 +59,8 @@ function normalizeIssue(raw: unknown): MarketWrapIssue | null {
  * issue (an entry too broken to keep still counts as listed). Anything else is `fail`: an unparseable reply, a missing or unknown
  * verdict, or a `pass` that still lists issues. A reply that says `fail` keeps its
  * readable issues (at most {@link MARKET_WRAP_MAX_REVIEW_ISSUES}); an unknown
- * `kind` becomes `other` and an unreadable `where` becomes `summary`.
+ * `kind` becomes `other` and an unreadable `where` becomes `summary`. `incomplete` marks a list that
+ * lost an entry, either unreadable or past the cap.
  *
  * @param raw - Raw reply string, or an already parsed value.
  * @returns A review. Never throws.
@@ -73,11 +74,16 @@ export function normalizeMarketWrapReview(raw: unknown): MarketWrapReview {
             .map(normalizeIssue)
             .filter((i): i is MarketWrapIssue => i !== null)
             .slice(0, MARKET_WRAP_MAX_REVIEW_ISSUES);
+        const incomplete = issues.length < rawIssues.length;
         const passed =
             o.verdict === 'pass' &&
             Array.isArray(o.issues) &&
             rawIssues.length === 0;
-        return { verdict: passed ? 'pass' : 'fail', issues };
+        return {
+            verdict: passed ? 'pass' : 'fail',
+            issues,
+            ...(incomplete ? { incomplete } : {}),
+        };
     } catch {
         return FAIL_CLOSED;
     }

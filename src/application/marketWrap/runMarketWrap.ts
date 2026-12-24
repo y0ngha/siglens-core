@@ -8,8 +8,9 @@ import type {
     RunMarketWrapOptions,
     RunMarketWrapResult,
 } from '@/application/marketWrap/types';
-import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
 import { checkMarketWrapDraft } from '@/domain/marketWrap/checkMarketWrapDraft';
+import { decideMarketWrapOutcome } from '@/domain/marketWrap/decideMarketWrapOutcome';
+import { bestTrimmedDraft } from '@/domain/marketWrap/dropFlaggedText';
 import {
     buildMarketPreopenKrPrompt,
     MARKET_PREOPEN_KR_PROMPT_VERSION,
@@ -233,13 +234,15 @@ async function runAttempt(
  * different prompt, so it fails closed: a reply it cannot read counts as `fail`.
  * There is no cache; the caller runs this once per session.
  *
- * A `writing` issue (soft: sentence count, length, connectives, line breaks)
- * triggers a rewrite like any other, but when only `writing` issues remain on the
- * last attempt the draft is published with them kept in `verification`.
+ * A `writing` issue (soft: sentence count, length, connectives, line breaks) triggers a
+ * rewrite like any other, but takes no text out of the published article.
  *
- * Returns `published` with the approved narrative, or `data_only` (`narrative:
- * null`) when no draft passed both the check and the review within four attempts.
- * A draft that cannot be parsed counts as a failed attempt.
+ * When no draft passes within four attempts, the draft that loses the fewest sentences is
+ * published without the ones a blocking issue points at (`bestTrimmedDraft`), and
+ * `verification.trimmed` says which round it was and what was taken out.
+ *
+ * Returns `published` with that narrative, or `data_only` (`narrative: null`) when no draft
+ * stands after the trimming. A draft or a review that cannot be parsed counts as a failed attempt.
  *
  * The pre-open note has its own writer and reviewer prompts and versions (
  * `MARKET_PREOPEN_PROMPT_VERSION`, `MARKET_PREOPEN_REVIEW_PROMPT_VERSION`), 2 to
@@ -335,9 +338,7 @@ export async function runMarketWrap(
             previousDraft = null;
             continue;
         }
-        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review, {
-            finalAttempt: round === MAX_ATTEMPTS - 1,
-        });
+        const outcome = decideMarketWrapOutcome(attempt.check, attempt.review);
         if (outcome === 'publish') {
             return {
                 status: 'published',
@@ -346,11 +347,28 @@ export async function runMarketWrap(
                 ...meta,
             };
         }
-        if (outcome === 'data_only') break;
+        if (outcome === 'data_only') {
+            // The review could not be read: there is nothing to fix, so write afresh.
+            previousIssues = undefined;
+            previousDraft = null;
+            continue;
+        }
         previousIssues = [...attempt.check.issues, ...attempt.review.issues];
         previousDraft = attempt.narrative;
     }
 
+    const trimmed = bestTrimmedDraft(attempts, input);
+    if (trimmed !== null) {
+        return {
+            status: 'published',
+            narrative: trimmed.narrative,
+            verification: {
+                attempts,
+                trimmed: { attempt: trimmed.attempt, removed: trimmed.removed },
+            },
+            ...meta,
+        };
+    }
     return {
         status: 'data_only',
         narrative: null,

@@ -239,7 +239,8 @@ function jaccard(a: Set<string>, b: Set<string>): number {
     return union === 0 ? 0 : shared / union;
 }
 
-function isNearDuplicate(a: string, b: string): boolean {
+/** @internal Whether two normalized sentences say the same thing in nearly the same words. */
+export function isNearDuplicate(a: string, b: string): boolean {
     const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
     if (
         longer.includes(shorter) &&
@@ -250,7 +251,8 @@ function isNearDuplicate(a: string, b: string): boolean {
     return jaccard(ngrams(a), ngrams(b)) >= REPEAT_JACCARD_MIN;
 }
 
-function normalizedSentences(text: string): string[] {
+/** @internal The sentences of `text` without spaces and punctuation, for {@link isNearDuplicate}; short ones are left out. */
+export function normalizedSentences(text: string): string[] {
     return splitSentences(text)
         .map(normalizeSentence)
         .filter(sentence => sentence.length >= REPEAT_MIN_CHARS);
@@ -285,7 +287,8 @@ function summaryRepeatIssues(
     });
 }
 
-function occurrences(text: string, label: string): number[] {
+/** @internal Every index at which `label` occurs in `text`. */
+export function occurrences(text: string, label: string): number[] {
     const found: number[] = [];
     for (
         let at = text.indexOf(label);

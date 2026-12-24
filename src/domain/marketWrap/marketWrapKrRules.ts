@@ -38,6 +38,7 @@ export const KR_REVIEW_BEFORE_CLOSE = `# Articles published before the close
 /** What may be said about futures, on the pre-open note. */
 export const KR_FUTURES_NOTE = `# Futures
 - KOSPI 200 futures trade outside the regular session. A futures move against the previous close describes where the market is indicated to open: write it that way (선물은 전 거래일 종가보다 높게 거래되고 있어요, 낮게 거래되고 있어요), not as how the session will go.
+- A row whose note says it is the previous session's close is that session's closing price, not a price trading now. Never write 거래되고 있어요 for it, and do not open with it. Leave it out when the overnight U.S. section has rows; otherwise write how futures ended that session, with its date. For such a row this outranks every other rule of this prompt about futures, the lead of the summary included: the overnight U.S. session comes first.
 - Never say futures show, signal or predict how the day will end, and never give a cause for a futures move unless an article in the input says so.`;
 
 /** Rules on causes, shared by both Korean writers. */

@@ -87,6 +87,7 @@ export type { RunMarketNewsDigestResult } from './application/news/marketNewsDig
 export type {
     MarketWrapAttempt,
     MarketWrapPromptVersions,
+    MarketWrapTrimming,
     MarketWrapVerification,
     RunMarketWrapOptions,
     RunMarketWrapResult,
