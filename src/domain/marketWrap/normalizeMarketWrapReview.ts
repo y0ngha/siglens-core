@@ -1,5 +1,4 @@
 import {
-    asArray,
     asObject,
     asOptionalEnum,
     asString,
@@ -10,8 +9,8 @@ import {
     MARKET_WRAP_ISSUE_KINDS,
     MARKET_WRAP_MAX_ISSUE_TEXT_LENGTH,
     MARKET_WRAP_MAX_REVIEW_ISSUES,
-    MARKET_WRAP_WITHDRAWN_KIND,
 } from '@/domain/marketWrap/constants';
+import { readReviewReply } from '@/domain/marketWrap/readReviewReply';
 import type {
     MarketWrapIssue,
     MarketWrapReview,
@@ -52,21 +51,12 @@ function normalizeIssue(raw: unknown): MarketWrapIssue | null {
     };
 }
 
-/** Whether the reviewer took this entry back ({@link MARKET_WRAP_WITHDRAWN_KIND}). */
-function isWithdrawn(raw: unknown): boolean {
-    return asObject(raw)?.kind === MARKET_WRAP_WITHDRAWN_KIND;
-}
-
 /**
  * @internal
  * Normalizes a raw reviewer reply into a {@link MarketWrapReview}, failing closed.
  *
- * Entries the reviewer took back are dropped first. A draft is then approved only when the reply is
- * readable, lists no issue (an entry too broken to keep still counts as listed) and says `pass`, or
- * says `fail` about nothing but entries it took back: the verdict sums up the list, so with every entry
- * withdrawn there is nothing left to fail on. Anything else is `fail`: an unparseable reply, a
- * missing or unknown verdict, a `pass` that still lists issues, or a `fail` that lists nothing. A reply
- * that says `fail` keeps its readable issues (at most {@link MARKET_WRAP_MAX_REVIEW_ISSUES}); an unknown
+ * {@link readReviewReply} says when a reply approves the draft; anything else, an unparseable reply
+ * included, is `fail`. A `fail` keeps its readable issues (at most {@link MARKET_WRAP_MAX_REVIEW_ISSUES}); an unknown
  * `kind` becomes `other` and an unreadable `where` becomes `summary`. `incomplete` marks a list that
  * lost an entry, either unreadable or past the cap.
  *
@@ -77,18 +67,12 @@ export function normalizeMarketWrapReview(raw: unknown): MarketWrapReview {
     try {
         const o = asObject(parseLlmPayload(raw));
         if (o === null) return FAIL_CLOSED;
-        const listed = asArray(o.issues);
-        const rawIssues = listed.filter(issue => !isWithdrawn(issue));
-        const issues = rawIssues
+        const { entries, passed } = readReviewReply(o);
+        const issues = entries
             .map(normalizeIssue)
             .filter((i): i is MarketWrapIssue => i !== null)
             .slice(0, MARKET_WRAP_MAX_REVIEW_ISSUES);
-        const incomplete = issues.length < rawIssues.length;
-        const passed =
-            Array.isArray(o.issues) &&
-            rawIssues.length === 0 &&
-            (o.verdict === 'pass' ||
-                (o.verdict === 'fail' && listed.length > 0));
+        const incomplete = issues.length < entries.length;
         return {
             verdict: passed ? 'pass' : 'fail',
             issues,

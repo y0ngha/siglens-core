@@ -13,6 +13,7 @@ import {
     formalEndingIssues,
     negativeMagnitudes,
     numberIssues,
+    outletSourceIssues,
     phraseIssues,
     quoteIssues,
     sourceIssues,
@@ -21,6 +22,13 @@ import {
 
 /** Longest title, in characters. */
 export const MARKET_ISSUE_BRIEF_MAX_TITLE_LENGTH = 40;
+
+/** The outlet behind every article id a brief may cite. */
+function outletsOf(input: MarketIssueBriefInput): ReadonlyMap<string, string> {
+    return new Map(
+        input.articles.map(({ id, publisher }) => [id, publisher] as const)
+    );
+}
 
 function structureIssues(brief: MarketIssueBrief): MarketIssueBriefIssue[] {
     const issues: MarketIssueBriefIssue[] = [];
@@ -82,7 +90,7 @@ export const MARKET_ISSUE_BRIEF_KOREA_MAX_SENTENCES = 2;
 
 /**
  * Deterministic checks over the optional `koreaImplication` of a brief, with the
- * same text checks as the summary (ungrounded numbers, quotes, banned phrases,
+ * same text checks as the summary (ungrounded numbers, quotes, sources, banned phrases,
  * 합니다체, writing rules), a field-only rule set that rejects advice, forecast
  * and boilerplate wording (`주목할 필요`, `오를 수`, `영향을 받을 수`, `기회` ...) and at most
  * {@link MARKET_ISSUE_BRIEF_KOREA_MAX_SENTENCES} sentences. It is kept apart from
@@ -100,6 +108,7 @@ export function checkKoreaImplication(
     const text = brief.koreaImplication;
     if (text === undefined) return [];
     const inputJson = JSON.stringify(input);
+    const outlets = outletsOf(input);
     const unit: TextUnit<MarketIssueBriefLocation> = {
         where: 'koreaImplication',
         text,
@@ -121,7 +130,8 @@ export function checkKoreaImplication(
         ...tooLong,
         ...numberIssues(unit, [inputJson, negativeMagnitudes(inputJson)]),
         ...quoteIssues(unit),
-        ...sourceIssues(unit, new Set(input.articles.map(a => a.id))),
+        ...sourceIssues(unit, new Set(outlets.keys())),
+        ...outletSourceIssues(unit, outlets),
         ...phraseIssues(unit),
         ...koreaFieldPhraseIssues(unit),
         ...formalEndingIssues(unit),
@@ -136,8 +146,9 @@ export function checkKoreaImplication(
  *   of a printed negative number also grounds, because the draft writes the
  *   direction in words);
  * - quotation characters;
- * - source ids that are not article ids of the input, and an attribution
- *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in the summary with no source id;
+ * - source ids that are not article ids of the input, an attribution
+ *   (`보도됐`, `전했`, `밝혔`, `에 따르면`) in the summary with no source id, and one to an outlet of the input
+ *   none of whose articles `sourceIds` cites;
  * - buy/sell/hold advice, predictions and guarantees, exclamation marks, em
  *   dashes and middle dots;
  * - 합니다체 sentence endings;
@@ -162,7 +173,8 @@ export function checkMarketIssueBrief(
 ): MarketIssueBriefCheck {
     const inputJson = JSON.stringify(input);
     const groundTruth = [inputJson, negativeMagnitudes(inputJson)];
-    const knownSourceIds = new Set(input.articles.map(article => article.id));
+    const outlets = outletsOf(input);
+    const knownSourceIds = new Set(outlets.keys());
     const units: TextUnit<MarketIssueBriefLocation>[] = [
         { where: 'title', text: brief.title, sourceIds: null },
         { where: 'summary', text: brief.summary, sourceIds: brief.sourceIds },
@@ -173,6 +185,7 @@ export function checkMarketIssueBrief(
             ...numberIssues(unit, groundTruth),
             ...quoteIssues(unit),
             ...sourceIssues(unit, knownSourceIds),
+            ...outletSourceIssues(unit, outlets),
             ...phraseIssues(unit),
             ...formalEndingIssues(unit),
             ...writingIssues(unit),

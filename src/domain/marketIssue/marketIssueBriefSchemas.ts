@@ -1,4 +1,7 @@
-import { MARKET_WRAP_ISSUE_KINDS } from '@/domain/marketWrap/constants';
+import {
+    MARKET_WRAP_ISSUE_KINDS,
+    MARKET_WRAP_WITHDRAWN_KIND,
+} from '@/domain/marketWrap/constants';
 import type { ResponseJsonSchema } from '@/domain/types';
 
 /**
@@ -19,12 +22,13 @@ export const MARKET_ISSUE_BRIEF_RESPONSE_SCHEMA = {
 
 /**
  * @internal
- * Structured-output schema for {@link MarketIssueBriefReview}.
+ * Structured-output schema for {@link MarketIssueBriefReview}. The property order is the one of
+ * `MARKET_WRAP_REVIEW_RESPONSE_SCHEMA`, for the same reason: the reviewer runs without reasoning, so it
+ * writes the reason before the kind and the issues before the verdict.
  */
 export const MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA = {
     type: 'object',
     properties: {
-        verdict: { type: 'string', enum: ['pass', 'fail'] },
         issues: {
             type: 'array',
             items: {
@@ -34,18 +38,22 @@ export const MARKET_ISSUE_BRIEF_REVIEW_RESPONSE_SCHEMA = {
                         type: 'string',
                         enum: ['title', 'summary', 'koreaImplication'],
                     },
-                    kind: {
-                        type: 'string',
-                        enum: [...MARKET_WRAP_ISSUE_KINDS],
-                    },
                     excerpt: { type: 'string' },
                     reason: { type: 'string' },
+                    kind: {
+                        type: 'string',
+                        enum: [
+                            ...MARKET_WRAP_ISSUE_KINDS,
+                            MARKET_WRAP_WITHDRAWN_KIND,
+                        ],
+                    },
                 },
-                required: ['where', 'kind', 'excerpt', 'reason'],
+                required: ['where', 'excerpt', 'reason', 'kind'],
                 additionalProperties: false,
             },
         },
+        verdict: { type: 'string', enum: ['pass', 'fail'] },
     },
-    required: ['verdict', 'issues'],
+    required: ['issues', 'verdict'],
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;

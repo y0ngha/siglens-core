@@ -1,4 +1,8 @@
-import { REVIEW_TONE_WRITING_KINDS } from '@/domain/marketWrap/marketWrapSharedRules';
+import {
+    REVIEW_EXCERPT_REASON,
+    REVIEW_TONE_WRITING_KINDS,
+    REVIEW_VERDICT_LAST,
+} from '@/domain/marketWrap/marketWrapSharedRules';
 
 /**
  * @internal
@@ -102,8 +106,7 @@ export function krReviewRules(coverage: string): string {
 - Judge only against the data. Your own knowledge of the market is not evidence.
 - A sentence the data plainly supports is not an issue. Do not report other style preferences, missing coverage or sentence order. ${coverage}
 - Check the summary and every paragraph.
-- List the entries first and the verdict last: "pass" when no entry is left or every kind is none, otherwise "fail".
+${REVIEW_VERDICT_LAST}
 - where: "summary", or the paragraph index as a string ("0" is the first paragraph).
-- excerpt: the words of the draft the entry is about, copied exactly (the wrong ones when something is wrong), 60 characters at most.
-- reason: one or two short English sentences, what the data prints first and what is wrong second.`;
+${REVIEW_EXCERPT_REASON}`;
 }
