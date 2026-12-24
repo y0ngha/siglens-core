@@ -305,6 +305,11 @@ write tool text.
 - Any change to rendered bytes also bumps the cache version
   (`src/infrastructure/CLAUDE.md#INF-4`).
 
+```text
+❌ add a rule for one kind of row while the lead-order rule and the reviewer prompt still say the opposite
+✅ the same change updates every older rule it overrides, in the writer prompt and its reviewer prompt
+```
+
 <a id="DOM-11"></a>
 #### DOM-11 — Render prompt data in the form you want the model to print
 
