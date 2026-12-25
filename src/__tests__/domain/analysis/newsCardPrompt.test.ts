@@ -57,7 +57,7 @@ describe('buildNewsCardAnalysisPrompt', () => {
         expect(prompt).toContain('bodyKo');
         expect(prompt).toContain('summaryKo');
         expect(prompt).toContain(
-            'what happened, why it matters for the named symbol, and what investors should watch'
+            'when the article itself says so, why it matters for the named symbol'
         );
         expect(prompt).toContain('must add substance beyond the title');
         expect(prompt).toContain('reported figures, growth rates, guidance');
@@ -114,6 +114,29 @@ describe('buildNewsCardAnalysisPrompt', () => {
         expect(prompt).toContain(
             'based only on the headline and avoid guessing missing details'
         );
+    });
+
+    // 본문이 한두 문장인 기사에 "왜 중요한지, 무엇을 볼지"를 요구해 모델이 원문에 없는 시장 상황과 전망을 지어 붙였다.
+    // 본문이 온전해도 지켜야 하므로 `bodyTruncated`와 무관하게, 캐시되는 `stable`에 있어야 한다.
+    it('keeps the summary to what the title and body say, also when the body is complete', () => {
+        const { stable } = buildNewsCardAnalysisPromptRaw(FULL_NEWS_ITEM);
+
+        expect(stable).toContain(
+            'summaryKo reports nothing that the title and body do not say'
+        );
+        expect(stable).toContain(
+            'Never add a cause, a market condition, a consequence, an outlook or something to watch of your own'
+        );
+        expect(stable).toContain(
+            'a summary of one or two sentences is then complete, so never pad it'
+        );
+        expect(stable).toContain('never mention the body itself');
+        // 잘린 기사는 끝에 "뒤 내용은 확인할 수 없다"를 남기라는 필드 규칙이 있다. 두 규칙이 어긋나지 않게 그 규칙을 예외로 둔다.
+        expect(stable).toContain('unless a Field rule asks for such a note');
+        expect(stable).toContain(
+            'one plain sentence of what the title says is correct'
+        );
+        expect(stable).not.toContain('what investors should watch');
     });
 
     it("limits category earnings to the named symbol company's own report", () => {
@@ -425,11 +448,10 @@ const MARKET_ISSUE_LINES: readonly string[] = [
 ];
 
 /**
- * Every non-blank line the builder emitted before the prompt was reordered
- * for prefix caching (captured from the pre-change builder). The reorder must
- * only MOVE text, so the multiset of lines has to stay identical. The one
- * deliberate edit is the truncation rule's pointer ("body above" → "article
- * body below"), since the body now comes after that rule.
+ * Every non-blank line the builder emits for a cut-off English article in
+ * Korean, whatever its order. It started as the text before the prompt was
+ * reordered for prefix caching and is edited together with the rules, so an
+ * unintended change of any line fails here.
  */
 const LEGACY_LINES_KO_TRANSLATE_TRUNCATED: readonly string[] = [
     'You are a financial news translator and classifier. Analyse the article below using ONLY the provided article metadata and content. Respond with a JSON object matching the exact schema provided. No markdown, no extra text — only valid JSON.',
@@ -463,11 +485,12 @@ const LEGACY_LINES_KO_TRANSLATE_TRUNCATED: readonly string[] = [
     '- Respond with valid JSON only. No markdown fences.',
     '- titleKo: natural Korean translation of the source title.',
     '- bodyKo: natural Korean translation of the article body; null if no body was provided.',
-    '- summaryKo: an informative summary in Korean that explains what happened, why it matters for the named symbol, and what investors should watch.',
-    '- summaryKo must add substance beyond the title. Do not copy, lightly paraphrase, or translate teaser phrases such as "what investors need to know"; resolve the actual point from the body instead.',
-    '- Few-shot for summaryKo (given a title like "Nvidia unveils next-gen AI chip platform — what investors need to know"):',
+    '- summaryKo: an informative summary in Korean of what the article says: what happened and, when the article itself says so, why it matters for the named symbol and what comes next.',
+    '- summaryKo reports nothing that the title and body do not say. Never add a cause, a market condition, a consequence, an outlook or something to watch of your own, even when it is likely or common knowledge. Many bodies are one or two sentences long: a summary of one or two sentences is then complete, so never pad it. When there is a body, never mention the body itself, how short it is, what it leaves out (figures, reasons, details) or what your judgment is based on, unless a Field rule asks for such a note.',
+    '- summaryKo must add substance beyond the title. Do not copy, lightly paraphrase, or translate teaser phrases such as "what investors need to know"; resolve the actual point from the body instead. When the body says no more than the title, one plain sentence of what the title says is correct.',
+    '- Few-shot for summaryKo (given a title like "Nvidia unveils next-gen AI chip platform — what investors need to know" and a body that reports a 3x performance gain and raised expectations for data center sales):',
     '  - BAD (restates/translates the title, leaves the point unresolved): "엔비디아가 차세대 AI 칩 플랫폼을 공개했으며 투자자가 알아야 할 내용을 정리했어요."',
-    '  - GOOD (resolves the body\'s actual point — figures + why it matters): "엔비디아가 데이터센터용 차세대 AI 칩을 공개했고, 이전 세대 대비 3배 성능 향상을 내세워 데이터센터 매출 성장 기대를 키우는 점이 핵심이에요."',
+    '  - GOOD (resolves the body\'s actual point — figures + why it matters, as the body states them): "엔비디아가 데이터센터용 차세대 AI 칩을 공개했고, 이전 세대 대비 3배 성능 향상을 내세워 데이터센터 매출 성장 기대를 키우는 점이 핵심이에요."',
     '- When the body contains evidence, summaryKo should be as detailed as needed to preserve the most decision-useful specifics: reported figures, growth rates, guidance, investor reaction, regulatory risk, management comment, or next catalyst.',
     '- Keep summaryKo concise, but never omit material information merely to satisfy brevity.',
     '- Preserve important numbers and comparisons from the article body when they are material to the news implication.',
@@ -521,9 +544,10 @@ const LEGACY_LINES_EN_ECHO: readonly string[] = [
     '- Respond with valid JSON only. No markdown fences.',
     '- titleKo: the article title is ALREADY in English — copy it verbatim. Do not reword, shorten, or re-punctuate it.',
     '- bodyKo: the article body is ALREADY in English — copy it verbatim; null if no body was provided.',
-    '- summaryKo: an informative summary in English that explains what happened, why it matters for the named symbol, and what investors should watch.',
-    '- summaryKo must add substance beyond the title. Do not copy, lightly paraphrase, or translate teaser phrases such as "what investors need to know"; resolve the actual point from the body instead.',
-    "- summaryKo must resolve the article's actual point (figures, why it matters) rather than restating the headline.",
+    '- summaryKo: an informative summary in English of what the article says: what happened and, when the article itself says so, why it matters for the named symbol and what comes next.',
+    '- summaryKo reports nothing that the title and body do not say. Never add a cause, a market condition, a consequence, an outlook or something to watch of your own, even when it is likely or common knowledge. Many bodies are one or two sentences long: a summary of one or two sentences is then complete, so never pad it. When there is a body, never mention the body itself, how short it is, what it leaves out (figures, reasons, details) or what your judgment is based on, unless a Field rule asks for such a note.',
+    '- summaryKo must add substance beyond the title. Do not copy, lightly paraphrase, or translate teaser phrases such as "what investors need to know"; resolve the actual point from the body instead. When the body says no more than the title, one plain sentence of what the title says is correct.',
+    "- summaryKo must resolve the article's actual point (figures and why it matters, only as the article states them) rather than restating the headline.",
     '- When the body contains evidence, summaryKo should be as detailed as needed to preserve the most decision-useful specifics: reported figures, growth rates, guidance, investor reaction, regulatory risk, management comment, or next catalyst.',
     '- Keep summaryKo concise, but never omit material information merely to satisfy brevity.',
     '- Preserve important numbers and comparisons from the article body when they are material to the news implication.',
@@ -729,7 +753,7 @@ describe('buildNewsCardAnalysisPrompt — stable / dynamic layout', () => {
         const withFieldRulesHeading = (legacy: readonly string[]) =>
             [...legacy, 'Field rules:', EARNINGS_RUBRIC_LINE].toSorted();
 
-        it('ko + translate + truncated: only moves text, never rewords it', () => {
+        it('ko + translate + truncated: holds exactly the pinned lines', () => {
             const prompt = buildNewsCardAnalysisPromptRaw(
                 { ...CACHE_FIXTURE_ITEM, bodyTruncated: true },
                 'ko'
@@ -740,7 +764,7 @@ describe('buildNewsCardAnalysisPrompt — stable / dynamic layout', () => {
             );
         });
 
-        it('en + echo: only moves text, never rewords it', () => {
+        it('en + echo: holds exactly the pinned lines', () => {
             const prompt = buildNewsCardAnalysisPromptRaw(
                 { ...CACHE_FIXTURE_ITEM, sourceLanguage: 'en' },
                 'en'

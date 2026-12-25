@@ -143,10 +143,10 @@ export function buildNewsCardAnalysisPrompt(
      */
     const summaryFewShot =
         locale === DEFAULT_ANALYSIS_LOCALE
-            ? `- Few-shot for summaryKo (given a title like "Nvidia unveils next-gen AI chip platform — what investors need to know"):
+            ? `- Few-shot for summaryKo (given a title like "Nvidia unveils next-gen AI chip platform — what investors need to know" and a body that reports a 3x performance gain and raised expectations for data center sales):
   - BAD (restates/translates the title, leaves the point unresolved): "엔비디아가 차세대 AI 칩 플랫폼을 공개했으며 투자자가 알아야 할 내용을 정리했어요."
-  - GOOD (resolves the body's actual point — figures + why it matters): "엔비디아가 데이터센터용 차세대 AI 칩을 공개했고, 이전 세대 대비 3배 성능 향상을 내세워 데이터센터 매출 성장 기대를 키우는 점이 핵심이에요."`
-            : "- summaryKo must resolve the article's actual point (figures, why it matters) rather than restating the headline.";
+  - GOOD (resolves the body's actual point — figures + why it matters, as the body states them): "엔비디아가 데이터센터용 차세대 AI 칩을 공개했고, 이전 세대 대비 3배 성능 향상을 내세워 데이터센터 매출 성장 기대를 키우는 점이 핵심이에요."`
+            : "- summaryKo must resolve the article's actual point (figures and why it matters, only as the article states them) rather than restating the headline.";
 
     /**
      * Everything that does not depend on the article lives in `stable`, which
@@ -165,8 +165,9 @@ export function buildNewsCardAnalysisPrompt(
 
 Rules:
 - Respond with valid JSON only. No markdown fences.
-- summaryKo: an informative summary in ${language} that explains what happened, why it matters for the named symbol, and what investors should watch.
-- summaryKo must add substance beyond the title. Do not copy, lightly paraphrase, or translate teaser phrases such as "what investors need to know"; resolve the actual point from the body instead.
+- summaryKo: an informative summary in ${language} of what the article says: what happened and, when the article itself says so, why it matters for the named symbol and what comes next.
+- summaryKo reports nothing that the title and body do not say. Never add a cause, a market condition, a consequence, an outlook or something to watch of your own, even when it is likely or common knowledge. Many bodies are one or two sentences long: a summary of one or two sentences is then complete, so never pad it. When there is a body, never mention the body itself, how short it is, what it leaves out (figures, reasons, details) or what your judgment is based on, unless a Field rule asks for such a note.
+- summaryKo must add substance beyond the title. Do not copy, lightly paraphrase, or translate teaser phrases such as "what investors need to know"; resolve the actual point from the body instead. When the body says no more than the title, one plain sentence of what the title says is correct.
 ${summaryFewShot}
 - When the body contains evidence, summaryKo should be as detailed as needed to preserve the most decision-useful specifics: reported figures, growth rates, guidance, investor reaction, regulatory risk, management comment, or next catalyst.
 - Keep summaryKo concise, but never omit material information merely to satisfy brevity.
