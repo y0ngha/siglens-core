@@ -278,7 +278,8 @@ write tool text.
 - Style rules never override required content. A new formatting rule (a markdown table for
   side-by-side figures) is scoped to the explicit ask it serves and counted against each
   answer level's figure budget, so it cannot expand a level that caps figures.
-- A rule restated in two places (section intro and writing rules) changes in both together.
+- A rule restated in two places (section intro and writing rules, or the variants of one rule
+  for different locales or inputs) changes in every one of them together.
 - Before adding a prohibition ("never say X"), read every existing rule that mentions the
   same output; a new ban must not contradict gap-reporting or required-wording rules.
 - Positional or exclusive wording ("the very last line", "only", "always") is checked
