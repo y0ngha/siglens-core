@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.6](https://github.com/y0ngha/siglens-core/compare/v3.26.5...v3.26.6) (2026-12-25)
+
+### Bug Fixes
+
+* 뉴스 요약이 원문에 없는 말을 덧붙이지 않게 한다 ([#507](https://github.com/y0ngha/siglens-core/issues/507)) ([15b09d1](https://github.com/y0ngha/siglens-core/commit/15b09d13990c18fa2dcb55fbbe4064d899b43257))
+
 ## [3.26.5](https://github.com/y0ngha/siglens-core/compare/v3.26.4...v3.26.5) (2026-12-24)
 
 ### Bug Fixes
