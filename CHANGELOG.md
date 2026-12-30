@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.26.7](https://github.com/y0ngha/siglens-core/compare/v3.26.6...v3.26.7) (2026-12-30)
+
+### Bug Fixes
+
+* 에이전트가 데이장 시간을 정규장으로 답하지 않게 한다 ([#508](https://github.com/y0ngha/siglens-core/issues/508)) ([6ab5ac0](https://github.com/y0ngha/siglens-core/commit/6ab5ac033cac1699043135952d601e81680c29ef))
+
 ## [3.26.6](https://github.com/y0ngha/siglens-core/compare/v3.26.5...v3.26.6) (2026-12-25)
 
 ### Bug Fixes
