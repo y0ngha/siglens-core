@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { buildAgentTurnContext } from '@/domain/agent/buildAgentSystemPrompt';
+import {
+    buildAgentSystemPrompt,
+    buildAgentTurnContext,
+} from '@/domain/agent/buildAgentSystemPrompt';
 import {
     US_AFTER_HOURS_MINUTES,
     US_DAILY_PAUSE_START_MINUTE,
     US_CLOSED_BEFORE_OVERNIGHT_STATE,
     US_DAILY_PAUSE_STATE,
+    US_DAY_MARKET_LABEL,
+    US_DAY_MARKET_MINUTES,
     US_OVERNIGHT_LAUNCH_MS,
     US_OVERNIGHT_START_MINUTE,
     US_OVERNIGHT_STATE,
@@ -12,10 +17,13 @@ import {
     formatLead,
     formatLocalWeek,
     formatMarketLine,
+    formatUsDayMarketLine,
+    formatUsTradingDayLine,
     formatWeekdayClock,
 } from '@/domain/agent/turnClock';
 import { US_EQUITY_SESSION } from '@/domain/session';
 import type { MarketSessionSpec } from '@/domain/types';
+import { TEST_AGENT_TOOL_SET } from '@/__tests__/fixtures/agentToolSet';
 
 /** Test-local KRX: the real list lives in the consumer. 09:00–15:30 KST, Mon–Fri, no holidays. */
 const KRX: Extract<MarketSessionSpec, { kind: 'scheduled' }> = {
@@ -290,9 +298,10 @@ describe('formatMarketLine — overnight session (from 2026-12-06 21:00 ET)', ()
             extendedHours: true,
         });
     const OVERNIGHT =
-        'overnight session (SIGLENS quotes and charts cover only 04:00–20:00 ET; overnight trades do not set the official close)';
-    const PAUSE = 'daily pause (overnight session from 21:00 ET)';
-    const CLOSED_BEFORE = 'closed (overnight session from 21:00 ET)';
+        'overnight session (SIGLENS charts cover only 04:00–20:00 ET; overnight trades do not set the official close)';
+    const PAUSE =
+        'daily exchange pause (exchange overnight session from 21:00 ET)';
+    const CLOSED_BEFORE = 'closed (exchange overnight session from 21:00 ET)';
 
     it('pins the constants and the exact state text', () => {
         expect(US_OVERNIGHT_START_MINUTE).toBe(21 * 60);
@@ -449,6 +458,154 @@ describe('formatMarketLine — overnight session (from 2026-12-06 21:00 ET)', ()
     it('the turn note carries the overnight state with the reader-zone conversion', () => {
         expect(note('2026-12-08T03:00:00Z')).toContain(
             `- US stocks (NYSE/Nasdaq): ${OVERNIGHT}; opens Tue 2026-12-08 09:30 ET (Tue 2026-12-08 23:30 KST) (in 11h 30m)`
+        );
+    });
+});
+
+describe('formatUsDayMarketLine — the 데이장 hours', () => {
+    const seoul = (iso: string): string | null =>
+        formatUsDayMarketLine(new Date(iso), 'Asia/Seoul');
+    const LABEL =
+        '- US day market (overnight session; 데이장, 데이마켓 or 주간거래 at Korean brokers)';
+    const tail = (join: string): string =>
+        `Before 21:00 ET${join} only alternative venues trade, then Nasdaq and NYSE Arca too; exact hours differ by broker.`;
+
+    it('pins the label and the length', () => {
+        expect(`- ${US_DAY_MARKET_LABEL}`).toBe(LABEL);
+        expect(US_DAY_MARKET_MINUTES).toBe(480);
+    });
+
+    it('asked during the session, the note holds 10:00 to 18:00 KST next to the 23:30 regular open', () => {
+        // Wed 2026-12-30 13:41 KST: the turn that was answered with 23:30.
+        const context = note('2026-12-30T04:41:00Z');
+        expect(context).toContain('opens Wed 2026-12-30 09:30 ET');
+        expect(context).toContain('(Wed 2026-12-30 23:30 KST)');
+        expect(context.split('\n')).toContain(
+            `${LABEL}: open now, closes in 4h 19m; this session Tue 2026-12-29 20:00 to Wed 2026-12-30 04:00 ET (Wed 2026-12-30 10:00 to Wed 2026-12-30 18:00 KST). ${tail(' (11:00 KST)')}`
+        );
+    });
+
+    it('daylight time: the session is 09:00 to 17:00 KST', () => {
+        // Wed 2027-07-14 13:00 KST.
+        expect(seoul('2027-07-14T04:00:00Z')).toBe(
+            `${LABEL}: open now, closes in 4h 0m; this session Tue 2027-07-13 20:00 to Wed 2027-07-14 04:00 ET (Wed 2027-07-14 09:00 to Wed 2027-07-14 17:00 KST). ${tail(' (10:00 KST)')}`
+        );
+    });
+
+    it('is open from 20:00 ET inclusive to 04:00 ET exclusive', () => {
+        expect(seoul('2026-12-30T00:59:00Z')).toContain(
+            ': closed, opens in 1m; next session Tue 2026-12-29 20:00 to Wed 2026-12-30 04:00 ET'
+        );
+        expect(seoul('2026-12-30T01:00:00Z')).toContain(
+            ': open now, closes in 8h 0m; this session Tue 2026-12-29 20:00'
+        );
+        expect(seoul('2026-12-30T08:59:00Z')).toContain(
+            ': open now, closes in 1m; this session Tue 2026-12-29 20:00'
+        );
+        expect(seoul('2026-12-30T09:00:00Z')).toContain(
+            ': closed, opens in 16h 0m; next session Wed 2026-12-30 20:00'
+        );
+    });
+
+    it('skips the weekend and a holiday to the next trading day', () => {
+        // Sat 2026-12-12 12:00 KST → Monday's session.
+        expect(seoul('2026-12-12T03:00:00Z')).toContain(
+            'next session Sun 2026-12-13 20:00 to Mon 2026-12-14 04:00 ET (Mon 2026-12-14 10:00 to Mon 2026-12-14 18:00 KST)'
+        );
+        // Thu 2026-12-24 21:30 ET: Christmas and the weekend follow.
+        expect(seoul('2026-12-25T02:30:00Z')).toContain(
+            ': closed, opens in 2d 22h; next session Sun 2026-12-27 20:00 to Mon 2026-12-28 04:00 ET'
+        );
+    });
+
+    it('the first session after the clocks change keeps its eight hours', () => {
+        // Sun 2027-03-14 is the spring-forward day.
+        expect(seoul('2027-03-14T12:00:00Z')).toContain(
+            'next session Sun 2027-03-14 20:00 to Mon 2027-03-15 04:00 ET (Mon 2027-03-15 09:00 to Mon 2027-03-15 17:00 KST)'
+        );
+    });
+
+    it('prints the hours once for a reader on New York time', () => {
+        expect(
+            formatUsDayMarketLine(
+                new Date('2026-12-30T04:41:00Z'),
+                'America/New_York'
+            )
+        ).toBe(
+            `${LABEL}: open now, closes in 4h 19m; this session Tue 2026-12-29 20:00 to Wed 2026-12-30 04:00 ET. ${tail('')}`
+        );
+    });
+
+    it('is absent before the launch, so older notes keep their bytes', () => {
+        expect(seoul('2026-12-07T01:59:00Z')).toBeNull();
+        expect(seoul('2026-12-07T02:00:00Z')).not.toBeNull();
+        expect(note('2026-11-20T14:09:00Z')).not.toContain('day market');
+    });
+
+    it('the prompt points the Korean names at the line and bans the regular open', () => {
+        const prompt = buildAgentSystemPrompt({
+            locale: 'ko',
+            tools: TEST_AGENT_TOOL_SET.tools,
+            toolSet: TEST_AGENT_TOOL_SET,
+        });
+        const rule = prompt
+            .split('\n')
+            .find(line => line.startsWith('- US day market:'));
+        expect(rule).toContain('데이장 and 데이마켓, and 주간거래');
+        expect(rule).toContain('when the question is about US stocks');
+        expect(rule).toContain('not weekly volume such as 주간 거래량');
+        expect(rule).toContain('"US day market" line');
+        expect(rule).toContain('never answer with the regular open');
+        expect(rule).toContain('copy the "US trading day" line');
+        expect(rule).toContain('only when a tool result labels one as such');
+        expect(rule).toContain('never calling it the day-market price');
+    });
+});
+
+describe('formatUsTradingDayLine — 데이장, 프리장, 정규장, 애프터장', () => {
+    const seoul = (iso: string): string | null =>
+        formatUsTradingDayLine(new Date(iso), 'Asia/Seoul');
+    const WINTER =
+        'clock times in KST: day market (데이장) 10:00–18:00, pre-market (프리장) 18:00–23:30, regular session (정규장) 23:30–06:00, after-hours (애프터장) 06:00–10:00';
+
+    it.each([
+        ['day market', '2026-12-30T04:41:00Z'],
+        ['pre-market', '2026-12-30T10:00:00Z'],
+        ['regular', '2026-12-30T15:00:00Z'],
+        ['after-hours', '2026-12-31T00:59:00Z'],
+    ])('standard time, asked in the %s: the day in progress', (_name, iso) => {
+        expect(seoul(iso)).toBe(`- US trading day Wed 2026-12-30, ${WINTER}`);
+    });
+
+    it('moves to the next trading day when after-hours ends at 10:00 KST', () => {
+        expect(seoul('2026-12-31T01:00:00Z')).toBe(
+            `- US trading day Thu 2026-12-31, ${WINTER}`
+        );
+    });
+
+    it('daylight time: every session is one hour earlier', () => {
+        expect(seoul('2027-07-14T04:00:00Z')).toBe(
+            '- US trading day Wed 2027-07-14, clock times in KST: day market (데이장) 09:00–17:00, pre-market (프리장) 17:00–22:30, regular session (정규장) 22:30–05:00, after-hours (애프터장) 05:00–09:00'
+        );
+    });
+
+    it('a half day prints its early close', () => {
+        // Fri 2027-11-26 closes at 13:00 ET.
+        expect(seoul('2027-11-26T15:00:00Z')).toContain(
+            'regular session (정규장) 23:30–03:00, after-hours (애프터장) 03:00–07:00'
+        );
+    });
+
+    it('skips the weekend and is absent before the launch', () => {
+        expect(seoul('2026-12-12T03:00:00Z')).toContain(
+            'US trading day Mon 2026-12-14'
+        );
+        expect(seoul('2026-12-07T01:59:00Z')).toBeNull();
+    });
+
+    it('the turn note carries the line', () => {
+        expect(note('2026-12-30T04:41:00Z').split('\n')).toContain(
+            `- US trading day Wed 2026-12-30, ${WINTER}`
         );
     });
 });

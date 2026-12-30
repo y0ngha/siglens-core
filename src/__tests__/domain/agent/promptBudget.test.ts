@@ -18,8 +18,11 @@ import { TEST_AGENT_TOOL_SET } from '@/__tests__/fixtures/agentToolSet';
  *
  * - 2026-11-28 (WP-23 core-3): the built-in tool set was deleted; the budget
  *   now covers the frame only (measured 33,153 chars).
+ * - 2026-12-30: the US session rule (데이장, 프리장, 정규장 and 애프터장 hours come
+ *   from the Now note, a day-market price only from a labelled tool result;
+ *   measured 34,190 chars).
  */
-const FRAME_CHAR_BUDGET = 33_500;
+const FRAME_CHAR_BUDGET = 34_500;
 const FLOOR_SLACK = 2_000;
 
 /** A tool set that contributes no text at all, to look at the frame alone. */

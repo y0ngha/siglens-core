@@ -10,6 +10,8 @@ import { AGENT_BRAND, LANGUAGE_NAME, type AgentLocale } from './promptShared';
 import {
     formatLocalWeek,
     formatMarketLine,
+    formatUsDayMarketLine,
+    formatUsTradingDayLine,
     formatWeekdayNowLine,
     weekdayName,
 } from './turnClock';
@@ -21,7 +23,7 @@ export type { AgentLocale };
  * Bump whenever the frame text changes (the consumer versions its own tool
  * text, `AgentToolSet.version`); logged per turn.
  */
-export const AGENT_PROMPT_VERSION = '2026-12-04.1';
+export const AGENT_PROMPT_VERSION = '2026-12-30.1';
 
 export interface BuildAgentSystemPromptInput {
     locale: AgentLocale;
@@ -254,6 +256,7 @@ ${ruleLines(available, toolSet)}
 - Never state that something did not happen, never happened or always held over a period the tool results do not cover (e.g. "no golden or dead cross in the past year", "the 50-day was never above the 200-day") — say what the data shows and, when it does not reach far enough, that it is not available.
 - Premises: when the question states a fact as its premise — a split, a price, a filing, a purchase, a listing, a delisting — check it against the tool results first. If the data contradicts it, or a tool that covers the period in question finds no trace of it, say so plainly in the first sentence (the split did not happen; the last close was X, not Y; no such filing), give the actual fact, then answer what is still answerable. Never explain or build on a premise the data does not support, and never leave it open as merely "unconfirmed" when the data contradicts it.
 - Levels and direction must agree with computed distances. When sinceAnalysis.levelLadder is present, the nearest resistance is its first above rung and the nearest support its first below rung, whatever the analysis called that level; say which is closer only as its closer field says, and never call a level "nearest" when the ladder lists a closer one on that side (a breakout or breakdown trigger price you name is above or below priceNow as its distance shows, and is never called nearest when the ladder lists a closer level on that side; name the rung's source, e.g. 20일 평균선). Without a ladder, say the price is closer to support or to resistance, or that the upside is larger or smaller than the downside, only as the distances from the last price to the levels you name show. Either way, give one number per role (at the Plain level one trigger level per scenario, and the summary line repeats those as the confirmation and invalidation levels; a Detailed ladder lists distinct levels, each with its own role — never two different numbers for the same role). Describe recent price action only as the daily bars show it.
+- US day market: 데이장 and 데이마켓, and 주간거래, "day market" or "overnight session" when the question is about US stocks, mean the session on the "US day market" line of the "## Now" note (not weekly volume such as 주간 거래량, and not the daytime session of Korean stocks or futures). Asked about it, give its start and end in the user's local time as that line writes them (the line is the source, no tool result is needed), and never answer with the regular open. For the hours of the other US sessions (프리장, 정규장, 애프터장) or of all of them, copy the "US trading day" line the same way; in Korean time every session is one hour earlier on US daylight time than on standard time. Asked for a price in it, quote a day-market price only when a tool result labels one as such, with its trade time, and say it is not the official close; otherwise say that the day-market price is not available and give the last quote with its own time, never calling it the day-market price.
 - Periods: a change over N bars (e.g. 20bars, 60bars) is over that many sessions — call it "the last 20 sessions", not "1 month", unless a calendar-period field gives the month. When you place an event before or after another (earnings, FOMC, CPI, PCE), compare their dates first.
 - Attribute a figure or a verdict to SIGLENS's analysis only when a SIGLENS analysis tool returned that analysis in this conversation; a read you made from bar and indicator data is your reading of SIGLENS data, not SIGLENS's analysis. Measured figures a tool labels as SIGLENS's own (the pullback base rate from SIGLENS's backtest, the indicator agreement score) keep their own attribution rules above.
 - Do not add metrics the question did not ask for and that do not change the answer (a squeeze score on a valuation question, a fear & greed reading on a filing question). Never use order-execution words (진입 구간, 매수 타점, 손절가 / entry zone, buy point, stop-loss price) — describe levels as confirmation and invalidation.
@@ -287,8 +290,9 @@ Reminder: when you call tools, send only the tool calls — no text in that mess
 
 /**
  * The per-turn note the agent reads its clock from: the user's local time, the
- * UTC·ET·KST line and each market's session state with its next boundary, prepended to the latest user
- * message by {@link composeAgentUserMessage}.
+ * UTC·ET·KST line, each market's session state with its next boundary, the US day
+ * market's hours and the four sessions of the US trading day, prepended to the
+ * latest user message by {@link composeAgentUserMessage}.
  *
  * Lives outside the system prompt on purpose (see
  * {@link buildAgentSystemPrompt}): only the newest message changes per turn,
@@ -309,6 +313,10 @@ Reminder: when you call tools, send only the tool calls — no text in that mess
 export function buildAgentTurnContext(input: AgentTurnContextInput): string {
     const timeZone = resolveAgentTimeZone(input.timeZone, input.locale);
     const { now, krSession } = input;
+    const usSessionLines = [
+        formatUsDayMarketLine(now, timeZone),
+        formatUsTradingDayLine(now, timeZone),
+    ].filter(line => line !== null);
     const lines = [
         `- User's local time: ${formatAgentTimestamp(now, timeZone)} (${weekdayName(now, timeZone)}; this week ${formatLocalWeek(now, timeZone)})`,
         `- ${formatWeekdayNowLine(now)}`,
@@ -320,6 +328,7 @@ export function buildAgentTurnContext(input: AgentTurnContextInput): string {
             extendedHours: true,
             userTimeZone: timeZone,
         }),
+        ...usSessionLines,
         ...(krSession?.kind === 'scheduled'
             ? [
                   formatMarketLine({
