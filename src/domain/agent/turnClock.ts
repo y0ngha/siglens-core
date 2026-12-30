@@ -8,7 +8,9 @@ import {
     getSessionStatus,
     localSessionParts,
     nextRegularSessionBoundaryMs,
+    previousRegularSessionBoundaryMs,
     sessionOpenMinute,
+    US_EQUITY_SESSION,
 } from '@/domain/session';
 import type { MarketSessionSpec } from '@/domain/types';
 import { timeZoneLabel } from './userTimeZone';
@@ -30,9 +32,10 @@ export const US_AFTER_HOURS_MINUTES = 4 * 60;
 export const US_OVERNIGHT_START_MINUTE = 21 * 60;
 
 /**
- * @internal The industry-wide pause before the overnight session starts at
+ * @internal The exchanges' pause before their overnight session starts at
  * 20:00 ET (SIP maintenance window). Inclusive start, exclusive end at
- * {@link US_OVERNIGHT_START_MINUTE}.
+ * {@link US_OVERNIGHT_START_MINUTE}. Alternative venues do trade in this hour,
+ * so the day market ({@link formatUsDayMarketLine}) starts here too.
  */
 export const US_DAILY_PAUSE_START_MINUTE = 20 * 60;
 
@@ -46,19 +49,22 @@ export const US_OVERNIGHT_LAUNCH_MS = Date.UTC(2026, 11, 7, 2, 0);
 
 /**
  * @internal State printed during the overnight session. It says the session
- * exists and, in the same breath, what SIGLENS data does not cover, so the
- * model neither calls the market closed nor presents an overnight print as
- * SIGLENS data or as the official close.
+ * exists and, in the same breath, what the charts do not cover, so the model
+ * neither calls the market closed nor presents an overnight print as a chart
+ * price or as the official close. Quotes are not mentioned: the consumer's quote
+ * tool may carry a labelled day-market price.
  */
 export const US_OVERNIGHT_STATE =
-    'overnight session (SIGLENS quotes and charts cover only 04:00–20:00 ET; overnight trades do not set the official close)';
+    'overnight session (SIGLENS charts cover only 04:00–20:00 ET; overnight trades do not set the official close)';
 
 /**
  * @internal State printed in the 20:00–21:00 ET pause between a trading day's
- * after-hours and the overnight session that follows it.
+ * after-hours and the overnight session that follows it. Only the exchanges
+ * pause: the day market ({@link formatUsDayMarketLine}) already trades on
+ * alternative venues, so the state names whose pause it is.
  */
 export const US_DAILY_PAUSE_STATE =
-    'daily pause (overnight session from 21:00 ET)';
+    'daily exchange pause (exchange overnight session from 21:00 ET)';
 
 /**
  * @internal State printed 20:00–21:00 ET on a day that did not trade (a Sunday,
@@ -66,7 +72,22 @@ export const US_DAILY_PAUSE_STATE =
  * it is not a pause.
  */
 export const US_CLOSED_BEFORE_OVERNIGHT_STATE =
-    'closed (overnight session from 21:00 ET)';
+    'closed (exchange overnight session from 21:00 ET)';
+
+/**
+ * @internal Length of the US day market: 20:00 ET on the evening before a
+ * trading day to {@link US_PRE_MARKET_OPEN_MINUTE} of that day. This is the
+ * session Korean brokers sell as 데이장 / 데이마켓 / 주간거래: 10:00–18:00 KST, one
+ * hour earlier on US daylight time (Toss Securities notice of 2026-12-01).
+ */
+export const US_DAY_MARKET_MINUTES = 8 * 60;
+
+/**
+ * @internal Label of the day-market line. It carries the Korean brokers' names
+ * for the session, so a question that uses one of them matches the line.
+ */
+export const US_DAY_MARKET_LABEL =
+    'US day market (overnight session; 데이장, 데이마켓 or 주간거래 at Korean brokers)';
 
 type ScheduledSpec = Extract<MarketSessionSpec, { kind: 'scheduled' }>;
 
@@ -160,7 +181,7 @@ export interface MarketLineInput {
      * windows on a trading day and, from {@link US_OVERNIGHT_LAUNCH_MS} on,
      * the overnight session and the pause before it. The pre-market and
      * after-hours labels name windows of the clock only; the overnight label
-     * also says SIGLENS prices do not cover it.
+     * also says SIGLENS charts do not cover it.
      */
     extendedHours: boolean;
     /**
@@ -217,6 +238,123 @@ function overnightState(
     return isTradingDayAt(spec, now)
         ? US_DAILY_PAUSE_STATE
         : US_CLOSED_BEFORE_OVERNIGHT_STATE;
+}
+
+/** Minutes from the day market's start (20:00 ET) to the exchanges joining it (21:00 ET). */
+const DAY_MARKET_ALTERNATIVE_ONLY_MINUTES =
+    US_OVERNIGHT_START_MINUTE - US_DAILY_PAUSE_START_MINUTE;
+
+/** `<weekday clock> to <weekday clock> <label>` of a span in one zone. */
+function formatSpan(
+    start: Date,
+    end: Date,
+    timeZone: string,
+    zoneLabel: string
+): string {
+    return `${formatWeekdayClock(start, timeZone)} to ${formatWeekdayClock(end, timeZone)} ${zoneLabel}`;
+}
+
+/**
+ * @internal The day-market line of the turn note: whether the session is open,
+ * and the start and end of the current or next one in ET and in the reader's
+ * zone. The US market line names only the regular open, so without this line a
+ * question about 데이장 was answered with 23:30 KST.
+ *
+ * The session ends at 04:00 ET of a trading day and starts eight hours earlier.
+ * It never crosses a clock change (those fall on a Sunday at 02:00 ET, and no
+ * session runs on a Saturday night), so the start is the end minus its length.
+ *
+ * @param now - The turn's instant.
+ * @param userTimeZone - The reader's resolved IANA zone.
+ * @returns The line, or `null` before {@link US_OVERNIGHT_LAUNCH_MS} (notes
+ *   stamped earlier rebuild byte-identically) or without a trading day in reach.
+ */
+export function formatUsDayMarketLine(
+    now: Date,
+    userTimeZone: string
+): string | null {
+    if (
+        US_EQUITY_SESSION.kind !== 'scheduled' ||
+        now.getTime() < US_OVERNIGHT_LAUNCH_MS
+    )
+        return null;
+    const { timeZone, openMinute } = US_EQUITY_SESSION;
+    const endMs = nextRegularSessionBoundaryMs(
+        US_EQUITY_SESSION,
+        now,
+        'open',
+        US_PRE_MARKET_OPEN_MINUTE - openMinute
+    );
+    if (endMs === null) return null;
+    const startMs = endMs - US_DAY_MARKET_MINUTES * MS_PER_MINUTE;
+    const start = new Date(startMs);
+    const end = new Date(endMs);
+    const exchangesJoin = new Date(
+        startMs + DAY_MARKET_ALTERNATIVE_ONLY_MINUTES * MS_PER_MINUTE
+    );
+    const isOpen = now.getTime() >= startMs;
+    const state = isOpen
+        ? `open now, closes ${formatLead(endMs - now.getTime())}; this session`
+        : `closed, opens ${formatLead(startMs - now.getTime())}; next session`;
+    const sameClock =
+        formatWeekdayClock(start, timeZone) ===
+        formatWeekdayClock(start, userTimeZone);
+    const userLabel = timeZoneLabel(start, userTimeZone);
+    const userSpan = sameClock
+        ? ''
+        : ` (${formatSpan(start, end, userTimeZone, userLabel)})`;
+    const userJoin = sameClock
+        ? ''
+        : ` (${clockParts(exchangesJoin, userTimeZone).time} ${userLabel})`;
+    return `- ${US_DAY_MARKET_LABEL}: ${state} ${formatSpan(start, end, timeZone, 'ET')}${userSpan}. Before ${clockParts(exchangesJoin, timeZone).time} ET${userJoin} only alternative venues trade, then Nasdaq and NYSE Arca too; exact hours differ by broker.`;
+}
+
+/**
+ * @internal All four sessions of one US trading day as clock ranges in the
+ * reader's zone, under the names Korean investors use: 데이장, 프리장, 정규장,
+ * 애프터장. For a Korean reader that is 10:00, 18:00, 23:30 and 06:00 on standard
+ * time and one hour earlier each on daylight time.
+ *
+ * The day is the one whose after-hours has not ended yet, so during any session
+ * the line describes the day in progress. A half day prints its real close.
+ *
+ * @param now - The turn's instant.
+ * @param userTimeZone - The reader's resolved IANA zone.
+ * @returns The line, or `null` before {@link US_OVERNIGHT_LAUNCH_MS} or without
+ *   a trading day in reach.
+ */
+export function formatUsTradingDayLine(
+    now: Date,
+    userTimeZone: string
+): string | null {
+    if (
+        US_EQUITY_SESSION.kind !== 'scheduled' ||
+        now.getTime() < US_OVERNIGHT_LAUNCH_MS
+    )
+        return null;
+    const { timeZone, openMinute } = US_EQUITY_SESSION;
+    const afterHoursEndMs = nextRegularSessionBoundaryMs(
+        US_EQUITY_SESSION,
+        now,
+        'close',
+        US_AFTER_HOURS_MINUTES
+    );
+    if (afterHoursEndMs === null) return null;
+    const closeMs = afterHoursEndMs - US_AFTER_HOURS_MINUTES * MS_PER_MINUTE;
+    const openMs = previousRegularSessionBoundaryMs(
+        US_EQUITY_SESSION,
+        new Date(closeMs),
+        'open'
+    );
+    if (openMs === null) return null;
+    const preMarketMs =
+        openMs - (openMinute - US_PRE_MARKET_OPEN_MINUTE) * MS_PER_MINUTE;
+    const dayMarketMs = preMarketMs - US_DAY_MARKET_MINUTES * MS_PER_MINUTE;
+    const clock = (ms: number): string =>
+        clockParts(new Date(ms), userTimeZone).time;
+    const open = new Date(openMs);
+    const { weekdayIndex } = localSessionParts(open, timeZone);
+    return `- US trading day ${WEEKDAY_SHORT[weekdayIndex]} ${clockParts(open, timeZone).date}, clock times in ${timeZoneLabel(open, userTimeZone)}: day market (데이장) ${clock(dayMarketMs)}–${clock(preMarketMs)}, pre-market (프리장) ${clock(preMarketMs)}–${clock(openMs)}, regular session (정규장) ${clock(openMs)}–${clock(closeMs)}, after-hours (애프터장) ${clock(closeMs)}–${clock(afterHoursEndMs)}`;
 }
 
 /**

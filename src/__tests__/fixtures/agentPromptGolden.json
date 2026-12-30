@@ -1,899 +1,899 @@
 {
     "prompts": {
         "ko|guest|nopf|all": {
-            "prompt": "d5fef33226f9e7b96bb7dab76cd129eb8a6c903cbb26c9b350b2f23cadbf1b18",
+            "prompt": "220b33c8880e04e12a68e417628d6586a44c6a15d8f3a423c0ab7f90f86e4e84",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ko|guest|nopf|minus:search_ticker": {
-            "prompt": "313b05dd0774926ed0dda1ba0902a0c57a7ba4ed0c5f0d0f3b38ee2f36ec5f91",
+            "prompt": "174510df1e7d78acb66d1d6358f21667b0178e859ecf4b03a30f22e62db021b0",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ko|guest|nopf|minus:get_quote": {
-            "prompt": "6a961f01c0fdeee87d7c399ae76127b27479a671de5d8651faefe1e5acd0d94e",
+            "prompt": "783648442a6c5ec6e2ec906816a07781b00088c2ed1f82c1612e9e9b9c835a5b",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ko|guest|nopf|minus:get_bars_indicators": {
-            "prompt": "a6e33ef1f2be924a3f9df69d658adea9595dd676ba7119ee2560515fdd326c08",
+            "prompt": "f755371f450fc44e901c96fef18a0db9d2d1cf3c5e32982f3449aa7588d77caf",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ko|guest|nopf|minus:get_cached_analysis": {
-            "prompt": "e963005bf1e66c96d44fc6a6b1fa190b5816a1487ab345805cc36766754666b8",
+            "prompt": "73fbd790ecc7b318c4bb595b57c5d6dadb19b283b208fab6510f3ddb636a8b6c",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ko|guest|nopf|minus:get_news": {
-            "prompt": "b24455b9aaed4d574c128d1488c02c6fb2dcad4365480685f25b593a94f36d83",
+            "prompt": "bb16a6718e7eab573c8ee31bc358ee3ffbc8d55fef0bf440ec0552e4bdcdb5ab",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ko|guest|nopf|minus:get_options_summary": {
-            "prompt": "2757a9a1dc9b519133f54909fa17291c60c0481b0336b6329ed656d1aa586eda",
+            "prompt": "cc3eff6091bd58f15bab90ba5b92129222e6662fe87216651637ae6482b4cf1d",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ko|guest|nopf|minus:get_company_filings": {
-            "prompt": "9b147eb73f8fbf7cced9ef98a67d5662a2e69299b7d1a266fc0a5c1fbe66d24e",
+            "prompt": "ca2d3a7a4c3cb5f40f948987af8a2851d5d8e6dbdd0562abb91020713f42b1ce",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ko|guest|nopf|minus:run_fresh_analysis": {
-            "prompt": "c5ce5b5cd6c5300a2cefcfa1de9c19ae9c7e93358eabd539423d333b19914050",
+            "prompt": "8c1cc7c46861603ac76b3e642970355f639ee4276aed3a0a153bec9aa73c96e1",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ko|guest|nopf|minus:get_my_portfolio": {
-            "prompt": "76483f7c31a8688aaa42c1d3874d1c26d00aba0cf5019bbc74bc6a466c2d5aac",
+            "prompt": "98240a7e047c1d9408025f88776ef587367d3dd7f9a974d5680e615ee01d96d5",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ko|guest|nopf|minus:get_x_posts": {
-            "prompt": "331d63e74d38dbf24e0aa2d61068ceefc7f42dec6eadba1f6ea1992d872509b9",
+            "prompt": "321f1d0dd3ba0d74b301f8c58be4cab25a78105383238ae689590c4c56bcc2b7",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ko|guest|nopf|minus:show_chart": {
-            "prompt": "0842d740d14ce3a80742f9334d85ca522da1945db383708fc0d03514bcc5d5e4",
+            "prompt": "ab975142cc844474c46c4a8e891ab982e3229b78d57026ccd577a99c43f7f0a8",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ko|guest|nopf|minus:web_search": {
-            "prompt": "deac39d0ff6e7f935fe41f0e0d51debd1c336e11972c229a2a23cfb6908e3e8f",
+            "prompt": "5eaf12b25be833d2ca77aea754dfbbea2069f8242c96438f37012cce08bbc690",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ko|guest|nopf|none": {
-            "prompt": "225fdf949beb0722128ca6bc8cb0bbb43e74a2e568ecfd703ae6485c7e74c8a4",
+            "prompt": "900c930c577c6c9d91326e2aa8b153f185a51dbcfae785a5c8ae15784a5be6b9",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ko|guest|pf|all": {
-            "prompt": "d5fef33226f9e7b96bb7dab76cd129eb8a6c903cbb26c9b350b2f23cadbf1b18",
+            "prompt": "220b33c8880e04e12a68e417628d6586a44c6a15d8f3a423c0ab7f90f86e4e84",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ko|guest|pf|minus:search_ticker": {
-            "prompt": "313b05dd0774926ed0dda1ba0902a0c57a7ba4ed0c5f0d0f3b38ee2f36ec5f91",
+            "prompt": "174510df1e7d78acb66d1d6358f21667b0178e859ecf4b03a30f22e62db021b0",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ko|guest|pf|minus:get_quote": {
-            "prompt": "6a961f01c0fdeee87d7c399ae76127b27479a671de5d8651faefe1e5acd0d94e",
+            "prompt": "783648442a6c5ec6e2ec906816a07781b00088c2ed1f82c1612e9e9b9c835a5b",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ko|guest|pf|minus:get_bars_indicators": {
-            "prompt": "a6e33ef1f2be924a3f9df69d658adea9595dd676ba7119ee2560515fdd326c08",
+            "prompt": "f755371f450fc44e901c96fef18a0db9d2d1cf3c5e32982f3449aa7588d77caf",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ko|guest|pf|minus:get_cached_analysis": {
-            "prompt": "e963005bf1e66c96d44fc6a6b1fa190b5816a1487ab345805cc36766754666b8",
+            "prompt": "73fbd790ecc7b318c4bb595b57c5d6dadb19b283b208fab6510f3ddb636a8b6c",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ko|guest|pf|minus:get_news": {
-            "prompt": "b24455b9aaed4d574c128d1488c02c6fb2dcad4365480685f25b593a94f36d83",
+            "prompt": "bb16a6718e7eab573c8ee31bc358ee3ffbc8d55fef0bf440ec0552e4bdcdb5ab",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ko|guest|pf|minus:get_options_summary": {
-            "prompt": "2757a9a1dc9b519133f54909fa17291c60c0481b0336b6329ed656d1aa586eda",
+            "prompt": "cc3eff6091bd58f15bab90ba5b92129222e6662fe87216651637ae6482b4cf1d",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ko|guest|pf|minus:get_company_filings": {
-            "prompt": "9b147eb73f8fbf7cced9ef98a67d5662a2e69299b7d1a266fc0a5c1fbe66d24e",
+            "prompt": "ca2d3a7a4c3cb5f40f948987af8a2851d5d8e6dbdd0562abb91020713f42b1ce",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ko|guest|pf|minus:run_fresh_analysis": {
-            "prompt": "c5ce5b5cd6c5300a2cefcfa1de9c19ae9c7e93358eabd539423d333b19914050",
+            "prompt": "8c1cc7c46861603ac76b3e642970355f639ee4276aed3a0a153bec9aa73c96e1",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ko|guest|pf|minus:get_my_portfolio": {
-            "prompt": "76483f7c31a8688aaa42c1d3874d1c26d00aba0cf5019bbc74bc6a466c2d5aac",
+            "prompt": "98240a7e047c1d9408025f88776ef587367d3dd7f9a974d5680e615ee01d96d5",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ko|guest|pf|minus:get_x_posts": {
-            "prompt": "331d63e74d38dbf24e0aa2d61068ceefc7f42dec6eadba1f6ea1992d872509b9",
+            "prompt": "321f1d0dd3ba0d74b301f8c58be4cab25a78105383238ae689590c4c56bcc2b7",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ko|guest|pf|minus:show_chart": {
-            "prompt": "0842d740d14ce3a80742f9334d85ca522da1945db383708fc0d03514bcc5d5e4",
+            "prompt": "ab975142cc844474c46c4a8e891ab982e3229b78d57026ccd577a99c43f7f0a8",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ko|guest|pf|minus:web_search": {
-            "prompt": "deac39d0ff6e7f935fe41f0e0d51debd1c336e11972c229a2a23cfb6908e3e8f",
+            "prompt": "5eaf12b25be833d2ca77aea754dfbbea2069f8242c96438f37012cce08bbc690",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ko|guest|pf|none": {
-            "prompt": "225fdf949beb0722128ca6bc8cb0bbb43e74a2e568ecfd703ae6485c7e74c8a4",
+            "prompt": "900c930c577c6c9d91326e2aa8b153f185a51dbcfae785a5c8ae15784a5be6b9",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ko|member|nopf|all": {
-            "prompt": "4d0fbbaf3bc5bd19621f3c06bbb7c1320b23d98391b5991ea2a7f199a4238164",
+            "prompt": "d1dbf346a17ad6251c3839a735935160605c7fc3ca4819878993d53f08442130",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ko|member|nopf|minus:search_ticker": {
-            "prompt": "9fcbe7195c5b7474d3703d92c8fc4a1840ac8832fdafdb409695f4ac700dbbce",
+            "prompt": "a0c922e106a069f8df36134ea725162387f86ce23f12b42065074748c19cddc8",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ko|member|nopf|minus:get_quote": {
-            "prompt": "c786fd1b3201bf7317ada9130ea994c4da7dcfa8463fc1610f482f7b0465909e",
+            "prompt": "fb152f884fe28ae2d6da61a55c3f0cba9046f8507d7709a0f61694e7e6318acc",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ko|member|nopf|minus:get_bars_indicators": {
-            "prompt": "63d23058919df9199694926a9277949dccfa8ac596f3fae87bbfbdbc81e21465",
+            "prompt": "30538d560ed77762ceaf0e52b6e6ab934b6c79f74b4c1e7d6db24dbb0e0a8b7e",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ko|member|nopf|minus:get_cached_analysis": {
-            "prompt": "75aa823417536514f6a21821015c1a893d8e9cdfe3a5c661dcdadbbee859bf13",
+            "prompt": "0e33e18abd7635e12ee093aab7436ee9db86cd4f8c95f002a915e79404e49bfd",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ko|member|nopf|minus:get_news": {
-            "prompt": "73658e9b6dd453bae8acc07a1f170ddf7f8e047fbb84bf166625a3c6e10d50e7",
+            "prompt": "6d8336fda6c64f1e4ea8165d3cdc21042aacf8a2cd45b8f67bbc45c7a38d8411",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ko|member|nopf|minus:get_options_summary": {
-            "prompt": "19bcbfc010ba57c6d409c18cf1f851d5a15d2370a89149cb95a310bf37f720ae",
+            "prompt": "5628e8ae2dae1cc4f03855d1986d6107a878c58bcec9dbb580cd0a4caaedd98b",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ko|member|nopf|minus:get_company_filings": {
-            "prompt": "34dbf1bc097ae132f23051dcd5572a95d192fbb0e6a2650d1eedb010bd71dcf0",
+            "prompt": "8d081bb5e6270bdb74ea1202fc22177d53ce11b07e52c3e3311aa75870a44360",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ko|member|nopf|minus:run_fresh_analysis": {
-            "prompt": "577745a21c931e3bc5a9b95d8a8caa9df97bb5229ab6845b55f9e2974eb4a07c",
+            "prompt": "684a33c02d80ca2458995a5b2086e30dc8f9a20a04bbe5e88c590064e1ec6fce",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ko|member|nopf|minus:get_my_portfolio": {
-            "prompt": "ffc161ef93ce82f23765ef095d50095a492e04b851582125b3d2976371ee4752",
+            "prompt": "f5c156847eccb50485518cc545be2a63f9799057193ed1cc4da3f6353d0846d6",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ko|member|nopf|minus:get_x_posts": {
-            "prompt": "8c8266c73a4e718ba39f327d0f6697b76bc9a84238c0eda9fddbb4ed803df6b3",
+            "prompt": "5102c29627de312b705e1ec3daf2931f60fc9118f062ea1b7dad2d1e62f30d37",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ko|member|nopf|minus:show_chart": {
-            "prompt": "8a329c7aaa6f4f0d3cd079c85f86e2ce7f46cc1c4906c07a43465b500b12b60d",
+            "prompt": "6bbc51baaccd32cafdb7b0a4eca36eb61512946938c5c8f9731e94f3eac717fc",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ko|member|nopf|minus:web_search": {
-            "prompt": "7f7a347eeb88470d15e2ff9be3654453906bad21c269f3e557deaf3023c74b38",
+            "prompt": "98aecce0e6d01f7da6580ac38060c6c1bd039040211bc4b2529cdeb6eed549c0",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ko|member|nopf|none": {
-            "prompt": "140451ad2b7f7e715f3f42d3707050e5d4af13fc40d4d348067f087b00900ded",
+            "prompt": "ece042674ac5e78b2f51f2d4e199eea5593ab6eb7dbee01ca6aeb52dab12da0e",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ko|member|pf|all": {
-            "prompt": "8c06924e2e864d6e9c13b8522de6b7e0ac9e4f86869a1a3ddcbdd9196aea32b6",
+            "prompt": "b5c3b2959ba34669ae3878a56c8695064768473a06246d785b6764c1305aa9a5",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ko|member|pf|minus:search_ticker": {
-            "prompt": "68d26764bcfadeb3b8d92e20194a85c0f00fd64e2095706b618624547aad97f0",
+            "prompt": "5de97419ea2487e6eaabecb35f4f7a8d9707e9c3e9f8c7543602af4e039700c5",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ko|member|pf|minus:get_quote": {
-            "prompt": "53219cec6d284cc3c2baf54986d92f3d76b54bdb5ae60acb0b2750c187a40c2f",
+            "prompt": "4d24e5450be383361e7228a34350b27f81d3ee9a13380b20badc83a1538b3cc3",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ko|member|pf|minus:get_bars_indicators": {
-            "prompt": "9b23fd50e525ff0e7f7c54042424eb821eb8734c823dd0c06fd5ecb882daa899",
+            "prompt": "96c830cbbc02ae8886d32f3b094140c4281a7a95fee790e4df0669db424b71d9",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ko|member|pf|minus:get_cached_analysis": {
-            "prompt": "bcd182743c4b91ad7557041ff9a994d60f730c7ba7613d40fee9d771319a2844",
+            "prompt": "c9f8fc72b9cfa772bf1510b011eaabedbbf185221fa5ffa273f2dfc397768c50",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ko|member|pf|minus:get_news": {
-            "prompt": "ecb45828504f632919341f0e4b6531ab774f374611750a1d8425db80565e3b04",
+            "prompt": "277f6cb0a9f2e9552a71e3d375e215f5e6269049c87b093839dc948621d4f068",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ko|member|pf|minus:get_options_summary": {
-            "prompt": "c8474f2384782668e41da91d895e4cd92dd29b10903765a4d0378c18fbd67c99",
+            "prompt": "016dc13f3f2ae8df6372f8c43b1bbfa5a55dfc2728f70dee2f425f6e5fb0b183",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ko|member|pf|minus:get_company_filings": {
-            "prompt": "db999a65cc3b53dda4c8813162ca309ec6d1678669e3b08bd181136bba08d9de",
+            "prompt": "526e3a281800365cfe9ee31633fdaf79d74b873a85ae0a498127b34dc8281b56",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ko|member|pf|minus:run_fresh_analysis": {
-            "prompt": "d8cde921558dc2084d42f0815b61dad718fb6bdc860256c2fbc3f3690ade20cf",
+            "prompt": "c951a005b7dc6f90bcc1a85abc474cf39503495b36dad6ccd8d73fc9bd814ee0",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ko|member|pf|minus:get_my_portfolio": {
-            "prompt": "1b018bcf68be1dd42d0e36c27182678a387cd1256815de33e4e20f9f0e37a55d",
+            "prompt": "5b2c8bb31c88a1e6da56f302f116f8e1a8b3a0f35a96d2df70f907dc6c1abdf2",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ko|member|pf|minus:get_x_posts": {
-            "prompt": "eb0a1cf7ffa863cb79b69b62761bd8ef99767ddc4182970a378dc16d4471c7f3",
+            "prompt": "e8d4f1ce2bc680e5c83c907831ff04f19d5ffcc9ba0dc51b23bfab14346dfacf",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ko|member|pf|minus:show_chart": {
-            "prompt": "b4f7a05f783dd6ca0cbf6f1421df31da0089b43a2af631e9528940c1dcdceb8a",
+            "prompt": "433038a3b18ded73ba8daefc47c15627b760e8866474928fa4f300af556818b7",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ko|member|pf|minus:web_search": {
-            "prompt": "b35a147a1ef90fdab89e0d0a2a5f8f86a41ee505b2a2434767469a571397e30d",
+            "prompt": "5c574b913fdd04d4a1c9688a843b4a8011895f19a8ce6158932f8e41bf7c0838",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ko|member|pf|none": {
-            "prompt": "42287e9dd2de786a7bcd9797b903df36f58d8bf3756146c7d496495af616cbf7",
+            "prompt": "c31c9e1543d1a17ea18fd968d348e32088ff4c6aafbd35bfb5fa7718efb08db7",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "en|guest|nopf|all": {
-            "prompt": "fbb5ad31659bf414d8d4667b1ba80235b233405c170545c7321a3948a57bb8fd",
+            "prompt": "303dff8fa6bef73ffebe418135769dbf020e2bee1f83dc5bf744ed24102278c9",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "en|guest|nopf|minus:search_ticker": {
-            "prompt": "df4c72656c5ed47ae3031d8790c77b1b376ea9b62cc03b6fa81e003349dd81d3",
+            "prompt": "c1144d6483b6f01004d4822fd1432351a299901896ae8219be25b07e45f47b23",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "en|guest|nopf|minus:get_quote": {
-            "prompt": "ebf92099ebbf936e27aa2e422d8dd2519524fa9163a54c63c7e94efcde774bb0",
+            "prompt": "c097776683a26cb3c51aec9e0d583e63e354a2eba6bb42c26f871ec4f50ff14e",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "en|guest|nopf|minus:get_bars_indicators": {
-            "prompt": "ec6253465efa6abbbd46a2c4df58a2d431b47ea1ef21c304f470629c835f45c4",
+            "prompt": "e250ec928f04a09f6f761b1bf1c78a07bf79b5e182ca17eed8ca3afa2b965b2e",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "en|guest|nopf|minus:get_cached_analysis": {
-            "prompt": "ddd37a4cf7d17b86099f51b276c9fa2f02f4ad4428f8d17a2ffbb7efcd97c5d7",
+            "prompt": "ed6d0bfc14aa24a3c99138f9e141858d959df65d88096c72020fd583b991f0b5",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "en|guest|nopf|minus:get_news": {
-            "prompt": "65c1e45565adc18709e2ebe97f42183b1b0ea292ca75ec6118d8e31b9dd1d57b",
+            "prompt": "7d60e4f85ecf9a423e47b69b720b1cc7557c40b71a8304f154dc5381125120d8",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "en|guest|nopf|minus:get_options_summary": {
-            "prompt": "04ce0b8f32a2792f9acaab185bc62fcc4bd255f6a37d8c500c5d5cf08c9ccdee",
+            "prompt": "52a18a65b00f5cf2eceec9cf0ceb3d65b6f5831029da21f0c10bc71427493c2c",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "en|guest|nopf|minus:get_company_filings": {
-            "prompt": "bdc3d2d74ec819a7d3f75823c865e2ec0a12133aafb3ba30d76ce0683bcd9755",
+            "prompt": "12ef5b26ed0d8d1e6c1550ee492ad90ac17c58d44f157a7756a2a9abe9b7d936",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "en|guest|nopf|minus:run_fresh_analysis": {
-            "prompt": "9422d17196fefd5de81dcc34c9dd19c4f92c033afbd74a24ca5c2c963b018617",
+            "prompt": "35f482e99fb1c37d3d5bf5585b984d41f5323fb7ef47321e8b5134370ba70d86",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "en|guest|nopf|minus:get_my_portfolio": {
-            "prompt": "c8d423dd78f7f52c20b79bc1d83a9918569ceaef275a473a1b15dd801ea1d8fb",
+            "prompt": "d5d274972fd9af313fbbefaa2b638a6dd9d232d71d0642c2b6b86ce3e781a3aa",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "en|guest|nopf|minus:get_x_posts": {
-            "prompt": "47800021fb208cf2e1b910d5a4e9e099448f4928ea889c8685adb8122e6a9d2c",
+            "prompt": "60c03e6a4691902b47cea3ce9d76082a3aa2036a86f433b40d56b620d0a797fc",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "en|guest|nopf|minus:show_chart": {
-            "prompt": "cf019e204ddc54216e46748050a059da2d3bbfe73baf260d15fd83648e0d8bc2",
+            "prompt": "e20d676ed1d5941379d27245a785aabb83b591b884f37dedf2207a27697822a9",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "en|guest|nopf|minus:web_search": {
-            "prompt": "a5c58c06115fd7b1a193e094cc0a70565972ed999c56f79128d168dd4b46aa68",
+            "prompt": "01a0beebf18cfe49146a6f8d3094bdb14be31e6070ca9fc6b8787d931876f77d",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "en|guest|nopf|none": {
-            "prompt": "ee5aa2345f023d9b755cd30251da27daa161bb2001d215cab3ec8bff2653eb34",
+            "prompt": "661364516effa3560a23466b2a53d88a2adcd354194528be994a7fa33118c695",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "en|guest|pf|all": {
-            "prompt": "fbb5ad31659bf414d8d4667b1ba80235b233405c170545c7321a3948a57bb8fd",
+            "prompt": "303dff8fa6bef73ffebe418135769dbf020e2bee1f83dc5bf744ed24102278c9",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "en|guest|pf|minus:search_ticker": {
-            "prompt": "df4c72656c5ed47ae3031d8790c77b1b376ea9b62cc03b6fa81e003349dd81d3",
+            "prompt": "c1144d6483b6f01004d4822fd1432351a299901896ae8219be25b07e45f47b23",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "en|guest|pf|minus:get_quote": {
-            "prompt": "ebf92099ebbf936e27aa2e422d8dd2519524fa9163a54c63c7e94efcde774bb0",
+            "prompt": "c097776683a26cb3c51aec9e0d583e63e354a2eba6bb42c26f871ec4f50ff14e",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "en|guest|pf|minus:get_bars_indicators": {
-            "prompt": "ec6253465efa6abbbd46a2c4df58a2d431b47ea1ef21c304f470629c835f45c4",
+            "prompt": "e250ec928f04a09f6f761b1bf1c78a07bf79b5e182ca17eed8ca3afa2b965b2e",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "en|guest|pf|minus:get_cached_analysis": {
-            "prompt": "ddd37a4cf7d17b86099f51b276c9fa2f02f4ad4428f8d17a2ffbb7efcd97c5d7",
+            "prompt": "ed6d0bfc14aa24a3c99138f9e141858d959df65d88096c72020fd583b991f0b5",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "en|guest|pf|minus:get_news": {
-            "prompt": "65c1e45565adc18709e2ebe97f42183b1b0ea292ca75ec6118d8e31b9dd1d57b",
+            "prompt": "7d60e4f85ecf9a423e47b69b720b1cc7557c40b71a8304f154dc5381125120d8",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "en|guest|pf|minus:get_options_summary": {
-            "prompt": "04ce0b8f32a2792f9acaab185bc62fcc4bd255f6a37d8c500c5d5cf08c9ccdee",
+            "prompt": "52a18a65b00f5cf2eceec9cf0ceb3d65b6f5831029da21f0c10bc71427493c2c",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "en|guest|pf|minus:get_company_filings": {
-            "prompt": "bdc3d2d74ec819a7d3f75823c865e2ec0a12133aafb3ba30d76ce0683bcd9755",
+            "prompt": "12ef5b26ed0d8d1e6c1550ee492ad90ac17c58d44f157a7756a2a9abe9b7d936",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "en|guest|pf|minus:run_fresh_analysis": {
-            "prompt": "9422d17196fefd5de81dcc34c9dd19c4f92c033afbd74a24ca5c2c963b018617",
+            "prompt": "35f482e99fb1c37d3d5bf5585b984d41f5323fb7ef47321e8b5134370ba70d86",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "en|guest|pf|minus:get_my_portfolio": {
-            "prompt": "c8d423dd78f7f52c20b79bc1d83a9918569ceaef275a473a1b15dd801ea1d8fb",
+            "prompt": "d5d274972fd9af313fbbefaa2b638a6dd9d232d71d0642c2b6b86ce3e781a3aa",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "en|guest|pf|minus:get_x_posts": {
-            "prompt": "47800021fb208cf2e1b910d5a4e9e099448f4928ea889c8685adb8122e6a9d2c",
+            "prompt": "60c03e6a4691902b47cea3ce9d76082a3aa2036a86f433b40d56b620d0a797fc",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "en|guest|pf|minus:show_chart": {
-            "prompt": "cf019e204ddc54216e46748050a059da2d3bbfe73baf260d15fd83648e0d8bc2",
+            "prompt": "e20d676ed1d5941379d27245a785aabb83b591b884f37dedf2207a27697822a9",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "en|guest|pf|minus:web_search": {
-            "prompt": "a5c58c06115fd7b1a193e094cc0a70565972ed999c56f79128d168dd4b46aa68",
+            "prompt": "01a0beebf18cfe49146a6f8d3094bdb14be31e6070ca9fc6b8787d931876f77d",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "en|guest|pf|none": {
-            "prompt": "ee5aa2345f023d9b755cd30251da27daa161bb2001d215cab3ec8bff2653eb34",
+            "prompt": "661364516effa3560a23466b2a53d88a2adcd354194528be994a7fa33118c695",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "en|member|nopf|all": {
-            "prompt": "200e9dd169a5f11b33528c26c6a8673b5c50db711ddd8f06e3e263df9c39086d",
+            "prompt": "b5dcfec369f220aa07e2547ed5a20a44350e96504ee6ebf1100099da06699046",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "en|member|nopf|minus:search_ticker": {
-            "prompt": "b5acaf82b59055f8f675a094cdf96c24c85ef25da10f98915830662dff4df69d",
+            "prompt": "0a5a803ad0224c877057399142acab6bb7b6dad2f84e218a655cd6fd51da4aef",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "en|member|nopf|minus:get_quote": {
-            "prompt": "c8a4b982f762a8ae03406f3835132238aee98ad5215c167406582a0c35f6c109",
+            "prompt": "ecf097fd2aca7eb03a62790dc3f332d33ffcb60b8c93a35c4f9dbf4d3a5d52da",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "en|member|nopf|minus:get_bars_indicators": {
-            "prompt": "33920cae08ed74757f7a9cafd2cb93412d6d369a58e9270749d7744f1e46a573",
+            "prompt": "8872442038e498be2652c45646803365352122cb88e0ca030b29d3be66b74fe6",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "en|member|nopf|minus:get_cached_analysis": {
-            "prompt": "bc4b9e967c37741148aa3406a798916882704db72ad3f4ece8f79f0427a9137e",
+            "prompt": "d0e82d789ca4782537cce9cd20fc2f28519069f9922816a0a7bb5f652e20a871",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "en|member|nopf|minus:get_news": {
-            "prompt": "2486be687fe9cf02906258ccfb771d38e753615ce0900833c37cbb2cd6acaeb2",
+            "prompt": "50aeb4cb09d6871b9ceda5e30dd80f806d2778b319489d08b4da63f5257ac3a3",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "en|member|nopf|minus:get_options_summary": {
-            "prompt": "237e829efa2f2feda13697bec591658b09526b258c8a3e609ca7c233eda715bf",
+            "prompt": "246f1d55292d34d2fc13c4534da52e88c0f3795ba1e0d406399806ddb2aea5d9",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "en|member|nopf|minus:get_company_filings": {
-            "prompt": "b29639291c536073818311a755800b88b930b355c0e7dc8c16a38acc3de53aba",
+            "prompt": "8bee6e068dfdbe9f960230d8fde5183aaef6d07744e37e48f1e1e098ccfbca78",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "en|member|nopf|minus:run_fresh_analysis": {
-            "prompt": "46420b16b3b1214bdebf19375fb46bf12f0198d748448f4f148a96328ff18848",
+            "prompt": "2ba2472eb5fc41f9f2591873bfeb1b4b716fa0ee86684af13adfd2a993df3dc6",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "en|member|nopf|minus:get_my_portfolio": {
-            "prompt": "5c97284d790a90cb067777351f8cba175a3d77a229c7b998c7541e98a305e1a8",
+            "prompt": "075f2fd60cb9413137fd0e67fef35322138d286b670bd82311b7d309a3d59328",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "en|member|nopf|minus:get_x_posts": {
-            "prompt": "dfc754352b6800119e8286eb5098d43d66664a56671be90a00348772e023ced8",
+            "prompt": "b1d7363b395e72f10766a5ffd31d3c3911910350e984bd83c356a9208bc28dd4",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "en|member|nopf|minus:show_chart": {
-            "prompt": "7cbf3f55907945703214a79bdf6382d1b159c0ab044cd5abfd0445736460b018",
+            "prompt": "627ddfe82c6a2c028506b9d3af59890300db197df1c1d31e2e6810510e179d14",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "en|member|nopf|minus:web_search": {
-            "prompt": "4ed53d15eed5e3bd80fc3ef31355f411a9c621d2aff49b86cac63c815ea70f73",
+            "prompt": "b4f68bdf5b2fd69c4ef15622fe4b4df3b2f594c1a3e46199b696c0762d1ec13d",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "en|member|nopf|none": {
-            "prompt": "746d79b5ebb6569b61b1e8f6d037163f56b7bcda4b48ac0900ac74fc60f221eb",
+            "prompt": "c789f78c90bf1ecd9ca9b9b7647522573f8e6727480723b0c3e870f6a31ae44a",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "en|member|pf|all": {
-            "prompt": "7f71c15dfe6c93ff7a3af3cb8e541f0e1676f381f479dbd2402fd1cc9e9c00a3",
+            "prompt": "344d92ba865ade3036e031545c18e36c48b239360edd3ea38fc9b0cf174e439b",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "en|member|pf|minus:search_ticker": {
-            "prompt": "7a733f4b23374bdccda90202fb6036234ef4231a49c0e8119f02fe4e179d468c",
+            "prompt": "e3c48149eef8e2c7c05213a1efadc267d0d92f83a83ada1825558424711e4a5b",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "en|member|pf|minus:get_quote": {
-            "prompt": "df1488d135716257601cb888d1abaea0f1e28d7eee6af2b90025256388a2a4f4",
+            "prompt": "7b018867c7ec1b7ce837869de4f51ba62e415a3ff032e81ecefe20e4c3e38caf",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "en|member|pf|minus:get_bars_indicators": {
-            "prompt": "63b4c08b1bb03f5b3b550011667f8b7fdbed4c07e4aed535637d2bebfa6ea75b",
+            "prompt": "3c5d42a1a77d0612ea358e59ce88ba278427a1b44bcf51d65a2d5554c58f44d0",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "en|member|pf|minus:get_cached_analysis": {
-            "prompt": "b97917ddddc196e4926ce3a8f7859cba821e4b81d293521d68a658f28b653eb4",
+            "prompt": "ddf91b3ef958dea85f6b354ebd9d37b143a231c916764c16bb7def02415e45b0",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "en|member|pf|minus:get_news": {
-            "prompt": "d287d6f924bf5c790b6726e3af76328728cb28fadcf8bc310dc23ff21e104e1a",
+            "prompt": "855dfb670950fe7cec94b94724895c1eb51879a2f8034bf0b42f2236964ce21c",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "en|member|pf|minus:get_options_summary": {
-            "prompt": "1cb5e105be6c3b2d2b6b132ad6eb74966717e195eda4e73c98210179214c97d3",
+            "prompt": "006424fd419d398a6214976d755eedb58147b7cd2b2d7833604ffb0ae4f2364b",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "en|member|pf|minus:get_company_filings": {
-            "prompt": "5e3e1792c6436fc0b4b2e8f91090aacf04a9cbb1fc15f60423e69a756f3a650c",
+            "prompt": "d2c39a90a18db70a15ccf9866dd313815b6dfa7cb17d6426f72325851866dc5b",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "en|member|pf|minus:run_fresh_analysis": {
-            "prompt": "bb53d9007f25b2c23a6a4060e66fb8c2eeb422bffc8443b66647d10748d3b995",
+            "prompt": "a450db076e74f99b92ff66b796e22686fd18c21733a7e8608cb9d30648f6b7b5",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "en|member|pf|minus:get_my_portfolio": {
-            "prompt": "95bfc3dc1584504c45b7c20fab3d3bb729814bc457d330d455ea73c7f8c9c4c2",
+            "prompt": "f040f888082dfdf96c93cf6bd59abaad95a1e78600db05c47d6fb523a9eb1d8a",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "en|member|pf|minus:get_x_posts": {
-            "prompt": "371141887b081736f9cc412ea9054b7ea842268950915439874a2fcf1519afc5",
+            "prompt": "96c922319454d5c263bd0c034290037b6d23cd8f2e52947022aae61b09ed3a4f",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "en|member|pf|minus:show_chart": {
-            "prompt": "2b741f4f02a9cddc73005dd37eda57e98ef1bc217668c333e406295a183796cb",
+            "prompt": "236c73938b0193047e59139fae97a104feb49b7823a9b2e4197c0934b35e7bad",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "en|member|pf|minus:web_search": {
-            "prompt": "25a1477a64d22ef2d2ed6f457b4dffa2ccac42ea3fd17d357335665533956660",
+            "prompt": "d3f8957f1934f33ce93708ae7145d3879e3be0f10a6cb700d81ba1bf665fad44",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "en|member|pf|none": {
-            "prompt": "1e2f0199b1465c9e57e9527855e35ea8e659cd52714fc1c378abbda1897db02a",
+            "prompt": "54c4c32367779d8893ab0fc938a3bec68f41872e965dcce5cd182d2b35f01512",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ja|guest|nopf|all": {
-            "prompt": "a2073c718a915f3287b2f34b390fbfdad619732f5a231e88dfe21ca980702e84",
+            "prompt": "496d42541f8e890bfdf8f8e3e6a8ff29c6941d8c1d7cca4785c62cf3a5f58150",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ja|guest|nopf|minus:search_ticker": {
-            "prompt": "01baa46286d5e49f063f8b844da95a9da7693ec2d27064b883343c78b7a1ea2f",
+            "prompt": "050fc00c92c77b79b04007e7e65b8796951d24356a5f370486f20c05a38fb67f",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ja|guest|nopf|minus:get_quote": {
-            "prompt": "1bb9e1520a4ef309a3a2ce77bde57a36b9b643a7993df4459b96f1b65bb402b1",
+            "prompt": "d52daa712acc4946908e2a974fef8ce69414d2435902b9a24c7b7e8cae000d4e",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ja|guest|nopf|minus:get_bars_indicators": {
-            "prompt": "df84ca081dce45fae460f2d07d253ffe8eb5168b965d390ffe6f32d3d8e5d74b",
+            "prompt": "038776a00ebec5056eebeff3de0d126a2678f3c5a6d41d42af5f29e92284343b",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ja|guest|nopf|minus:get_cached_analysis": {
-            "prompt": "bc34ab947b7dcbca5f17b86cc4e69451548ce663145d1ccc10ce068d975da456",
+            "prompt": "c393d50f8f2c7e8edfe57f56f06b4b0675aa2375e7f6f220f44877612ea8c136",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ja|guest|nopf|minus:get_news": {
-            "prompt": "3c4ee185318cc986047c9ddd17d3d5adbf7c066cb86f358190b874f53da4076d",
+            "prompt": "bcd8bbd31ada0132cce80871349109fd8103fb750f9d912f21336bfba1096cd6",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ja|guest|nopf|minus:get_options_summary": {
-            "prompt": "6dbe93c6ab8b089738dd2b999b9b822331c343271128bc8fcd4545c93839c7e7",
+            "prompt": "e5ef4060857519583e6676ab835c500e8dd6d9fd7b812c1d50a57ccf121fc9cd",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ja|guest|nopf|minus:get_company_filings": {
-            "prompt": "4a0daf6e9695c902d7f36f8b0ae816df1d022efeaa691548abdbd06151e54b63",
+            "prompt": "2949fff18b247d3924b08794ecaeeff71b34b196c9e35c49172e5ff0b40ef567",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ja|guest|nopf|minus:run_fresh_analysis": {
-            "prompt": "0131c85daab3999c8447f9975a0a2cd76dfc5204066239ce06f603b40aa1dace",
+            "prompt": "d2c2c409a1edcc29795d91a47341449145bbfc18740e11648cf4f973229e8829",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ja|guest|nopf|minus:get_my_portfolio": {
-            "prompt": "d3a3a6ad0313b0c8c88abbb760755b799511575f944ef38dac128c04b26e6cab",
+            "prompt": "e4b2c425630feac33d1c1af26400e1534955bebbe58813f02f9a5127c503dac4",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ja|guest|nopf|minus:get_x_posts": {
-            "prompt": "1acaefc78f9240d0a0a88404f8087c42374aff7080f2397090ce6d7b2ce533aa",
+            "prompt": "3bfdcb38acb29768462d12d12d1792bbc996956b8edb86b2ec9c256f7bf400b7",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ja|guest|nopf|minus:show_chart": {
-            "prompt": "c91904ee00051bb9e19292732fdf971d707abf656235238448c2622f04f355ae",
+            "prompt": "694612976eace60aa8f7f34cb1d8d360de3d23b1a8a7b28e57d7b776d4056193",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ja|guest|nopf|minus:web_search": {
-            "prompt": "3f06ade97b3af90a5f08c25f4207fc1453c5dd5408a3c30e697fd1c690b069fd",
+            "prompt": "35684004f382aa3dd3051bb54fbf0e0587ef74b4642f47aa2a97c63357b4a137",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ja|guest|nopf|none": {
-            "prompt": "7d8ecd49b6782121e651687a13fcf996042deb1edc504c20104f58e7096eabd6",
+            "prompt": "73310833bc74b2189b2d9781ffcbcf01029e4d4f54c1861b1c14d1c6762e392a",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ja|guest|pf|all": {
-            "prompt": "a2073c718a915f3287b2f34b390fbfdad619732f5a231e88dfe21ca980702e84",
+            "prompt": "496d42541f8e890bfdf8f8e3e6a8ff29c6941d8c1d7cca4785c62cf3a5f58150",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ja|guest|pf|minus:search_ticker": {
-            "prompt": "01baa46286d5e49f063f8b844da95a9da7693ec2d27064b883343c78b7a1ea2f",
+            "prompt": "050fc00c92c77b79b04007e7e65b8796951d24356a5f370486f20c05a38fb67f",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ja|guest|pf|minus:get_quote": {
-            "prompt": "1bb9e1520a4ef309a3a2ce77bde57a36b9b643a7993df4459b96f1b65bb402b1",
+            "prompt": "d52daa712acc4946908e2a974fef8ce69414d2435902b9a24c7b7e8cae000d4e",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ja|guest|pf|minus:get_bars_indicators": {
-            "prompt": "df84ca081dce45fae460f2d07d253ffe8eb5168b965d390ffe6f32d3d8e5d74b",
+            "prompt": "038776a00ebec5056eebeff3de0d126a2678f3c5a6d41d42af5f29e92284343b",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ja|guest|pf|minus:get_cached_analysis": {
-            "prompt": "bc34ab947b7dcbca5f17b86cc4e69451548ce663145d1ccc10ce068d975da456",
+            "prompt": "c393d50f8f2c7e8edfe57f56f06b4b0675aa2375e7f6f220f44877612ea8c136",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ja|guest|pf|minus:get_news": {
-            "prompt": "3c4ee185318cc986047c9ddd17d3d5adbf7c066cb86f358190b874f53da4076d",
+            "prompt": "bcd8bbd31ada0132cce80871349109fd8103fb750f9d912f21336bfba1096cd6",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ja|guest|pf|minus:get_options_summary": {
-            "prompt": "6dbe93c6ab8b089738dd2b999b9b822331c343271128bc8fcd4545c93839c7e7",
+            "prompt": "e5ef4060857519583e6676ab835c500e8dd6d9fd7b812c1d50a57ccf121fc9cd",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ja|guest|pf|minus:get_company_filings": {
-            "prompt": "4a0daf6e9695c902d7f36f8b0ae816df1d022efeaa691548abdbd06151e54b63",
+            "prompt": "2949fff18b247d3924b08794ecaeeff71b34b196c9e35c49172e5ff0b40ef567",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ja|guest|pf|minus:run_fresh_analysis": {
-            "prompt": "0131c85daab3999c8447f9975a0a2cd76dfc5204066239ce06f603b40aa1dace",
+            "prompt": "d2c2c409a1edcc29795d91a47341449145bbfc18740e11648cf4f973229e8829",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ja|guest|pf|minus:get_my_portfolio": {
-            "prompt": "d3a3a6ad0313b0c8c88abbb760755b799511575f944ef38dac128c04b26e6cab",
+            "prompt": "e4b2c425630feac33d1c1af26400e1534955bebbe58813f02f9a5127c503dac4",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ja|guest|pf|minus:get_x_posts": {
-            "prompt": "1acaefc78f9240d0a0a88404f8087c42374aff7080f2397090ce6d7b2ce533aa",
+            "prompt": "3bfdcb38acb29768462d12d12d1792bbc996956b8edb86b2ec9c256f7bf400b7",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ja|guest|pf|minus:show_chart": {
-            "prompt": "c91904ee00051bb9e19292732fdf971d707abf656235238448c2622f04f355ae",
+            "prompt": "694612976eace60aa8f7f34cb1d8d360de3d23b1a8a7b28e57d7b776d4056193",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ja|guest|pf|minus:web_search": {
-            "prompt": "3f06ade97b3af90a5f08c25f4207fc1453c5dd5408a3c30e697fd1c690b069fd",
+            "prompt": "35684004f382aa3dd3051bb54fbf0e0587ef74b4642f47aa2a97c63357b4a137",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ja|guest|pf|none": {
-            "prompt": "7d8ecd49b6782121e651687a13fcf996042deb1edc504c20104f58e7096eabd6",
+            "prompt": "73310833bc74b2189b2d9781ffcbcf01029e4d4f54c1861b1c14d1c6762e392a",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ja|member|nopf|all": {
-            "prompt": "3c013d212266b6407340a391a66d75dc3c5f147dd3b4eb7c97bc7a5ca57add41",
+            "prompt": "cdaa255891814225bb3b02dbd4199cd8d9a95fc9c5af40ec0e4b1294ec8d3d2c",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ja|member|nopf|minus:search_ticker": {
-            "prompt": "2a11ef11b4209bdfd44468172eaec8f380dd2009e6964e6f8cdf8e1f8885a9e2",
+            "prompt": "6a2f2ba2b7f8021770fe10e4b187105a898c37f208b838883a15aa38336498e3",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ja|member|nopf|minus:get_quote": {
-            "prompt": "05681a215d7141954ef9524a64ce54ec0e32c3e729df6718a6721b5759ce65ac",
+            "prompt": "071709ac2a594172a5013ab4e2e96505341f6e6b45aac5dcb6cfeed3fe4c374a",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ja|member|nopf|minus:get_bars_indicators": {
-            "prompt": "ce9e3b8c490a60d86b4336d5d937240f51d67049173b84ee36c94c77e076b12d",
+            "prompt": "a801f7f0a7b7b9327fb2b41233d2a92e34d115616a1d58bcc566ba5f5d1f6e4d",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ja|member|nopf|minus:get_cached_analysis": {
-            "prompt": "c7f3d1bbc065724d2c3694156c89168f11d810d7c20c5fa718caf79e16c75f32",
+            "prompt": "e051fe62bb294508cad974eba030321c2b07d82589c50edc2f22b8d3e87d417e",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ja|member|nopf|minus:get_news": {
-            "prompt": "452e38d341cf5c590fdd1f6bc8acc408c76a69da8f2c8bc982bce608704b2861",
+            "prompt": "03ea334c493fb09d5d85d79807e2d782d8bd3a909690face34406ffc0fb002b1",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ja|member|nopf|minus:get_options_summary": {
-            "prompt": "567d56079f5ef0309ee4e898c861a9d107b3d64363a82525710258113d73ff61",
+            "prompt": "154a5d37e7b7e7473fa6dac95937ffef7b1b732cfb78280ac9d6ce91eadcc18a",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ja|member|nopf|minus:get_company_filings": {
-            "prompt": "58e31c95d6f77fc660393a9e0c0cde0deef4273847fe652d7e9e093ffe602496",
+            "prompt": "df47813f2131012da3ff97f1dadc6187a2415bf90174597ce908404dc9c90c3b",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ja|member|nopf|minus:run_fresh_analysis": {
-            "prompt": "c51b5dce88c9fc1bf78b10f8130ce1b45b7e9126550b52561ddc49959b671798",
+            "prompt": "41bdbf3e3a7bb31223ae16627fe578799eb38b25c8f0842eb9ac173a15408d67",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ja|member|nopf|minus:get_my_portfolio": {
-            "prompt": "7d09345cbfe0f28240b55baa059ba1e9c562f3532b0258fd74e61f8ac3e3dc4a",
+            "prompt": "8579d99a62b3a5314b5218cbefcd6c264336d4614230c5922ca73cd30edbb0b3",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ja|member|nopf|minus:get_x_posts": {
-            "prompt": "a607379a1561734f1aeac0ab637aecbe372114fdb8a7b5c5bc053ee287676690",
+            "prompt": "c629c3a6e11dc3a054937d9dec5a78682a0a27205f35f28f05bae0048ca631d1",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ja|member|nopf|minus:show_chart": {
-            "prompt": "d4fc8a7d048a379f2416ee4b8277300d5841369ece5f8e89f538ebbac48d9707",
+            "prompt": "741011d0b995671053986ead8351aae57b3486967d6c063eb644ab5d2c8d28e1",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ja|member|nopf|minus:web_search": {
-            "prompt": "4fc6ec02d0807158a57960d6578e089b0a9d30be7e889b7e8b99efa33bf4ef55",
+            "prompt": "35778696e3d5f637b2913bfdc55adb69420a8e5499d54380096d21c8d2a3347a",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ja|member|nopf|none": {
-            "prompt": "90d3f07aefd1b9c83dcec429bf30560e4e0d0dc946183338fba9fa395f8af847",
+            "prompt": "1e7f72023862fd224d6020491899c7356489a34ef2fb142c7d60850059156cf8",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "ja|member|pf|all": {
-            "prompt": "bf0d9e0094f29549c01ebaf05ad5bcefe1633c6f2235e19d81277bcf204a6d82",
+            "prompt": "164040a2ffd8d40045e22ece67c8eae147fdc20e777b28e971498b2d5b112db5",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "ja|member|pf|minus:search_ticker": {
-            "prompt": "badd7007c6c179b14751afced6c2701e5f3bae3074d22f9294597d6664c12a02",
+            "prompt": "b382c544a3e2f797c28194d938748957ad27616184f613f544a047bce68a3793",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "ja|member|pf|minus:get_quote": {
-            "prompt": "4b701e52caf0c35e470e556c6cd49b27777f1c8a64a49a22622496cd411aac73",
+            "prompt": "fe6891d6da72c8d6bd2ecf2737fbcf216264488d2be9c5ac21c3a0854f93d293",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "ja|member|pf|minus:get_bars_indicators": {
-            "prompt": "2eb60bfd62c5cb224f64c4d9f461d76d4d3c3cd80734c3bda0213dcdac6a51ae",
+            "prompt": "f206f75639a0641674838b411eeb443a4a39c5ff989fc098d2f3c5e6975a7822",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "ja|member|pf|minus:get_cached_analysis": {
-            "prompt": "1290af57c36d5506a4e4b09bfedb26160c325daefce254bd8a3c8d66dc357cb4",
+            "prompt": "ef905ca646749e01f996ddfb8541085f32a034b6958b719f4a394a9e2bd540fd",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "ja|member|pf|minus:get_news": {
-            "prompt": "67e0d04ae89665ca1dfc5d6b46189a7caaae3fb3097adfd5bc62f68089372b1a",
+            "prompt": "8b8327855ccb1c1bb527603554486bf24c27fec580e1ee0854b1bd01f662f6cd",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "ja|member|pf|minus:get_options_summary": {
-            "prompt": "6d9e1d64b8043029f7de44e706626e8245d90274a0300b1c58a59ff27a3bb2fc",
+            "prompt": "c7077d5528bd8a92d88c827dd809826fe8a3094bb5d219937fe15753c93edc15",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "ja|member|pf|minus:get_company_filings": {
-            "prompt": "b8e04a563c645a390b42798a4cac7cb8156e9964d06a010def3fa41d70b07382",
+            "prompt": "86875d4875a7e28e6f54c39d852ec08b4a079548b5608bb6e8e5bd068a24e412",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "ja|member|pf|minus:run_fresh_analysis": {
-            "prompt": "8ed89d2e7943ee534b1c377d6ba9384f0d7ea15247fc8f75f997c62b9913e751",
+            "prompt": "637a96f4743177e16f637fa6d2484530293ba09ca594cbf8da6d8e148bd27a5b",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "ja|member|pf|minus:get_my_portfolio": {
-            "prompt": "7f1ca4064fcf6f6c4c3452a215bcb052fdf46235bb5459ac47e559e04de84503",
+            "prompt": "7bbb12a9d192184525027bce1bcdd96ebe9c9fb22d049ccbda64d0cd9131dfba",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "ja|member|pf|minus:get_x_posts": {
-            "prompt": "ef71f3e17eb1fff4d777c33fa9d8807dfb30ca26f9bf7ade21bad93e89cfe559",
+            "prompt": "e1b744b9fb044518c532d7398048477e115c947d941c9a2701666a280a65a7e5",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "ja|member|pf|minus:show_chart": {
-            "prompt": "b6d0ee6f3d80ee31d28a91b8da709f7d8041852f408157dde7a8b54dfe87a82a",
+            "prompt": "5f9034a131bd381c8ac17c9a2c8caddc255aa0bad44e4b2607269e7703f6844b",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "ja|member|pf|minus:web_search": {
-            "prompt": "8da7f72ef6ebfabd72e3b201e6e2ad1f56bb8a64931c7f60dbfae2276cf01411",
+            "prompt": "af6f6657736a1762589f20dcb18fc6fe70b2e439d7c6d8f94b1ac9e491e011c2",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "ja|member|pf|none": {
-            "prompt": "5785cf44c492b7b5cf87a5bbc5ea8933dea24ee4c2381a0592542162a401e8af",
+            "prompt": "06d3914cd1cf3a0fdab5a9df503f781d6de3236ebc52946b5f0c615940d6a36e",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "zh|guest|nopf|all": {
-            "prompt": "9573cc2b7298d39dd4a1cd83310e1755e38debc70413239c5ce440c55f09557f",
+            "prompt": "ec24f6525ac44b49c6716ab6149b7fa1bbee99b7a34147719f62bd8b6da09706",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "zh|guest|nopf|minus:search_ticker": {
-            "prompt": "adb30ef4b598310f28ed9f136c386489603f3603e7b81d0152471a110e06c491",
+            "prompt": "9abf71550e568e9322df5efb968921c314a1c59b32a7e3cc91b4b3433d1be7a9",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "zh|guest|nopf|minus:get_quote": {
-            "prompt": "fcfbe7648a48c8b49bbceb47df520c563ffea4998ef1bf832518ba7f3cabf684",
+            "prompt": "43a86c6ec24be8ba48904888b124ca043fa7cfde5596c1bc6cbf3377cc83508d",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "zh|guest|nopf|minus:get_bars_indicators": {
-            "prompt": "ea0d7876a16677363b86647b44c67ea3cccf61fd0a4b8fbfc2c245f2d30ee8d9",
+            "prompt": "b311e2689c54b78590f597510bc6b0660e7b440f3fece347bc33380cce00d881",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "zh|guest|nopf|minus:get_cached_analysis": {
-            "prompt": "7b88ab17eb1731d4c07e282e18be52471312a983284aa8074e70f26a71ef16a5",
+            "prompt": "42fbf31c8ff52d122f8564655eaa6df34abaa66aeb4ab3ce7cc760c186d87713",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "zh|guest|nopf|minus:get_news": {
-            "prompt": "1d442d3779c9f7462b465993af2f59a199d0e7e5759094943b451348e84b803e",
+            "prompt": "550bf3be5872fd0d6bfa0d7ab883b45210a0fc53fd2d4fc46ebb3b04107a0a2d",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "zh|guest|nopf|minus:get_options_summary": {
-            "prompt": "beec308804bf6f672e4bf23cc32874375cddb863599726b13d56b875835d6bfe",
+            "prompt": "c0ba0b8b2f2496dedae2c40b80f50cfc693f89849107e2f99a9dada8642d6ef1",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "zh|guest|nopf|minus:get_company_filings": {
-            "prompt": "5557555af3aaa8ba48439e69872dff8198502e58cc3eabe39aca6e0d07ed141f",
+            "prompt": "d03d803ba75e71290f301c23274bdc102eaae5592d22009fea9c19a3dcb87fa4",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "zh|guest|nopf|minus:run_fresh_analysis": {
-            "prompt": "9ab9fa2c0ea524e9afa5edbea3c7d89ec2657e11053d368cc58fc76d535eb9d2",
+            "prompt": "2bb6f8a9b9b224b2e34f9346c83e00d9739c5f02112c4911e4d32d23f3b5587a",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "zh|guest|nopf|minus:get_my_portfolio": {
-            "prompt": "778239945c7b3d37f991b5e8e616d133ff4586bf7bda7a850cba92705c7d53fa",
+            "prompt": "4913ad1548badce7b9c08f61cd629aafafb187c1dbbb62dc50ddab2e0dd46d57",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "zh|guest|nopf|minus:get_x_posts": {
-            "prompt": "af91144374ff45460873058a49e10d9b237d4b56a873d09214c6521f26e2e3ad",
+            "prompt": "e69c9279c36ed74a95c816f10c987a5c3a27ba0367f1a5e06c26998a5992f5b6",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "zh|guest|nopf|minus:show_chart": {
-            "prompt": "47c6ac70d2f120e8ffb000ce223e8f5341a6a4675ba1685b55d467c70c60b0e9",
+            "prompt": "148a2bf0bc24603937bec799493ea7b6d330fa485378d9be8e2bd15b421c0959",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "zh|guest|nopf|minus:web_search": {
-            "prompt": "c844856f894bd4ba788dca795ce881359f7de7cc55614f50048192577aa880ce",
+            "prompt": "c58b50f465425dc5be3d7d86d8a44b4188983ecac4dbe65b91ab9bfd168b574c",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "zh|guest|nopf|none": {
-            "prompt": "2c00c8fdd399ae1deea110f378d18dce9ff088a2e2b0db44b837c62a5b13fb63",
+            "prompt": "ca7f2511c243624323f1923241e48ae82ff6908ac8d496504a7d1fece815f7be",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "zh|guest|pf|all": {
-            "prompt": "9573cc2b7298d39dd4a1cd83310e1755e38debc70413239c5ce440c55f09557f",
+            "prompt": "ec24f6525ac44b49c6716ab6149b7fa1bbee99b7a34147719f62bd8b6da09706",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "zh|guest|pf|minus:search_ticker": {
-            "prompt": "adb30ef4b598310f28ed9f136c386489603f3603e7b81d0152471a110e06c491",
+            "prompt": "9abf71550e568e9322df5efb968921c314a1c59b32a7e3cc91b4b3433d1be7a9",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "zh|guest|pf|minus:get_quote": {
-            "prompt": "fcfbe7648a48c8b49bbceb47df520c563ffea4998ef1bf832518ba7f3cabf684",
+            "prompt": "43a86c6ec24be8ba48904888b124ca043fa7cfde5596c1bc6cbf3377cc83508d",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "zh|guest|pf|minus:get_bars_indicators": {
-            "prompt": "ea0d7876a16677363b86647b44c67ea3cccf61fd0a4b8fbfc2c245f2d30ee8d9",
+            "prompt": "b311e2689c54b78590f597510bc6b0660e7b440f3fece347bc33380cce00d881",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "zh|guest|pf|minus:get_cached_analysis": {
-            "prompt": "7b88ab17eb1731d4c07e282e18be52471312a983284aa8074e70f26a71ef16a5",
+            "prompt": "42fbf31c8ff52d122f8564655eaa6df34abaa66aeb4ab3ce7cc760c186d87713",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "zh|guest|pf|minus:get_news": {
-            "prompt": "1d442d3779c9f7462b465993af2f59a199d0e7e5759094943b451348e84b803e",
+            "prompt": "550bf3be5872fd0d6bfa0d7ab883b45210a0fc53fd2d4fc46ebb3b04107a0a2d",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "zh|guest|pf|minus:get_options_summary": {
-            "prompt": "beec308804bf6f672e4bf23cc32874375cddb863599726b13d56b875835d6bfe",
+            "prompt": "c0ba0b8b2f2496dedae2c40b80f50cfc693f89849107e2f99a9dada8642d6ef1",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "zh|guest|pf|minus:get_company_filings": {
-            "prompt": "5557555af3aaa8ba48439e69872dff8198502e58cc3eabe39aca6e0d07ed141f",
+            "prompt": "d03d803ba75e71290f301c23274bdc102eaae5592d22009fea9c19a3dcb87fa4",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "zh|guest|pf|minus:run_fresh_analysis": {
-            "prompt": "9ab9fa2c0ea524e9afa5edbea3c7d89ec2657e11053d368cc58fc76d535eb9d2",
+            "prompt": "2bb6f8a9b9b224b2e34f9346c83e00d9739c5f02112c4911e4d32d23f3b5587a",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "zh|guest|pf|minus:get_my_portfolio": {
-            "prompt": "778239945c7b3d37f991b5e8e616d133ff4586bf7bda7a850cba92705c7d53fa",
+            "prompt": "4913ad1548badce7b9c08f61cd629aafafb187c1dbbb62dc50ddab2e0dd46d57",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "zh|guest|pf|minus:get_x_posts": {
-            "prompt": "af91144374ff45460873058a49e10d9b237d4b56a873d09214c6521f26e2e3ad",
+            "prompt": "e69c9279c36ed74a95c816f10c987a5c3a27ba0367f1a5e06c26998a5992f5b6",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "zh|guest|pf|minus:show_chart": {
-            "prompt": "47c6ac70d2f120e8ffb000ce223e8f5341a6a4675ba1685b55d467c70c60b0e9",
+            "prompt": "148a2bf0bc24603937bec799493ea7b6d330fa485378d9be8e2bd15b421c0959",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "zh|guest|pf|minus:web_search": {
-            "prompt": "c844856f894bd4ba788dca795ce881359f7de7cc55614f50048192577aa880ce",
+            "prompt": "c58b50f465425dc5be3d7d86d8a44b4188983ecac4dbe65b91ab9bfd168b574c",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "zh|guest|pf|none": {
-            "prompt": "2c00c8fdd399ae1deea110f378d18dce9ff088a2e2b0db44b837c62a5b13fb63",
+            "prompt": "ca7f2511c243624323f1923241e48ae82ff6908ac8d496504a7d1fece815f7be",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "zh|member|nopf|all": {
-            "prompt": "6d4f8b5ce6d17506c30dbfa61d8ed1c123b2275628b06229f965b55a767e4489",
+            "prompt": "1964ea21da48feda31ab5d5f20528887a4907595a655e63bcfce7ec78765006c",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "zh|member|nopf|minus:search_ticker": {
-            "prompt": "afc5b38308937d256838efd9703f042e09833c004c7219444679747f3b44bfba",
+            "prompt": "47d5bf301f12cf2819f756b25efd01ae334aff72a2b9bd101874d52d06086b7d",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "zh|member|nopf|minus:get_quote": {
-            "prompt": "2dba04d38e27150832c5a2926852dea73efc71a6ea1038944911beaada34b1b6",
+            "prompt": "b049b1c3e033ee7c7f82c23caa727c2073145aa0e9c4b1a8a16de51048abee27",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "zh|member|nopf|minus:get_bars_indicators": {
-            "prompt": "9e2a822f6eeadde065a64380a2f7bff5b554a3cf7cc9bd52e2894f8af13a1695",
+            "prompt": "d893163e8690983142e867a1db6db3dc6fa61c1f782120d94f3110675700cb05",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "zh|member|nopf|minus:get_cached_analysis": {
-            "prompt": "61ef67bbeea207c7dd63cd0af0ec02ecc2873deb93d5233046ceda594db5e752",
+            "prompt": "44cd37be8c0516dab0dc3c40cf85f2578b49b2225b502c6d7ccbdbb7871e4256",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "zh|member|nopf|minus:get_news": {
-            "prompt": "47b6aa7aad1531acad40a17198b886981d58df07bd33171203fbaea7607abaeb",
+            "prompt": "38ee7edd9f1373d5e1ba0e3eced93e8a4e245291190fe62fed759f7f18220e43",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "zh|member|nopf|minus:get_options_summary": {
-            "prompt": "7a27ca07fa628395b00bc39cd5b20236a97252f93703374319b9df9d8ef90f50",
+            "prompt": "07c6d4a462f41b3da6b7798a45a8f75cd4808fe335d1dd8be8cabec5fc426d11",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "zh|member|nopf|minus:get_company_filings": {
-            "prompt": "60962bf4a883b4b5b23eba47f4076dc49afeff45181ef5060570db016a434cca",
+            "prompt": "3aad1435be53f37de34665d1cfdb6abc4d5fdd2833a3c99433d8f294d2facfc3",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "zh|member|nopf|minus:run_fresh_analysis": {
-            "prompt": "a12793e70be7ee94ea194aa44b09166669060b21cc51a662e3b0050189041d38",
+            "prompt": "9f238080722f853abc0a28cb3cc171384b3791adba7db79ccc69600de3f98745",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "zh|member|nopf|minus:get_my_portfolio": {
-            "prompt": "df25e403ba023517a632b9f21b5b4f1bf45e45990765575900acfb260de8e866",
+            "prompt": "0a880532549718892eb8729d724acdf5b4dded7c2553155deb44ba2f969fea6f",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "zh|member|nopf|minus:get_x_posts": {
-            "prompt": "a34a591c4d390f9630753fb02a191d0eafb9de0411818ed1c7ebc0ba03b4efa5",
+            "prompt": "a65d0c3729533fe3dafc7bd959366818ad7742f0a269a497a9eafe32cd8f2fee",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "zh|member|nopf|minus:show_chart": {
-            "prompt": "ecd73b84e57d0ffa8e58a45c6b1a00d802c25066259254474555bb7f94d75c11",
+            "prompt": "5400b94fed051268a27970098a2c0a0bad36c7a4d39a045ce1282a9c598fc305",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "zh|member|nopf|minus:web_search": {
-            "prompt": "eed552fda7cb9f6dc691a72d2faa98f6d399d1c756f011558020598ac5a96f22",
+            "prompt": "eb880a6e33c5e956d4cf335f937f00ed05e1e1b14daca4616c7dc838948c5850",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "zh|member|nopf|none": {
-            "prompt": "1d3f244980ac24a333dc3fe5f90a62b309d49d3d002d835c721fc0a4184552e8",
+            "prompt": "bb942f4cc44ec6a7c36ae3194295969ef9ca0c4a4a42f312e8c8cd79445f360b",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "zh|member|pf|all": {
-            "prompt": "32c2fd0791d991f249ce68b0ace22f210ddc5ce82818f6ab2b5ed26acdfdb356",
+            "prompt": "2a2814827b5e785bbe06c4d4999ad53722404829b5023e77ea78fa1c38a20eb7",
             "specs": "d6164215ab9a226a5bc3306422e343030af6c44afd8b0da98161c7ba0edbe301"
         },
         "zh|member|pf|minus:search_ticker": {
-            "prompt": "44d0497bb077fbc58ce99ccbea5f49e0268a031433721589fe3871e7d4c494bd",
+            "prompt": "3c43ced7358db081633a03d5008c5877fb5d3d643343e86720f8043a7c18c63f",
             "specs": "46c2b387eafe21f935fd7cb0b59a967b23b4e77c253396a6c84a377887721504"
         },
         "zh|member|pf|minus:get_quote": {
-            "prompt": "2beb6f4b3762c4d39c866f2db3ef6b1eafa954c303c68423ded9d92febcf4e5c",
+            "prompt": "724a44e1f8e06856d8b22688bfbf73d26a7f8d36ba238dd5e9310c767bfd0a7a",
             "specs": "3fd66807006c66a4e664ab3087444abe83714f6132308ca247523ebb50f184e7"
         },
         "zh|member|pf|minus:get_bars_indicators": {
-            "prompt": "dd1863346afbe9e9ff0cda5feea49be72e5ce8ba4185be7b3f6db8258686e767",
+            "prompt": "b831ba688d0e2ef64c0c1ab2226fcdc19e745b1ef9e8758a452406dbf9711080",
             "specs": "c21d1aaa97582335d2e2e7acba8e1a2b455ef2565b49bc8c792ec41f43225db1"
         },
         "zh|member|pf|minus:get_cached_analysis": {
-            "prompt": "8bcdbaac0972c77b3780ccb5c97afeda0198fcfd63c35d7c2bd9a8881e973f8b",
+            "prompt": "a4b4f8ef3e2a4e830d51973e29ecdd85d94899b331c9fe1a1fb65e8358ab106d",
             "specs": "b6f64a2ac4c609f8e067f38a85488384b6c4561eca4464be3036156689ba3f18"
         },
         "zh|member|pf|minus:get_news": {
-            "prompt": "ff99287e0c57bfe88fd8fbfe122b74ba4e5f16bdbec5a018efd3c7e43dbe41cb",
+            "prompt": "405e87083ae1986eeebf78f55d033b63020b67d36848f6f29dcf16d1f6ba611b",
             "specs": "d5f392eb2a5526f4530322f7b9a759832edaa02a0bc850432d77a4b441689153"
         },
         "zh|member|pf|minus:get_options_summary": {
-            "prompt": "34c760669d8e2210ae863ee82346fbacc3e35cacd2c167145baf70a965b87dbe",
+            "prompt": "03b6bf8cd63f100331c1666dd7431d1b6f7d4f46cbb013d19aa91e7f2dc81c8e",
             "specs": "2e87e6164f25f0ef3a2cc1725b3402686e33069e6d695463a751ebec3972b70e"
         },
         "zh|member|pf|minus:get_company_filings": {
-            "prompt": "f87cccf785a6216b4ccaccb2738a56a0cf3008d3c9292e3480bbf451025059a2",
+            "prompt": "63ef640e571ac2abec8663188cefb62b6e2578221d54a20ba677137190330311",
             "specs": "e6ce3e278679b609b22d33faa2615a38854910d2580e67d6df04d52cc0327508"
         },
         "zh|member|pf|minus:run_fresh_analysis": {
-            "prompt": "b6fa5128c7e114fc33f33b8c1b7fdc4ebd0a7b76e7850c4c2034a5bfb4796045",
+            "prompt": "b48cc0a12ce41a5575e634fa470066bdbe120c3689d5fdbfbd8fbd596dfb6a5f",
             "specs": "e22b2baa69f779d229bc3cc94bf1c28612e2dbaf5be5af48c762e6591fb9368f"
         },
         "zh|member|pf|minus:get_my_portfolio": {
-            "prompt": "72ac52bf35ab09bf9204bd254a969edd655100352eeacb1a1b7a37a5109b17ae",
+            "prompt": "230f88b188a03e1cce897f79c0e3eaf9feec276b326f6c74dd9c9b2218495ce5",
             "specs": "6eff64e1c9274424c4314c17a3daf841cdc11a22a446ad4ee1468c7ed9cd6354"
         },
         "zh|member|pf|minus:get_x_posts": {
-            "prompt": "1864afa617fa4dcf8ec530ecaa330f0efd806c90659eb241f18ffe529083421d",
+            "prompt": "88755f0979c1be7c66a5daf34796611b0aa65f90d7a1f423ad0bb0aa1b7e2ce0",
             "specs": "abb107c82514360d1adf2b7e3925ac94740d138920595786bf1d067d27e76b2c"
         },
         "zh|member|pf|minus:show_chart": {
-            "prompt": "454305a5acb0ea41cae637aa2ff84c44f117b70a486d571432612236cc4c68a7",
+            "prompt": "cda179b28def9e3f5dfce29b81d57a6dd37f10ea74514598039e3f7fa6385d93",
             "specs": "80f529b0088215c368afe71bd303c8a025a022450e25a288927819d26e6f0a7b"
         },
         "zh|member|pf|minus:web_search": {
-            "prompt": "b431dde28e4f947e835dd1ef2b31c55eb74c153ea86363f04775c0153089d36e",
+            "prompt": "a6ecafd40287bbb0c544a6d510adac641a96bdeac72721b2f9a3959c8d71a068",
             "specs": "9debddaf115645cd51875a41bdc9c66b2cda846288297346915d0ab63ce55b05"
         },
         "zh|member|pf|none": {
-            "prompt": "2a4cb032d92dd83e802167013998e7ecbd45ff837fc4a28e2629c311a49ac8d1",
+            "prompt": "5ad58f0128364043c5d35374980ef3450ed7c262c59c92ec7da70807d7ad8e8a",
             "specs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         }
     },
@@ -902,37 +902,37 @@
         "ko|2026-11-20T23:59:59.999Z": "10bdcba4296ea299a319b275c6837dd5eaf626ee7ef12484c496e93d779432bf",
         "ko|2026-01-01T00:00:00Z": "de6c08caca81052af25578bd265f50fcf81104727bde275faa564c5f39f5a84e",
         "ko|2026-12-07T01:59:00Z": "a173da2d7a00862f2a11173a349e4e67a29fe17493f0ddbb4ba8f76788a148be",
-        "ko|2026-12-07T02:30:00Z": "56278eea2b3504cab21410d08036516aa8a01fc97930349c8bf63151d78d5983",
-        "ko|2026-12-08T03:00:00Z": "3f92c3cdd49db39a700fa371ef7c75da2344f2c3be5810133a68d4f8089b25e1",
-        "ko|2026-12-08T01:30:00Z": "5a9892f946196a2fbdb0bbf48620918ef46281d828bd68404d99cd5814da0780",
-        "ko|2026-12-14T01:30:00Z": "3f6fd3d98c2a13bdfc08dc35765728e523b594cae26d37b5fc82a7e036937568",
-        "ko|2026-12-25T02:30:00Z": "c84aa85fd34de519b33e3dc6cc9b7d5e79e6dd01c48973d5a3863a33d2d589cd",
+        "ko|2026-12-07T02:30:00Z": "d3a4be6c8e9c4234d84e034dd46874f2df8ea38790f4cf472a14af6efbcd4f83",
+        "ko|2026-12-08T03:00:00Z": "36a5ebcdd245f1c419ac39e4a9cd2d5e51b3bca5e65fe7c6d0ebf383f80e9b47",
+        "ko|2026-12-08T01:30:00Z": "a0b698634ff95305deb2e09809941542387e59e9ac9c2e9bb9491029f56c2ea3",
+        "ko|2026-12-14T01:30:00Z": "77a8e903edbfd51393befeeda914d1d068c750a2a8afe368b10f0dfa4eb876ca",
+        "ko|2026-12-25T02:30:00Z": "e91f15191a8aa4d4444239c415af8c02b6a5652311cc5c021613f226c7fa0298",
         "en|2026-09-12T14:30:00Z": "4a927c41fdee8a2a7ad6dea5cf2c48aeeb28412a04d15a48c0d83b96d0fcf01c",
         "en|2026-11-20T23:59:59.999Z": "28e8e03697aa2b8597bba9da7d29698a026f3baaf2cfd9be2d679517969cdfa2",
         "en|2026-01-01T00:00:00Z": "6c52b8a6cc8e3f8438a02c9fcff6eb137581989609abb22a64b7e6aa23999606",
         "en|2026-12-07T01:59:00Z": "b12d28da2403259699caabd8d9661e4d8cdc5d6076664e261a23633b3b2195f6",
-        "en|2026-12-07T02:30:00Z": "22e3ca2904d623013947d3ae5893c71a8f2151f6bda971aa7411c2a1825d42dc",
-        "en|2026-12-08T03:00:00Z": "2e8b499e96d87b220106839684e3780112983088727cb82026a09df5ced9df66",
-        "en|2026-12-08T01:30:00Z": "392b33984a3c4fbb474429fe729b152f40eea4d1fc66cfd2b0d90386d71b8a2f",
-        "en|2026-12-14T01:30:00Z": "a4a4eb66868ecfebe9f4d9a4d40b05c152e84e29bcb23f7f1b0344f9c7033f3c",
-        "en|2026-12-25T02:30:00Z": "d8c5d8658dfbce2704c53991bf9a166a1f45c3def63ca8f45b47e85f63d78794",
+        "en|2026-12-07T02:30:00Z": "d3da473c384fb69ff1920ccb2a0060c9b90dfa2c328cd0b050371f001c665713",
+        "en|2026-12-08T03:00:00Z": "7dca058d02f84a7c0e4667f76bbfb2bc6022c76b29ce8f8542056c0716b20e9a",
+        "en|2026-12-08T01:30:00Z": "703cc34e1e12bcabfe8d65989be6e86b529d047490197f6d82e261e7e4f06799",
+        "en|2026-12-14T01:30:00Z": "2c4e3ff319b9782f5441ae7736fd5a8c815a0d08d847c73154b04914b8d5a7cb",
+        "en|2026-12-25T02:30:00Z": "dd2874bd355bad83f159fb856a57cc71ec1d3a5aff2fe35bb77b24f143f301b0",
         "ja|2026-09-12T14:30:00Z": "c81885da17333094ede273445c16e1f970ca16f295b6148158792d6e89eb17be",
         "ja|2026-11-20T23:59:59.999Z": "f35d34d43bf755eddc3cd8c8eff8590b297046140795735d45c4ef06de80a022",
         "ja|2026-01-01T00:00:00Z": "c40c31e88bbe4269393b111bd6f78cc5651df9389c22638417f42313496b712f",
         "ja|2026-12-07T01:59:00Z": "b409a7e8f0dc63e723261a759fc889649ccf398eb5b252a259049247ebd26266",
-        "ja|2026-12-07T02:30:00Z": "c859660166add74923668d244aeda8299ce9001bb652be09ca3baf720b4b5831",
-        "ja|2026-12-08T03:00:00Z": "9693af6f3bd42d4c17f01eadf4e9a85f3a80acecb162d14d3a3cfee01a2dbed1",
-        "ja|2026-12-08T01:30:00Z": "73a1c13158985670282c80705a9f2decacb3de1338b0a90bf21717850de0f33f",
-        "ja|2026-12-14T01:30:00Z": "b524ae9d81d468c5b35266d8153f5ad3e1fa858dc2edd7a7adf699ab1fab28c2",
-        "ja|2026-12-25T02:30:00Z": "d71cccaf096d067e1dbc859855720453bbd10dae61b2c2ddb2016e6bc9556875",
+        "ja|2026-12-07T02:30:00Z": "63c21c878dcf1f75aa0253c9dfc5b74ecdb0ec10380efadf1cd3601b4eed8527",
+        "ja|2026-12-08T03:00:00Z": "db1945372d1465835fac8c9b821fa4b7ce5d8f62d32bfb61dce0344eb25ed641",
+        "ja|2026-12-08T01:30:00Z": "1676a417357b129a2ebc8faf7aac855637e6c89571b4468be85c45098e521863",
+        "ja|2026-12-14T01:30:00Z": "a9452c313ade254e18d1e4c50d1cd31c7a45a3664de47cfb9e791935c79a655f",
+        "ja|2026-12-25T02:30:00Z": "382f882341df7b200f439bfc5970d20ae87644bd092942e460f1d0bf5dc30234",
         "zh|2026-09-12T14:30:00Z": "ab191ec233fa9bc6d44da560c78ddabb7f9a1b4c45ab0ae60c084a3342e20cc1",
         "zh|2026-11-20T23:59:59.999Z": "b9aa528d925d8d778002e70e0a7a2ec3140ff52577967b71e563cfbe13dc726c",
         "zh|2026-01-01T00:00:00Z": "0f2ee22d4e1ab1fd93d179d7f132b4ff9462e8562ee9673c4e571fb2d63af71c",
         "zh|2026-12-07T01:59:00Z": "ca640b0c04d17c83d39c4b00dd435f3246899c0829b5896c73b04b967a75b139",
-        "zh|2026-12-07T02:30:00Z": "62f5f153054a3502d5b9f8df3be11a87d7b0a5b7fe79fb0957d2cfaebd24608f",
-        "zh|2026-12-08T03:00:00Z": "fd4fd6dd873c87547ca3de3e2c487d03688617f38ecdfaef2cc9e0ac8e66750e",
-        "zh|2026-12-08T01:30:00Z": "a7dce4d66148922fd74a5b95559476a4e033c36908d0e8ecda811e65062063c2",
-        "zh|2026-12-14T01:30:00Z": "8ce26ba4cf7c2881c79111bf1653678a4846124e351e07528f93ef336635745b",
-        "zh|2026-12-25T02:30:00Z": "01ee3fe64b12eb6f50ca7882cf405bcc572c3ee5d39bfb9945cb164dfaf70b61"
+        "zh|2026-12-07T02:30:00Z": "a92513ac26dfd6736216a287f2ae549fedb3fe6fb181c2d8450aa33f18c883e3",
+        "zh|2026-12-08T03:00:00Z": "62100a9457b7b2dea153ac7b4e8d8ac2343b16feb93588ce0d4fbbcfd50b7cbe",
+        "zh|2026-12-08T01:30:00Z": "0a129bd9940f1577ef58aac31d16a1782636683487e73dd6c37bb2808129173a",
+        "zh|2026-12-14T01:30:00Z": "c89ebd4097841fef9db07506bd484f55406c5a78950033d25dfd667bd34cd723",
+        "zh|2026-12-25T02:30:00Z": "775111f8562b118e12b355d11140fe0953c1046c588dc85d74ec6e08daac98d3"
     }
 }

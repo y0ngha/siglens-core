@@ -30,14 +30,15 @@ import {
  * which rewrites the fixture from the CURRENT builder (review the diff: it is
  * exactly the prompt change). With the variable unset the test never writes.
  *
- * The overnight-session instants were added with the overnight states, so
- * their hashes are renders of the builder that introduced them; the three
- * older instants kept their hashes through that change.
+ * The instants from the overnight-session launch on were regenerated on 2026-12-30
+ * by the builder that added the US day market line. The instants before the launch
+ * print neither the overnight states nor that line, and kept their hashes through
+ * both changes.
  *
  * The prompt hashes were generated with this test tool set by the builder as it
  * was before the built-in tool set was deleted, so the deletion is shown not to
- * have moved a byte of the frame. The turn-context hashes are carried over
- * unchanged from the earlier 432-cell file.
+ * have moved a byte of the frame. They were regenerated on 2026-12-30 with the day
+ * market rule, the only frame change since.
  *
  * Matrix: 4 locales x guest/member x portfolio symbols present/absent x 14
  * availability sets (all test tools, each tool removed in turn, none) = 224
