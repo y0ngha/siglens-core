@@ -397,6 +397,33 @@ describe('candle-detection', () => {
                     })
                 ).toEqual(detectCandlePatternEntries(hammerBars));
             });
+
+            it('tweezers의 저가 허용 오차도 넘겨받은 ATR로 정한다 (0.1 ATR)', () => {
+                // 저가 차이 0.125: 가격의 0.2% 안이지만 0.1 ATR과 비교하면 ATR 1.25가 경계다
+                const bars: Bar[] = [
+                    ...makeTrendLead('decline', 101),
+                    makeBar(0, {
+                        open: 101,
+                        high: 101.25,
+                        low: 100.125,
+                        close: 100.5,
+                    }),
+                    makeBar(1, {
+                        open: 100.25,
+                        high: 101,
+                        low: 100,
+                        close: 100.75,
+                    }),
+                ];
+                const multiWith = (value: number): (string | null)[] =>
+                    detectCandlePatternEntries(bars, {
+                        atr: bars.map(() => value),
+                    })
+                        .filter(e => e.patternType === 'multi')
+                        .map(e => e.multiPattern);
+                expect(multiWith(1.25)).toEqual(['tweezers_bottom']);
+                expect(multiWith(1.2)).toEqual([]);
+            });
         });
     });
 

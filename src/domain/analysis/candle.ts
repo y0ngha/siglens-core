@@ -20,8 +20,15 @@ const SPINNING_TOP_BODY_RATIO = 0.4;
 const LONG_DAY_BODY_RATIO = 0.6;
 const BELT_HOLD_TAIL_RATIO = 0.1;
 const NEAR_PRICE_TOLERANCE = 0.002;
+const PRICE_LEVEL_MATCH_ATR = 0.1;
 const MIN_PRICE_DENOMINATOR = 1e-9;
 const IN_NECK_RATIO = 0.05;
+/**
+ * How far into the prior body an in-neck close may reach, as a share of that
+ * body. A textbook-shape bound ("closes slightly into the body"), not a
+ * measured one.
+ */
+const IN_NECK_MAX_BODY_SHARE = 0.25;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -50,6 +57,31 @@ const isNearPrice = (a: number, b: number): boolean =>
     Math.abs(a - b) /
         Math.max(Math.abs(a), Math.abs(b), MIN_PRICE_DENOMINATOR) <=
     NEAR_PRICE_TOLERANCE;
+
+/**
+ * @internal Whether two prices mark the same level: the lows (highs) of
+ * tweezers, and an on-neck close against the prior low.
+ *
+ * The gap must be within 0.2% of the price and, when `atr` is usable, within
+ * 0.1 ATR as well, so the smaller tolerance decides (both inclusive). The price
+ * tolerance alone is wider than any bar whose range is under 0.2% of its price,
+ * as short intraday bars can be. A missing, non-finite or non-positive `atr`
+ * leaves only the price tolerance.
+ *
+ * @param a - First price.
+ * @param b - Second price.
+ * @param atr - ATR at the bar before the pattern, if known.
+ */
+export function isPriceLevelMatch(
+    a: number,
+    b: number,
+    atr: number | null | undefined
+): boolean {
+    if (!isNearPrice(a, b)) return false;
+    if (typeof atr !== 'number' || !Number.isFinite(atr) || atr <= 0)
+        return true;
+    return Math.abs(a - b) <= PRICE_LEVEL_MATCH_ATR * atr;
+}
 
 // ─── Single Candle Pattern ────────────────────────────────────────────────────
 
@@ -149,7 +181,11 @@ export function detectCandlePattern(
 
 // ─── Multi Candle Pattern Helpers ─────────────────────────────────────────────
 
-function detect2CandlePattern(prev: Bar, curr: Bar): MultiCandlePattern | null {
+function detect2CandlePattern(
+    prev: Bar,
+    curr: Bar,
+    atrBeforePrev: number | null | undefined
+): MultiCandlePattern | null {
     const prevBull = isBullishBar(prev);
     const prevBear = isBearishBar(prev);
     const currBull = isBullishBar(curr);
@@ -220,15 +256,19 @@ function detect2CandlePattern(prev: Bar, curr: Bar): MultiCandlePattern | null {
         return 'bearish_counterattack_line';
 
     // Tweezers
-    if (isNearPrice(prev.low, curr.low) && prevBear) return 'tweezers_bottom';
-    if (isNearPrice(prev.high, curr.high) && prevBull) return 'tweezers_top';
+    if (prevBear && isPriceLevelMatch(prev.low, curr.low, atrBeforePrev))
+        return 'tweezers_bottom';
+    if (prevBull && isPriceLevelMatch(prev.high, curr.high, atrBeforePrev))
+        return 'tweezers_top';
 
     // On Neck / In Neck
     if (prevBear && prevLong && currBull && curr.open < prev.low) {
-        if (isNearPrice(curr.close, prev.low)) return 'on_neck';
+        if (isPriceLevelMatch(curr.close, prev.low, atrBeforePrev))
+            return 'on_neck';
         if (
             curr.close > prev.low &&
-            curr.close < prev.close * (1 + IN_NECK_RATIO)
+            curr.close < prev.close * (1 + IN_NECK_RATIO) &&
+            curr.close <= prev.close + IN_NECK_MAX_BODY_SHARE * bodySize(prev)
         )
             return 'in_neck';
     }
@@ -265,7 +305,7 @@ function detect3CandlePattern(
     const bLong = isLongBody(b);
     const cLong = isLongBody(c);
 
-    // Three White Soldiers
+    // Three White Soldiers — each bar opens inside the prior body and closes higher
     if (
         aBull &&
         bBull &&
@@ -276,11 +316,13 @@ function detect3CandlePattern(
         b.open > a.open &&
         b.open < a.close &&
         c.open > b.open &&
-        c.open < b.close
+        c.open < b.close &&
+        b.close > a.close &&
+        c.close > b.close
     )
         return 'three_white_soldiers';
 
-    // Three Black Crows
+    // Three Black Crows — each bar opens inside the prior body and closes lower
     if (
         aBear &&
         bBear &&
@@ -291,9 +333,34 @@ function detect3CandlePattern(
         b.open < a.open &&
         b.open > a.close &&
         c.open < b.open &&
-        c.open > b.close
+        c.open > b.close &&
+        b.close < a.close &&
+        c.close < b.close
     )
         return 'three_black_crows';
+
+    // Bullish Abandoned Baby — checked before the doji stars: a baby whose third
+    // bar closes past the first bar's midpoint also satisfies the star test.
+    if (
+        aBear &&
+        aLong &&
+        isDojiBar(b) &&
+        cBull &&
+        hasGapDown(a, b) &&
+        hasGapUp(b, c)
+    )
+        return 'bullish_abandoned_baby';
+
+    // Bearish Abandoned Baby
+    if (
+        aBull &&
+        aLong &&
+        isDojiBar(b) &&
+        cBear &&
+        hasGapUp(a, b) &&
+        hasGapDown(b, c)
+    )
+        return 'bearish_abandoned_baby';
 
     // Morning Star / Morning Doji Star
     if (
@@ -316,28 +383,6 @@ function detect3CandlePattern(
     ) {
         return isDojiBar(b) ? 'evening_doji_star' : 'evening_star';
     }
-
-    // Bullish Abandoned Baby
-    if (
-        aBear &&
-        aLong &&
-        isDojiBar(b) &&
-        cBull &&
-        hasGapDown(a, b) &&
-        hasGapUp(b, c)
-    )
-        return 'bullish_abandoned_baby';
-
-    // Bearish Abandoned Baby
-    if (
-        aBull &&
-        aLong &&
-        isDojiBar(b) &&
-        cBear &&
-        hasGapUp(a, b) &&
-        hasGapDown(b, c)
-    )
-        return 'bearish_abandoned_baby';
 
     // Three Inside Up
     if (
@@ -397,16 +442,18 @@ function detect3CandlePattern(
     if (isDojiBar(a) && isDojiBar(b) && isDojiBar(c) && hasGapUp(a, b) && cBear)
         return 'bearish_triple_star';
 
-    // Upside Gap Two Crows
+    // Upside Gap Two Crows — the second crow's body engulfs the first's and
+    // still closes above the first bar's close. Its colour is implied by the
+    // engulfing bounds, so it is not checked separately (same for the rabbits,
+    // whose first rabbit needs a real body: `isBullishBar` accepts a zero one).
     if (
         aBull &&
         aLong &&
         bBear &&
-        cBear &&
         bodyLow(b) > bodyHigh(a) &&
-        c.open <= b.open &&
-        c.close <= b.close &&
-        c.open > bodyHigh(a)
+        c.open > b.open &&
+        c.close < b.close &&
+        c.close > a.close
     )
         return 'upside_gap_two_crows';
 
@@ -414,16 +461,15 @@ function detect3CandlePattern(
     if (
         aBear &&
         aLong &&
-        bBull &&
-        cBull &&
+        b.close > b.open &&
         bodyHigh(b) < bodyLow(a) &&
-        c.open >= b.open &&
-        c.close >= b.close &&
-        c.open < bodyLow(a)
+        c.open < b.open &&
+        c.close > b.close &&
+        c.close < a.close
     )
         return 'downside_gap_two_rabbits';
 
-    // Advance Block
+    // Advance Block — closes still rise while the bodies shrink
     if (
         aBull &&
         bBull &&
@@ -432,7 +478,9 @@ function detect3CandlePattern(
         bodySize(b) < bodySize(a) &&
         bodySize(c) < bodySize(b) &&
         upperShadow(b) > upperShadow(a) &&
-        upperShadow(c) > upperShadow(b)
+        upperShadow(c) > upperShadow(b) &&
+        b.close > a.close &&
+        c.close > b.close
     )
         return 'advance_block';
 
@@ -685,9 +733,14 @@ function satisfiesContextRule(
 
 // ─── Multi Candle Pattern ─────────────────────────────────────────────────────
 
-/** Geometric match of the last `length` bars (no context rule applied). */
+/**
+ * Geometric match of the last `length` bars (no context rule applied). `atr` is
+ * aligned with `bars`; only the two-bar tweezers and on-neck read it, at the bar before the
+ * pattern's first bar, the same bar the context rule reads.
+ */
 function detectGeometry(
     bars: readonly Bar[],
+    atr: readonly (number | null)[],
     length: number
 ): MultiCandlePattern | null {
     const n = bars.length;
@@ -710,7 +763,7 @@ function detectGeometry(
         case 3:
             return detect3CandlePattern(bars[n - 3], bars[n - 2], bars[n - 1]);
         default:
-            return detect2CandlePattern(bars[n - 2], bars[n - 1]);
+            return detect2CandlePattern(bars[n - 2], bars[n - 1], atr[n - 3]);
     }
 }
 
@@ -736,6 +789,10 @@ const PATTERN_LENGTHS_LONGEST_FIRST = [5, 4, 3, 2] as const;
  * tried; there is no fallback to a lower-precedence label of the same length.
  * Returns `null` when nothing passes or when fewer than 2 bars are provided.
  *
+ * Tweezers lows (highs), and an on-neck close against the prior low, match
+ * within 0.2% of the price or 0.1 ATR, whichever is smaller, with the ATR read
+ * at the bar before the pattern.
+ *
  * @param bars - OHLCV bars sorted oldest-first, ending at the pattern's last
  *   bar. The pattern's bars and the 11 bars before them are read
  *   (the prior move), so fewer than 15 bars before the pattern's first
@@ -754,7 +811,7 @@ export function detectMultiCandlePattern(
     return PATTERN_LENGTHS_LONGEST_FIRST.reduce<MultiCandlePattern | null>(
         (found, length) => {
             if (found !== null || bars.length < length) return found;
-            const match = detectGeometry(bars, length);
+            const match = detectGeometry(bars, atr, length);
             return match !== null &&
                 satisfiesContextRule(match, bars, atr, length)
                 ? match
