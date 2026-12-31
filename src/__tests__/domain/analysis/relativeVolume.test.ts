@@ -250,6 +250,57 @@ describe('finishedBarVolume', () => {
             lastBarInProgress: false,
         });
     });
+
+    it('names the finished bar even when the history is too short for a ratio', () => {
+        expect(
+            finishedBarVolume(
+                series(TUESDAY, DAY, 20),
+                '1Day',
+                us('2026-12-22T21:00:00Z')
+            )
+        ).toEqual({ ratio: null, barTime: TUESDAY, lastBarInProgress: false });
+    });
+
+    it('ends an intraday bar at the close by default and after its own length with extended hours', () => {
+        const last = sec('2026-12-22T20:30:00Z');
+        const bars = series(last, HOUR);
+        const clock = us('2026-12-22T21:10:00Z');
+        const byDefault = finishedBarVolume(bars, '1Hour', clock);
+        expect(byDefault).toMatchObject({
+            barTime: last,
+            lastBarInProgress: false,
+        });
+        expect(byDefault.ratio).toBeCloseTo(LAST_BAR, 9);
+        expect(
+            finishedBarVolume(bars, '1Hour', clock, {
+                includesExtendedHours: true,
+            })
+        ).toEqual({
+            ratio: PREVIOUS_BAR,
+            barTime: last - HOUR,
+            lastBarInProgress: true,
+        });
+    });
+
+    it.each([
+        ['1Day', DAY, '2026-12-22T00:00:00Z'],
+        ['1Week', 7 * DAY, '2026-12-14T00:00:00Z'],
+    ] as const)(
+        'ignores the extended-hours option on %s bars',
+        (timeframe, step, stamp) => {
+            const last = sec(stamp);
+            // The close of the bar's last session, before its own length is over.
+            const now =
+                timeframe === '1Day'
+                    ? '2026-12-22T21:00:00Z'
+                    : '2026-12-18T21:00:00Z';
+            expect(
+                finishedBarVolume(series(last, step), timeframe, us(now), {
+                    includesExtendedHours: true,
+                })
+            ).toMatchObject({ barTime: last, lastBarInProgress: false });
+        }
+    );
 });
 
 describe('isLastBarFinished', () => {

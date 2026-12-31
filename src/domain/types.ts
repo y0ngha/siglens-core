@@ -6031,8 +6031,31 @@ export interface RsiDivergencePair {
     second: number;
 }
 
-/** @internal */
+/**
+ * Side of a regular RSI divergence: `'bullish'` is a lower price low on a higher RSI low,
+ * `'bearish'` a higher price high on a lower RSI high.
+ */
 export type RsiDivergenceKind = 'bullish' | 'bearish';
+
+/** One of the two swings of an {@link RsiDivergence}. */
+export interface RsiDivergenceSwing {
+    /** Unix seconds: the `time` of the swing's bar. */
+    time: number;
+    /** The bar's low for a bullish divergence, its high for a bearish one. */
+    price: number;
+    /** RSI at the swing's bar, unrounded. */
+    rsi: number;
+}
+
+/** A regular RSI divergence with the two swings it is read from. */
+export interface RsiDivergence {
+    /** Which side the divergence is on. */
+    kind: RsiDivergenceKind;
+    /** The earlier swing. */
+    first: RsiDivergenceSwing;
+    /** The later swing. */
+    second: RsiDivergenceSwing;
+}
 
 /** @internal {@link buildOverlayCandidates} output: the candidates plus the kinds whose builder threw. */
 export interface OverlayCandidateBuild {

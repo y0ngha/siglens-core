@@ -263,6 +263,11 @@ describe('browser public API exports', () => {
         expect(clientApi.instrumentNoticeOf({ kind: 'stock' })).toBeNull();
     });
 
+    it('keeps the finished-bar volume and RSI divergence functions server-only (API-1)', () => {
+        expect('finishedBarVolume' in clientApi).toBe(false);
+        expect('findRsiDivergences' in clientApi).toBe(false);
+    });
+
     it('exports fundamental / news / overall domain symbols for browser consumers', () => {
         // Runtime exports must be callable on the browser entry.
         expect(typeof AI_SYSTEM_PROMPT).toBe('string');

@@ -81,7 +81,7 @@ const ratioAt = (bars: readonly Bar[], index: number): number | null =>
  * stamped at the minute of the session close belongs to that session and is finished once
  * the session has closed. On a 24/7 session a daily bar is finished when its UTC day is over.
  * The function takes no extended-hours option: a bar that starts in the regular session
- * counts as finished at the close.
+ * counts as finished at the close. {@link finishedBarVolume} takes one, and also names the bar.
  *
  * @param bars - OHLCV bars, oldest first.
  * @param timeframe - Bar resolution; decides when a bar is finished.
@@ -97,19 +97,51 @@ export function computeRelativeVolume(
     return ratioAt(bars, lastFinishedIndex(bars, timeframe, clock, {}));
 }
 
-/** @internal The relative volume of the last finished bar, with the bar it was read from. */
+/** The relative volume of the last finished bar, with the bar it was read from. */
 export interface FinishedBarVolume {
-    /** See {@link computeRelativeVolume}. */
+    /**
+     * That bar's volume as a multiple of the mean of the 20 bars before it (`1.5` = 50% above
+     * normal). `null` with fewer than 21 finished bars, a non-finite volume among those 21, or
+     * an average of 0.
+     */
     readonly ratio: number | null;
     /** Unix seconds of the last finished bar; `null` when no loaded bar is finished. */
     readonly barTime: number | null;
-    /** Whether a newer bar is still forming after it. */
+    /** Whether the newest loaded bar is still forming; `false` when no bar is loaded. */
     readonly lastBarInProgress: boolean;
 }
 
 /**
- * @internal The {@link computeRelativeVolume} reading together with the time of the bar it
- * describes, for a prompt line that names its bar (DOM-13).
+ * The {@link computeRelativeVolume} reading together with the bar it describes and whether a
+ * newer bar is still forming.
+ *
+ * Use it wherever the multiple is shown or quoted: while the newest bar is filling, the multiple
+ * belongs to an earlier bar, and `barTime` says which one. When a bar is finished follows the
+ * rules of {@link computeRelativeVolume} (half days, holidays, 24/7 markets and closing-auction
+ * bars included), so `lastBarInProgress` also answers "is the last bar closed?" on its own,
+ * whatever the number of bars.
+ *
+ * @param bars - OHLCV bars, oldest first.
+ * @param timeframe - Bar resolution; decides when a bar is finished.
+ * @param clock - The listing's session schedule and the current instant.
+ * @param options - How the bars were loaded. Pass `{ includesExtendedHours: true }` when an
+ *   intraday series holds pre-market or after-hours bars: each bar is then finished only once its
+ *   own length is over, not at the regular close. Defaults to `false` when omitted, which reads
+ *   the same bar as {@link computeRelativeVolume}; daily and weekly bars ignore it.
+ * @returns `ratio` (a multiple, `null` when it cannot be computed), `barTime` (Unix **seconds**,
+ *   `null` when no bar is finished) and `lastBarInProgress`. `barTime` can be set while `ratio`
+ *   is `null`, as with a short history.
+ *
+ * @example
+ * ```ts
+ * const { ratio, barTime, lastBarInProgress } = finishedBarVolume(bars, '1Day', {
+ *     session: US_EQUITY_SESSION,
+ *     now: new Date(),
+ * });
+ * const describedAt = barTime === null ? null : new Date(barTime * 1000);
+ * ```
+ *
+ * @see computeRelativeVolume
  */
 export function finishedBarVolume(
     bars: readonly Bar[],

@@ -2,8 +2,10 @@ import type {
     Bar,
     BollingerResult,
     IndicatorResult,
+    RsiDivergence,
     RsiDivergenceKind,
     RsiDivergencePair,
+    RsiDivergenceSwing,
     Signal,
     Timeframe,
 } from '@/domain/types';
@@ -24,6 +26,12 @@ import {
 } from '@/domain/signals/constants';
 import { isIntraday } from '@/domain/constants/market';
 import { calculateMA } from '@/domain/indicators/ma';
+
+/** Output order of {@link findRsiDivergences}. */
+const RSI_DIVERGENCE_KINDS: readonly RsiDivergenceKind[] = [
+    'bullish',
+    'bearish',
+];
 
 function findPivots(
     values: number[],
@@ -152,6 +160,53 @@ export function findRegularDivergencePair(
         if (rsi2 >= rsi1) return null;
     }
     return { first: p1, second: p2 };
+}
+
+/**
+ * The regular RSI divergences on the chart now, each with the two swings it is read from.
+ *
+ * A kind is returned exactly when `detectSignals` reports `rsi_bullish_divergence` or
+ * `rsi_bearish_divergence` for the same bars and RSI. Only the last 20 bars are read, and of
+ * those only the two most recent swings on the kind's side: lows for bullish, highs for
+ * bearish. A swing is a bar whose low (or high) is strictly beyond that of the 2 bars on each
+ * side, and the later one must be within the last 5 bars before the newest bar. Hidden
+ * divergences and older pairs are not reported, and neither is a pair whose RSI is `null` at
+ * either swing.
+ *
+ * @param bars - OHLCV bars, oldest first.
+ * @param rsi - RSI(14) of the closes of the same `bars`: `calculateIndicators(bars).rsi`. One
+ *   value per bar at the same index, `null` during the warm-up. Do not trim, round or reorder it.
+ * @returns At most one divergence per kind, bullish before bearish; empty when there is none,
+ *   including with fewer than 20 bars.
+ *
+ * @example
+ * ```ts
+ * const { rsi } = calculateIndicators(bars);
+ * for (const { kind, first, second } of findRsiDivergences(bars, rsi)) {
+ *     console.log(kind, first.price, second.price, first.rsi, second.rsi);
+ * }
+ * ```
+ *
+ * @see calculateIndicators
+ * @see detectSignals
+ */
+export function findRsiDivergences(
+    bars: readonly Bar[],
+    rsi: readonly (number | null)[]
+): RsiDivergence[] {
+    return RSI_DIVERGENCE_KINDS.flatMap(kind => {
+        const pair = findRegularDivergencePair(bars, rsi, kind);
+        if (pair === null) return [];
+        const swingAt = (index: number): RsiDivergenceSwing => ({
+            time: bars[index].time,
+            price: kind === 'bullish' ? bars[index].low : bars[index].high,
+            // Non-null asserted: findRegularDivergencePair returns no pair with a null RSI.
+            rsi: rsi[index]!,
+        });
+        return [
+            { kind, first: swingAt(pair.first), second: swingAt(pair.second) },
+        ];
+    });
 }
 
 function detectRegularDivergence(

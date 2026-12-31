@@ -198,6 +198,14 @@ export type {
     IntradayTimeframe,
 } from './domain/constants/market';
 export { classifyTrend, detectSignals } from './domain/signals';
+// The two swings behind the `rsi_*_divergence` signals. Server entry only: the consumer is the
+// agent tool executor, no browser code reads it (docs/PUBLIC_API.md#API-1).
+export { findRsiDivergences } from './domain/signals/anticipation';
+export type {
+    RsiDivergence,
+    RsiDivergenceKind,
+    RsiDivergenceSwing,
+} from './domain/types';
 export { detectNewConfirmedSignals } from './domain/signals/newSignals';
 export {
     confirmedSignalTimeline,
@@ -461,7 +469,12 @@ export { instrumentNoticeOf } from './domain/analysis/instrumentContext';
 export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';
-export { computeRelativeVolume } from './domain/analysis/relativeVolume';
+export {
+    computeRelativeVolume,
+    finishedBarVolume,
+} from './domain/analysis/relativeVolume';
+export type { FinishedBarVolume } from './domain/analysis/relativeVolume';
+export type { BarEndOptions } from './domain/analysis/barEnd';
 export { computeIndicatorStateRuns } from './domain/analysis/indicatorStateRuns';
 export type {
     BollingerPosition,

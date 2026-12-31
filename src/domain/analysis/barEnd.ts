@@ -11,9 +11,12 @@ import {
 } from '@/domain/session';
 import type { Bar, MarketSessionSpec, Timeframe } from '@/domain/types';
 
-/** @internal How the bars of a series were loaded, for {@link barEndMs}. */
+/** How the bars of a series were loaded, which decides when an intraday bar is finished. */
 export interface BarEndOptions {
-    /** The series holds extended-hours bars, so an intraday bar ends only at its own end time, not at the regular close. */
+    /**
+     * The series holds extended-hours bars, so an intraday bar ends only at its own end time, not
+     * at the regular close. Defaults to `false` when omitted; daily and weekly bars ignore it.
+     */
     readonly includesExtendedHours?: boolean;
 }
 

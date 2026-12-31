@@ -3,6 +3,10 @@ import type {
     BacktestDistribution,
     BacktestRunData,
     BacktestTickerBaseline,
+    BarEndOptions,
+    FinishedBarVolume,
+    MarketReferenceClock,
+    RsiDivergence,
     MeasuredSignalBaseRate,
     MeasuredSignalHorizon,
     MeasuredSignalScope,
@@ -169,6 +173,28 @@ describe('public API exports', () => {
             'leveraged_etf'
         );
         expect(coreApi.instrumentNoticeOf({ kind: 'stock' })).toBeNull();
+    });
+
+    it('exports the finished-bar volume and the RSI divergence swings with their types', () => {
+        // 2026-12-22 is a U.S. trading day; 15:00Z is inside its regular session.
+        const clock: MarketReferenceClock = {
+            session: coreApi.US_EQUITY_SESSION,
+            now: new Date('2026-12-22T15:00:00Z'),
+        };
+        const options: BarEndOptions = { includesExtendedHours: false };
+        const volume: FinishedBarVolume = coreApi.finishedBarVolume(
+            [],
+            '1Day',
+            clock,
+            options
+        );
+        expect(volume).toEqual({
+            ratio: null,
+            barTime: null,
+            lastBarInProgress: false,
+        });
+        const divergences: RsiDivergence[] = coreApi.findRsiDivergences([], []);
+        expect(divergences).toEqual([]);
     });
 
     it('exports the MA-stack classifier from package entrypoint', () => {
@@ -731,6 +757,8 @@ describe('package entrypoint export presence (API-1)', () => {
         'validateKeyLevels',
         'computeMarketReference',
         'computeRelativeVolume',
+        'finishedBarVolume',
+        'findRsiDivergences',
         'computeIndicatorStateRuns',
         'instrumentNoticeOf',
         'krxTickSize',
