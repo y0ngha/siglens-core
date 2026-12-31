@@ -236,3 +236,5 @@ domain은 filesystem을 직접 읽지 않는다. `run*` 유스케이스(예: `ru
 - 인증, OAuth 플로우, 이메일 발송
 - 시세 프로바이더 HTTP 호출 (FMP, Alpaca 등) — `MarketDataProvider` 주입
 - 뉴스·재무·옵션·의회 거래·수급 등 외부 데이터 조회 — `domain/ports/`의 해당 provider port 주입
+- 기술적 분석의 맥락: 뉴스 이벤트(`marketEvents`, 캐시 키 컷 뒤의 `freshMarketEvents`), 실적 발표일(`earningsDates`),
+  상품 종류(`instrument`)는 consumer가 조회해 `runAnalysis` 옵션으로 넘긴다. core는 가져오지 않는다

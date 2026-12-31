@@ -244,6 +244,11 @@ describe('시간 상한이 프롬프트 소비자의 결과를 바꾸지 않는�
                 previousTradingStamp(latestStamp),
             ]) {
                 const bars = dailyBarsEndingAt(lastBarMs);
+                const chart = {
+                    bars,
+                    timeframe: '1Day' as const,
+                    session: US_EQUITY_SESSION,
+                };
                 for (let trial = 0; trial < 60; trial++) {
                     const random = makeRandom(nowIndex * 1000 + trial + 1);
                     // 첫 봉 직전부터 `now`까지 — 상한 밖(주말·야간) 이벤트가 섞인다.
@@ -271,9 +276,9 @@ describe('시간 상한이 프롬프트 소비자의 결과를 바꾸지 않는�
                         horizonCuts++;
                     }
 
-                    expect(selectMarketEvents(candidates, bars)).toEqual(
-                        selectMarketEvents(events, bars)
-                    );
+                    expect(
+                        selectMarketEvents(candidates, chart).onBars
+                    ).toEqual(selectMarketEvents(events, chart).onBars);
                     compared++;
 
                     // 워시아웃은 입력 순서의 첫 항목(`find`)을 돌려주는데, 상한 20개

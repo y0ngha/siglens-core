@@ -7,6 +7,7 @@ import type {
     AnalysisResponse,
     CandlePatternSummary,
     ChartDisplayType,
+    InstrumentNotice,
     PatternResult,
     PatternSummary,
     RawAnalysisResponse,
@@ -626,6 +627,12 @@ function normalizeTrendBasis(value: unknown): TrendBasis | undefined {
     return { slopeAtr, lookbackBars, emaPeriod };
 }
 
+const INSTRUMENT_NOTICES: readonly InstrumentNotice[] = [
+    'etf',
+    'leveraged_etf',
+    'inverse_etf',
+];
+
 function parseCachedPayload(raw: unknown): unknown {
     return typeof raw === 'string' ? extractJsonFromLlmResponse(raw) : raw;
 }
@@ -672,6 +679,10 @@ export function normalizeCachedAnalysisResponse(
         raw.higherTimeframe
     );
     const marketBackdrop = normalizeMarketBackdropReading(raw.marketBackdrop);
+    const instrumentNotice =
+        raw.instrumentNotice === null
+            ? null
+            : asOptionalEnum(raw.instrumentNotice, INSTRUMENT_NOTICES);
 
     return {
         summary: asString(raw.summary, EMPTY_ANALYSIS_FALLBACK_SUMMARY),
@@ -683,6 +694,7 @@ export function normalizeCachedAnalysisResponse(
         // result carries them. An invalid one is dropped, never coerced.
         ...(higherTimeframe !== undefined ? { higherTimeframe } : {}),
         ...(marketBackdrop !== undefined ? { marketBackdrop } : {}),
+        ...(instrumentNotice !== undefined ? { instrumentNotice } : {}),
         indicatorResults: compact(
             asArray(raw.indicatorResults).map(
                 normalizeCachedIndicatorGuideResult

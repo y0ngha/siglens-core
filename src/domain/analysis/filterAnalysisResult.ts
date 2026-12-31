@@ -291,6 +291,10 @@ export function filterAnalysisResult(
         ...(result.marketBackdrop !== undefined
             ? { marketBackdrop: allowDirection ? result.marketBackdrop : null }
             : {}),
+        // A warning about the product itself, not analysis content: every tier sees it.
+        ...(result.instrumentNotice !== undefined
+            ? { instrumentNotice: result.instrumentNotice }
+            : {}),
         indicatorResults: allowPartialDetail ? result.indicatorResults : null,
         riskLevel: allowPartialDetail ? result.riskLevel : null,
         keyLevels: allowPartialDetail ? result.keyLevels : null,

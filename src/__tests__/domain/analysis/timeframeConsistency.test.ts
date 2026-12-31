@@ -16,7 +16,10 @@ import {
     type HigherContextInput,
 } from '@/domain/analysis/higherTimeframe';
 import { SESSION_BLOCK_HEADER } from '@/domain/analysis/intradaySessionSection';
-import { buildAnalysisPrompt } from '@/domain/analysis/prompt';
+import {
+    buildAnalysisPrompt,
+    type BuildAnalysisPromptOptions,
+} from '@/domain/analysis/prompt';
 import {
     PROVIDER_TIMEFRAMES,
     TIMEFRAME_MINUTES,
@@ -83,6 +86,15 @@ interface RenderOptions {
     bars?: Bar[];
     includesExtendedHours?: boolean;
     assetClass?: 'equity' | 'crypto';
+    /** News, schedule and product inputs. */
+    context?: Pick<
+        BuildAnalysisPromptOptions,
+        | 'marketEvents'
+        | 'freshMarketEvents'
+        | 'earningsDates'
+        | 'instrument'
+        | 'now'
+    >;
 }
 
 function build(timeframe: Timeframe, options: RenderOptions = {}) {
@@ -96,6 +108,7 @@ function build(timeframe: Timeframe, options: RenderOptions = {}) {
         bars = barsOf(timeframe, now),
         includesExtendedHours,
         assetClass = 'equity',
+        context = {},
     } = options;
     const higherContext: HigherContextInput | undefined = higher
         ? {
@@ -127,6 +140,7 @@ function build(timeframe: Timeframe, options: RenderOptions = {}) {
             timeframe === '1Week' && clock && dailyBars ? DAILY : undefined,
         higherContext,
         includesExtendedHours,
+        ...context,
     });
 }
 
@@ -631,4 +645,66 @@ describe('## Loaded Window', () => {
             '## Loaded Window\n- No data available'
         );
     });
+});
+
+describe('news, schedule and fund context on every timeframe', () => {
+    /** Weeks after the bars, so every last bar has ended. */
+    const later = new Date('2027-01-04T15:00:00Z');
+    const eventAt = (publishedAt: Date) => ({
+        publishedAt,
+        category: 'regulation' as const,
+        sentiment: 'neutral' as const,
+        impact: 'medium' as const,
+        headline: 'Rule change',
+    });
+    const addedLines = (
+        timeframe: Timeframe,
+        context: RenderOptions['context']
+    ): string[] => {
+        const base = render(timeframe).split('\n');
+        const text = render(timeframe, { context: { now: later, ...context } });
+        expect(text).not.toMatch(/\bNaN\b|undefined|Infinity/);
+        return text.split('\n').filter(line => !base.includes(line));
+    };
+
+    it.each(TIMEFRAMES.map(timeframe => ({ timeframe })))(
+        '$timeframe: events and schedule only add their own lines',
+        ({ timeframe }) => {
+            const last = barsOf(timeframe, OPEN_NOW).at(-1)!;
+            expect(
+                addedLines(timeframe, {
+                    marketEvents: [eventAt(new Date(last.time * 1000))],
+                    freshMarketEvents: [
+                        eventAt(new Date('2027-01-02T10:30:00Z')),
+                    ],
+                    earningsDates: ['2027-01-05'],
+                })
+            ).toEqual([
+                expect.stringMatching(/^## Market Events \(/),
+                expect.stringMatching(
+                    /^- 0 bars ago \(.*\): regulation, neutral, medium impact — "Rule change"$/
+                ),
+                '### After the last bar (not in the bars above)',
+                '- 2027-01-02 10:30 UTC: regulation, neutral, medium impact — "Rule change"',
+                '## Company Schedule',
+                expect.stringMatching(
+                    /^- Earnings report: 2027-01-05 \(Tuesday\)/
+                ),
+            ]);
+        }
+    );
+
+    it.each(TIMEFRAMES.map(timeframe => ({ timeframe })))(
+        '$timeframe: a fund adds its line and no schedule',
+        ({ timeframe }) => {
+            expect(
+                addedLines(timeframe, {
+                    earningsDates: ['2027-01-05'],
+                    instrument: { kind: 'etf' },
+                })
+            ).toEqual([
+                expect.stringMatching(/^This is an exchange-traded fund: /),
+            ]);
+        }
+    );
 });

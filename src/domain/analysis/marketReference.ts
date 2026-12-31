@@ -70,7 +70,7 @@ import {
     volumeProfileRowsFor,
 } from '@/domain/indicators/volume-profile';
 import { VP_MIN_BARS } from '@/domain/indicators/constants';
-import { localSessionParts } from '@/domain/session';
+import { barEndMs } from '@/domain/analysis/barEnd';
 import { findLastIndex } from '@/domain/arrayCompat';
 import { maxOf, minOf } from '@/domain/extent';
 
@@ -141,20 +141,7 @@ export function isLastDailyBarFinished(
     if (clock === undefined || clock.session.kind === 'always-open') {
         return false;
     }
-    const { session, now } = clock;
-    const barDate = new Date(lastBar.time * MS_PER_SECOND);
-    const barKey =
-        barDate.getUTCFullYear() * DATE_KEY_YEAR_FACTOR +
-        (barDate.getUTCMonth() + 1) * DATE_KEY_MONTH_FACTOR +
-        barDate.getUTCDate();
-    const local = localSessionParts(now, session.timeZone);
-    const localKey =
-        local.year * DATE_KEY_YEAR_FACTOR +
-        local.month * DATE_KEY_MONTH_FACTOR +
-        local.day;
-    if (barKey !== localKey) return barKey < localKey;
-    const closeMinute = session.closeMinuteFor?.(now) ?? session.closeMinute;
-    return local.minutesOfDay >= closeMinute;
+    return clock.now.getTime() >= barEndMs(lastBar, '1Day', clock.session);
 }
 
 /**

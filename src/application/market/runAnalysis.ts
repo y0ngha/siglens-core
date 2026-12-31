@@ -27,6 +27,7 @@ import {
 } from '@/application/usage';
 import { normalizeCachedAnalysisResponse } from '@/domain/analysis/confidence';
 import { filterAnalysisResult } from '@/domain/analysis/filterAnalysisResult';
+import { cachedInstrumentNotice } from '@/domain/analysis/instrumentContext';
 import { isActiveModelId } from '@/domain/analysis/modelSpecs';
 import { priceQuoting } from '@/domain/analysis/promptFormat';
 import { checkPriceProvenance } from '@/domain/analysis/priceProvenance';
@@ -294,7 +295,8 @@ async function runAnalysisImpl(
 
     // Both cache-served paths (exact-key hit, overall's peek reuse) bill the
     // call as a usage-counted analysis and return through the same shaping.
-    // One helper keeps them from drifting apart.
+    // One helper keeps them from drifting apart. The product warning is the
+    // writer's own (see `cachedInstrumentNotice`).
     const serveCached = async (
         normalized: AnalysisResponse
     ): Promise<RunAnalysisResult | RunAnalysisForOverallResult> => {
@@ -303,7 +305,18 @@ async function runAnalysisImpl(
             effectiveModelId,
             usageOccurredAt
         );
-        return toCachedResult(normalized, skipFilter, tier, tierConfig);
+        return toCachedResult(
+            {
+                ...normalized,
+                instrumentNotice: cachedInstrumentNotice(
+                    normalized.instrumentNotice,
+                    options.instrument
+                ),
+            },
+            skipFilter,
+            tier,
+            tierConfig
+        );
     };
 
     if (usage !== undefined) {
@@ -347,7 +360,8 @@ async function runAnalysisImpl(
         inputs.eventsFingerprint,
         options.benchmark?.symbol,
         inputs.marketContextFingerprint,
-        options.includesExtendedHours
+        options.includesExtendedHours,
+        options.instrument?.kind
     );
 
     if (!force && cache !== null) {
@@ -378,7 +392,8 @@ async function runAnalysisImpl(
                     options.locale,
                     options.benchmark?.symbol,
                     inputs.marketContextFingerprint,
-                    options.includesExtendedHours
+                    options.includesExtendedHours,
+                    options.instrument?.kind
                 )
             );
             if (reused !== null) {
@@ -592,7 +607,8 @@ async function runAnalysisImpl(
                     options.locale,
                     options.benchmark?.symbol,
                     inputs.marketContextFingerprint,
-                    options.includesExtendedHours
+                    options.includesExtendedHours,
+                    options.instrument?.kind
                 ),
                 { ...result, skillsDegraded },
                 ttl

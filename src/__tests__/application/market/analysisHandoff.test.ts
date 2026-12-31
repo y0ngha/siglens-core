@@ -274,6 +274,23 @@ describe('analysis handoff', () => {
         expect(marketBackdrop).toBeDefined();
     });
 
+    it('carries the product warning of the instrument through the stored state', async () => {
+        const instrument = {
+            kind: 'leveraged_etf',
+            leverage: 3,
+            tracks: 'the Nasdaq-100',
+        } as const;
+        const { prompt, state } = await prepare({ instrument });
+        expect(prompt).toContain('It resets daily to 3× the daily move of');
+        const completed = completeAnalysisHandoff(state, ANSWER_TEXT);
+        if (completed.status !== 'done' || completed.kind !== 'technical')
+            throw new Error('expected done');
+        expect(completed.result.instrumentNotice).toBe('leveraged_etf');
+        expect(completed.unfilteredResult.instrumentNotice).toBe(
+            'leveraged_etf'
+        );
+    });
+
     it('calls no model and needs no AI key', async () => {
         await prepare();
         expect(mockCallAnalysisAi).not.toHaveBeenCalled();
@@ -479,6 +496,7 @@ describe('analysis handoff', () => {
             "computed": [
               "dataAsOf",
               "higherTimeframe",
+              "instrumentNotice",
               "marketBackdrop",
               "riskLevel",
               "trend",

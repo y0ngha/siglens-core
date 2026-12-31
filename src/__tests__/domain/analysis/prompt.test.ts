@@ -5439,7 +5439,7 @@ describe('prompt', () => {
 
         it('뉴스성 급락으로 판정이 보류되면 모델이 구간을 직접 잡고 기저율을 근거로 쓰지 않는다', () => {
             expect(result()).toContain(
-                'When the short-term sell-off block prints "Entry verdict (computed): none" because a company event landed in the last sessions, the drop is news-driven: place the zone yourself from the event and the chart, and do not cite the sell-off base rate as support.'
+                'When the short-term sell-off block prints "Entry verdict (computed): none" because a company event landed in the last sessions or after the last bar, treat the drop as news-driven: place the zone yourself from the event and the chart, and do not cite the sell-off base rate as support.'
             );
         });
 
@@ -6930,7 +6930,8 @@ describe('marketEvents (buildAnalysisPrompt)', () => {
         // value there would multiply the stored blobs.
         const result = build([marketEvent(5)]);
 
-        expect(result.stable).not.toContain('## Market Events');
+        // The guidelines name the section; its own heading opens with the symbol.
+        expect(result.stable).not.toContain('## Market Events (');
         expect(result.stable).toBe(build().stable);
     });
 

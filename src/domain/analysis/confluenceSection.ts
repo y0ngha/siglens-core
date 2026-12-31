@@ -2,7 +2,9 @@ import {
     eventCategoryLabel,
     isCompanyEarningsEvent,
 } from '@/domain/analysis/earningsEvents';
+import { barEndMs } from '@/domain/analysis/barEnd';
 import { NOT_FINAL_NOTE } from '@/domain/analysis/barProgress';
+import { instrumentNoticeOf } from '@/domain/analysis/instrumentContext';
 import { ANALYSIS_TREND_MIN_BARS } from '@/domain/analysis/analysisTrend';
 import {
     formatNullableNumber,
@@ -34,10 +36,14 @@ import {
     TREND_SLOPE_MIN_ATR,
 } from '@/domain/signals/constants';
 import type {
+    AnalysisInstrument,
     AnalysisTrendReading,
+    AssetClass,
     Bar,
+    CurrencyCode,
     MarketEvent,
     MarketReference,
+    MarketSessionSpec,
     NewsCategory,
     NewsImpact,
     PullbackEventCaveatInput,
@@ -277,15 +283,59 @@ const WASHOUT_NEWS_CATEGORIES: readonly NewsCategory[] = [
 ];
 const WASHOUT_NEWS_IMPACTS: readonly NewsImpact[] = ['high', 'medium'];
 
+/** Publish times, in epoch ms, that {@link newsDrivenWashoutEvent} reads. */
+interface WashoutNewsWindow {
+    readonly fromMs: number;
+    /** Exclusive. */
+    readonly toMs: number;
+}
+
+/** The third-last daily bar's stamp to a day past the last one; `null` without bars. */
+function lastSessionsWindow(bars: readonly Bar[]): WashoutNewsWindow | null {
+    const from = bars.at(-WASHOUT_NEWS_LOOKBACK_SESSIONS) ?? bars.at(0);
+    const last = bars.at(-1);
+    if (from === undefined || last === undefined) return null;
+    return { fromMs: from.time * 1000, toMs: last.time * 1000 + DAY_MS };
+}
+
+/**
+ * The window of the prompt's own gate: every event `## Market Events` puts on one of the last
+ * three bars or after the last bar. It starts where the fourth-last session closed, because news
+ * after that close belongs to the next bar, and has no end: the caller has already dropped
+ * events dated after the analysis instant. A series of three bars or fewer starts at its first
+ * bar; `null` without bars.
+ */
+function promptWashoutWindow(
+    bars: readonly Bar[],
+    session: MarketSessionSpec | undefined
+): WashoutNewsWindow | null {
+    const window = lastSessionsWindow(bars);
+    if (window === null) return null;
+    const before = bars.at(-WASHOUT_NEWS_LOOKBACK_SESSIONS - 1);
+    return {
+        fromMs:
+            before === undefined || session === undefined
+                ? window.fromMs
+                : Math.min(window.fromMs, barEndMs(before, '1Day', session)),
+        toMs: Number.POSITIVE_INFINITY,
+    };
+}
+
 /**
  * The company event that makes this washout a news-driven drop, or `null`.
  *
  * Why the verdict needs this: `WASHOUT_ENTRY_VERDICT` tells the model not to re-judge, so
  * without a gate it overrides the one case the measurement does not cover. In the A/B that
  * introduced the verdict, 3 of 23 "enter" days fell within 3 days of an earnings date (one
- * lost 9.6% on the MA5 exit). The window runs to a day past the last bar because a daily bar
- * is stamped at UTC midnight and an article from that session is published after it — the
- * `## Market Events` selection stops at the bar stamp and would miss it.
+ * lost 9.6% on the MA5 exit).
+ *
+ * The default window starts at the third-last bar's stamp and runs to a day past the last one,
+ * because a daily bar is stamped at UTC midnight and an article from that session is published
+ * after it. `computeRiskLevel` reads that window, and so does `pullbackEventCaveat` without a
+ * clock. The prompt passes a wider one ({@link promptWashoutWindow}) over `marketEvents` and
+ * `freshMarketEvents` together (`pullbackEventCaveat` with a clock passes the same), so an event
+ * of the kinds below that it prints on one of the last three bars or after the last bar holds
+ * the verdict back, which is the safe side.
  *
  * Bullish-labelled events are ignored: they do not explain a washout.
  *
@@ -299,18 +349,17 @@ const WASHOUT_NEWS_IMPACTS: readonly NewsImpact[] = ['high', 'medium'];
  * @param events - Market events for this symbol, any order.
  * @param bars - Daily bars, oldest first.
  * @param earningsDates - `YYYY-MM-DD` report dates of this company, past and upcoming.
+ * @param window - Publish times that count; the last three sessions when omitted.
  * @returns The first qualifying event, or `null` when the drop is not news-driven.
  */
 export function newsDrivenWashoutEvent(
     events: readonly MarketEvent[],
     bars: readonly Bar[],
-    earningsDates?: readonly string[]
+    earningsDates?: readonly string[],
+    window: WashoutNewsWindow | null = lastSessionsWindow(bars)
 ): MarketEvent | null {
-    const from = bars.at(-WASHOUT_NEWS_LOOKBACK_SESSIONS) ?? bars.at(0);
-    const last = bars.at(-1);
-    if (from === undefined || last === undefined) return null;
-    const fromMs = from.time * 1000;
-    const toMs = last.time * 1000 + DAY_MS;
+    if (window === null) return null;
+    const { fromMs, toMs } = window;
     return (
         events.find(event => {
             const at = event.publishedAt.getTime();
@@ -329,25 +378,47 @@ export function newsDrivenWashoutEvent(
     );
 }
 
+/** Where an event sits, for a sentence that names it. */
+const landedText = (afterLastBar: boolean): string =>
+    afterLastBar
+        ? 'after the last bar'
+        : `within the last ${WASHOUT_NEWS_LOOKBACK_SESSIONS} sessions`;
+
 /**
- * A short English caveat for a consumer to attach as `pullback.caveat` when a
- * company event landed within the last sessions, or `null` when none did. Uses the
- * same gate as the analysis prompt's suspended washout verdict, so the agent tool
- * and the analysis agree on when the sell-off base rate does not apply.
+ * A short English caveat for a consumer to attach as `pullback.caveat` when company news
+ * suspends the sell-off base rate, or `null` when none does.
  *
- * @param input - Market events, the company's report dates and the daily bars.
+ * - With `marketClock`: the check of the analysis prompt itself. It covers news from the close
+ *   before the third-last bar up to `marketClock.now`, after the last bar included (a weekend
+ *   guidance cut after a Friday sell-off), and ignores events dated after `now`. For the same
+ *   events, bars and report dates the caveat and the prompt's suspended verdict agree.
+ * - Without it: news from the third-last bar's stamp to a day past the last bar's stamp, so
+ *   weekend news after a Friday bar gives `null`.
+ *
+ * @param input - Market events, the company's report dates, the daily bars and, optionally, the
+ *   market clock.
  * @returns The caveat text, or `null` when no event is within the gate.
  */
 export function pullbackEventCaveat(
     input: PullbackEventCaveatInput
 ): string | null {
-    const event = newsDrivenWashoutEvent(
-        input.events,
-        input.bars,
-        input.earningsDates
-    );
-    if (event === null) return null;
-    return `A ${event.impact}-impact ${eventCategoryLabel(event, input.earningsDates)} event (${event.sentiment}, published ${event.publishedAt.toISOString().slice(0, 10)}) landed within the last ${WASHOUT_NEWS_LOOKBACK_SESSIONS} sessions. The sell-off base rate was measured without news-driven drops, so it may not apply to this drop.`;
+    const { events, bars, earningsDates, marketClock } = input;
+    const event =
+        marketClock === undefined
+            ? newsDrivenWashoutEvent(events, bars, earningsDates)
+            : newsDrivenWashoutEvent(
+                  events.filter(entry => entry.publishedAt <= marketClock.now),
+                  bars,
+                  earningsDates,
+                  promptWashoutWindow(bars, marketClock.session)
+              );
+    const last = bars.at(-1);
+    if (event === null || last === undefined) return null;
+    const afterLastBar =
+        marketClock !== undefined &&
+        event.publishedAt.getTime() >=
+            barEndMs(last, '1Day', marketClock.session);
+    return `A ${event.impact}-impact ${eventCategoryLabel(event, earningsDates)} event (${event.sentiment}, published ${event.publishedAt.toISOString().slice(0, 10)}) landed ${landedText(afterLastBar)}. The sell-off base rate was measured without news-driven drops, so it may not apply to this drop.`;
 }
 
 /**
@@ -368,14 +439,15 @@ const WASHOUT_ENTRY_VERDICT =
 
 /**
  * The suspended verdict names the event itself rather than pointing at `## Market Events`:
- * that section stops at the last bar's stamp and keeps at most a handful of events, so the
- * same-session article this gate exists to catch can be absent from it.
+ * that section keeps at most a handful of events, so the article this gate caught can be
+ * absent from it.
  */
 const washoutNewsVerdict = (
     event: MarketEvent,
-    earningsDates: readonly string[] | undefined
+    earningsDates: readonly string[] | undefined,
+    afterLastBar: boolean
 ): string =>
-    `Entry verdict (computed): none — a ${event.impact}-impact ${eventCategoryLabel(event, earningsDates)} event (${event.sentiment}, published ${event.publishedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC) landed within the last ${WASHOUT_NEWS_LOOKBACK_SESSIONS} sessions. The measured sell-off history does not cover news-driven drops, which were its largest failures. Place the entry zone yourself from the event and the chart (code sets entryRecommendation from where the close sits against it), and say that the sell-off base rate does not apply to this drop.`;
+    `Entry verdict (computed): none — a ${event.impact}-impact ${eventCategoryLabel(event, earningsDates)} event (${event.sentiment}, published ${event.publishedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC) landed ${landedText(afterLastBar)}. The measured sell-off history does not cover news-driven drops, which were its largest failures. Place the entry zone yourself from the event and the chart (code sets entryRecommendation from where the close sits against it), and say that the sell-off base rate does not apply to this drop.`;
 
 const PULLBACK_READING_TEXT: Record<PullbackReading, string> = {
     washoutInUptrend:
@@ -388,32 +460,86 @@ const PULLBACK_READING_TEXT: Record<PullbackReading, string> = {
 };
 
 /**
+ * @internal
+ *
+ * Which listings the measured sell-off sentences may describe (DOM-12). They were measured on
+ * U.S. large caps:
+ *
+ * - `us`: printed as they are.
+ * - `kr`, `fund` (an ETF or ETN with no daily multiple): printed with what they were measured on.
+ * - `none` (crypto, and a product that resets daily to a multiple, whose distance to MA200 does
+ *   not mean what it means on a stock): not printed, and neither is the entry verdict, which
+ *   rests on them.
+ */
+export type SellOffRateScope = 'us' | 'kr' | 'fund' | 'none';
+
+/** @internal The scope of a listing, from the asset class, quote currency and product the caller supplied. */
+export function sellOffRateScopeOf(
+    assetClass: AssetClass,
+    currency: CurrencyCode,
+    instrument: AnalysisInstrument | undefined
+): SellOffRateScope {
+    if (assetClass === 'crypto' || instrument?.kind === 'crypto') return 'none';
+    const notice = instrumentNoticeOf(instrument);
+    if (notice === 'leveraged_etf' || notice === 'inverse_etf') return 'none';
+    if (notice === 'etf') return 'fund';
+    return currency === 'KRW' ? 'kr' : 'us';
+}
+
+/** What the Measured line says about its own scope, per scope that prints one. */
+const MEASURED_SCOPE_NOTE: Readonly<
+    Record<Exclude<SellOffRateScope, 'none'>, string>
+> = {
+    us: '',
+    kr: ' These figures were measured on U.S. large caps, not on Korean stocks.',
+    fund: ' These figures were measured on U.S. large caps, not on funds or notes.',
+};
+
+/** @internal What the sell-off block needs besides the bars and the events. */
+export interface SellOffContext {
+    readonly rateScope: SellOffRateScope;
+    /** Session of the listing: it says which bar news after a close belongs to. */
+    readonly session?: MarketSessionSpec;
+}
+
+/**
  * Render the washout half of the block — daily charts only.
  *
  * The inputs precede the reading so the model can check the conclusion against the numbers. The
- * base rate is printed only for a reading that has one; `none` carries no claim.
+ * base rate is printed only for a reading that has one; `none` carries no claim. A `none` scope
+ * prints the values and the reading alone.
  */
 function formatPullback(
     snapshot: PullbackSnapshot,
     quoting: PriceQuoting,
     newsEvent: MarketEvent | null,
-    earningsDates: readonly string[] | undefined
+    earningsDates: readonly string[] | undefined,
+    rateScope: SellOffRateScope,
+    lastBarEndMs: number
 ): string[] {
+    const measuredExit =
+        rateScope === 'none'
+            ? ''
+            : ' — the measured sell-off is treated as resolved on the first daily close above it, or after about 10 trading days';
     const side = snapshot.close > snapshot.ma200 ? 'above' : 'at or below';
     const lines = [
         PULLBACK_HEADER,
         `Close ${formatQuotedPrice(snapshot.close, quoting)} vs MA200 ${formatQuotedPrice(snapshot.ma200, quoting)} (${formatNullableNumber(snapshot.closeVsMa200Pct)}%, ${side})`,
         `Williams %R(14): ${formatNullableNumber(snapshot.williamsR)} / RSI(2): ${formatNullableNumber(snapshot.rsi2)}`,
-        `Exit reference MA5: ${formatQuotedPrice(snapshot.ma5, quoting)} — the measured sell-off is treated as resolved on the first daily close above it, or after about 10 trading days`,
+        `Exit reference MA5: ${formatQuotedPrice(snapshot.ma5, quoting)}${measuredExit}`,
         `Reading: ${PULLBACK_READING_TEXT[snapshot.reading]}`,
     ];
-    if (snapshot.reading === 'none') return lines;
-    const measured = `Measured: ${PULLBACK_BASE_RATES[snapshot.reading]}`;
+    if (snapshot.reading === 'none' || rateScope === 'none') return lines;
+    const measured = `Measured: ${PULLBACK_BASE_RATES[snapshot.reading]}${MEASURED_SCOPE_NOTE[rateScope]}`;
     if (snapshot.reading !== 'washoutInUptrend') return [...lines, measured];
     const verdict =
         newsEvent === null
             ? WASHOUT_ENTRY_VERDICT
-            : washoutNewsVerdict(newsEvent, earningsDates);
+            : washoutNewsVerdict(
+                  newsEvent,
+                  earningsDates,
+                  newsEvent.publishedAt.getTime() >= lastBarEndMs
+              );
     return [...lines, verdict, measured];
 }
 
@@ -427,7 +553,8 @@ function formatPullbackSection(
     timeframe: Timeframe,
     quoting: PriceQuoting,
     events: readonly MarketEvent[],
-    earningsDates: readonly string[] | undefined
+    earningsDates: readonly string[] | undefined,
+    { rateScope, session }: SellOffContext
 ): string[] {
     if (timeframe !== '1Day') return [];
     const snapshot = evaluatePullback(bars);
@@ -435,8 +562,15 @@ function formatPullbackSection(
         ? formatPullback(
               snapshot,
               quoting,
-              newsDrivenWashoutEvent(events, bars, earningsDates),
-              earningsDates
+              newsDrivenWashoutEvent(
+                  events,
+                  bars,
+                  earningsDates,
+                  promptWashoutWindow(bars, session)
+              ),
+              earningsDates,
+              rateScope,
+              barEndMs(bars[bars.length - 1], '1Day', session)
           )
         : [
               PULLBACK_HEADER,
@@ -550,6 +684,10 @@ function formatTrendBlock(
  * bar is forming, and `intraBar.sessionBlock` is the `### Session (computed)` block
  * (`intradaySessionSection.ts`), printed after the context blocks. Its bars are this chart's
  * own, so it leaves the intro line alone. Omitted, neither changes a byte.
+ *
+ * `events` must hold none dated after the analysis instant: the sell-off block reads them up to
+ * their end. `sellOff.rateScope` decides whether that block prints its measured sentences (see
+ * {@link SellOffRateScope}); it defaults to `'us'`, the market they were measured on.
  */
 export function formatDeterministicMetricsSection(
     bars: readonly Bar[],
@@ -561,7 +699,8 @@ export function formatDeterministicMetricsSection(
     trend: AnalysisTrendReading | null,
     freshness?: SignalFreshness,
     contextBlocks: readonly string[] = [],
-    intraBar: IntraBarContext = { lastBarInProgress: false, sessionBlock: [] }
+    intraBar: IntraBarContext = { lastBarInProgress: false, sessionBlock: [] },
+    sellOff: SellOffContext = { rateScope: 'us' }
 ): string {
     const { min, expectedWeight } = CONFLUENCE_PARAMS_BY_TIMEFRAME[timeframe];
     // `exitMin` is deliberately not raised alongside `min` on the daily chart. Raising the
@@ -597,7 +736,8 @@ export function formatDeterministicMetricsSection(
         timeframe,
         quoting,
         events,
-        earningsDates
+        earningsDates,
+        sellOff
     );
     const spacing = formatStopTargetSpacing(
         reference,

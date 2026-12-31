@@ -1133,6 +1133,14 @@ describe('confidence', () => {
             expect(result.marketBackdrop).toEqual(marketBackdrop);
         });
 
+        it('instrumentNotice를 null까지 보존하고 모르는 값은 버린다', () => {
+            const read = (instrumentNotice: unknown) =>
+                normalizeCachedAnalysisResponse({ instrumentNotice });
+            expect(read('inverse_etf').instrumentNotice).toBe('inverse_etf');
+            expect(read(null).instrumentNotice).toBeNull();
+            expect('instrumentNotice' in read('fund')).toBe(false);
+        });
+
         it('깨진 higherTimeframe·marketBackdrop은 키 자체를 만들지 않는다 (보정 없이 버린다)', () => {
             const result = normalizeCachedAnalysisResponse({
                 higherTimeframe: { kind: 'weekly', trend: 'bullish' },

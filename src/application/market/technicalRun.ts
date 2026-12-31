@@ -12,6 +12,7 @@ import {
     higherTimeframeSeriesOf,
     type HigherContextInput,
 } from '@/domain/analysis/higherTimeframe';
+import { instrumentNoticeOf } from '@/domain/analysis/instrumentContext';
 import { marketEventHorizonMs } from '@/domain/analysis/marketEvents';
 import {
     DEFAULT_ANALYSIS_LOCALE,
@@ -35,6 +36,7 @@ import type {
     FearGreedSnapshot,
     HigherTimeframeReading,
     IndicatorGuideResult,
+    InstrumentNotice,
     MarketBackdropReading,
     MarketEvent,
     OverlayKind,
@@ -100,6 +102,8 @@ export interface TechnicalComputedFields {
     readonly marketBackdrop: MarketBackdropReading | null;
     /** `null` when the provider returned no bar. */
     readonly dataAsOf: AnalysisDataAsOf | null;
+    /** The product warning, from the caller's `instrument`. */
+    readonly instrumentNotice: InstrumentNotice | null;
 }
 
 /**
@@ -188,12 +192,12 @@ export function narrowTechnicalInputs(
     // 이벤트는 봉 없이 좁힌다 — 캐시 키가 봉 fetch보다 먼저 만들어져야 하기
     // 때문이다(이력과 같은 순서 제약). 봉 기준 절단은 프롬프트 렌더 단계의
     // `selectMarketEvents`가 맡는다. 다만 봉이 없어도 정할 수 있는 시간 상한은
-    // 여기서 건다 — 이미 있는 봉의 마지막 시각 이후에 발행된 이벤트(주말·휴장일
-    // 뉴스, 다음 UTC 날짜 경계 뒤 뉴스)는 프롬프트가 읽을 수 없는데도 키만 바꿔
-    // 같은 프롬프트로 LLM을 다시 돌리게 한다. 컷을 1단계 안에서 하므로 키와
-    // 프롬프트는 같은 후보를 본다. 평일 장 시작 전 뉴스는 일부러 자르지 않는다 —
+    // 여기서 건다 — 있을 수 있는 마지막 봉 이후에 발행된 이벤트(주말·휴장일 뉴스,
+    // 다음 UTC 날짜 경계 뒤 뉴스)가 키를 바꿔 LLM을 다시 돌리게 하지 않으려는
+    // 것이다. 컷은 키에 접히는 후보에만 걸린다. 그런 뉴스도 `freshMarketEvents`로
+    // 들어오면 키 밖에서 `### After the last bar`에 실린다. 평일 장 시작 전 뉴스는 일부러 자르지 않는다 —
     // 소비자가 실시간 시세로 오늘 봉을 덧붙이므로 장 전 마지막 봉이 오늘일 수
-    // 있고, `openMinute`로 조이면 상한이 낮아져 오래된 캐시가 남는다.
+    // 있고, `openMinute`로 조이면 상한이 낮아져 그 봉의 이벤트가 후보에서 빠진다.
     const {
         candidates: marketEventCandidates,
         fingerprint: eventsFingerprint,
@@ -347,6 +351,11 @@ export async function assembleTechnicalRun(
         locale,
         priorAnalyses: priorAnalysisCandidates,
         marketEvents: marketEventCandidates,
+        // Rendered as they are at this generation and never fingerprinted: they came after
+        // the consumer's key cut, so folding them in would undo that cut.
+        freshMarketEvents: options.freshMarketEvents,
+        instrument: options.instrument,
+        now,
         currency: options.currency,
         krxTick: options.krxTickTable,
         earningsDates: options.earningsDates,
@@ -469,6 +478,7 @@ export async function assembleTechnicalRun(
                     lastBar === undefined
                         ? null
                         : { barTime: lastBar.time, close: lastBar.close },
+                instrumentNotice: instrumentNoticeOf(options.instrument),
             },
         },
     };
@@ -488,8 +498,14 @@ export function completeTechnicalRun(
         postProcessRawAnalysis({ rawResult, ...postProcess });
     const completedAt = new Date();
     const emptyFallback = isFallbackAnalysis(reconciled);
-    const { riskLevel, trend, higherTimeframe, marketBackdrop, dataAsOf } =
-        computed;
+    const {
+        riskLevel,
+        trend,
+        higherTimeframe,
+        marketBackdrop,
+        dataAsOf,
+        instrumentNotice,
+    } = computed;
     const result: AnalysisResponse = {
         ...reconciled,
         // Overwrites the model's value when the trend was measurable.
@@ -504,6 +520,7 @@ export function completeTechnicalRun(
             ? { marketBackdrop }
             : {}),
         riskLevel,
+        instrumentNotice,
         trendlines: resolvedOverlays.trendlines,
         chartOverlays: resolvedOverlays.chartOverlays,
         analyzedAt: completedAt.toISOString(),

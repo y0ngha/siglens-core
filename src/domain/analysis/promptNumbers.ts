@@ -221,6 +221,12 @@ export function computedPromptText(dynamic: string): string {
     return kept.out.join('\n');
 }
 
+/**
+ * The quoted headline that ends a `## Market Events` line. It is an article's own text: a price
+ * target it names was not computed here, so a plan price copied from it stays ungrounded.
+ */
+const EVENT_HEADLINE = /( impact) — ".*"$/gm;
+
 /** ISO dates (`2026-11-20`, `2026-11`), clock times (`09:30`, `09:30:15`) and slash dates. */
 const DATE_OR_TIME =
     /\d{4}-\d{1,2}(?:-\d{1,2})?|\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?|\d{1,4}\/\d{1,2}(?:\/\d{1,4})?/g;
@@ -241,7 +247,8 @@ function isNegated(text: string, index: number): boolean {
  *
  * The numbers of the prompt a model price can legitimately be copied from: numeric tokens
  * of the computed sections ({@link computedPromptText}) that are not part of a date or a
- * time, are not written as a percentage and are not negative. Unique by
+ * time or of an event's quoted headline, are not written as a percentage and are not
+ * negative. Unique by
  * `(value, decimals)`, like {@link extractPromptNumbers}.
  *
  * Without these exclusions a KRW price (0 decimals, so every integer token counts) is
@@ -250,9 +257,9 @@ function isNegated(text: string, index: number): boolean {
 export function extractGroundingNumbers(
     dynamic: string
 ): readonly PromptNumber[] {
-    const text = computedPromptText(dynamic).replace(DATE_OR_TIME, match =>
-        ' '.repeat(match.length)
-    );
+    const text = computedPromptText(dynamic)
+        .replace(EVENT_HEADLINE, '$1')
+        .replace(DATE_OR_TIME, match => ' '.repeat(match.length));
     const tokens = [...text.matchAll(promptNumberPattern())]
         .filter(
             match =>

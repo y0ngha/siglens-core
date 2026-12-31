@@ -1054,3 +1054,26 @@ describe('filterAnalysisResult prose masking', () => {
         expect(result.summary).toBe(analysis.summary);
     });
 });
+
+describe('instrumentNotice', () => {
+    it.each(['leveraged_etf', null] as const)(
+        'reaches the free tier as it is (%s)',
+        instrumentNotice => {
+            const { result } = filterAnalysisResult(
+                makeAnalysisResponse({ instrumentNotice }),
+                'free',
+                restrictedConfig
+            );
+            expect(result.instrumentNotice).toBe(instrumentNotice);
+        }
+    );
+
+    it('has no key when the source has none', () => {
+        const { result } = filterAnalysisResult(
+            makeAnalysisResponse(),
+            'free',
+            restrictedConfig
+        );
+        expect('instrumentNotice' in result).toBe(false);
+    });
+});
