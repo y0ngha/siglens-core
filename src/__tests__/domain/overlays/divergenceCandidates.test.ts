@@ -95,4 +95,66 @@ describe('buildDivergenceCandidates', () => {
         expect(c.segments[1].from.price).toBe(70);
         expect(c.segments[1].to.price).toBe(60);
     });
+
+    it('pins the whole bullish candidate', () => {
+        const { bars, rsi } = bullishSetup();
+        expect(buildDivergenceCandidates(bars, rsi, FMT)).toEqual([
+            {
+                id: 'div:rsi_bullish:1015',
+                kind: 'divergence',
+                skill: 'divergence',
+                promptLine:
+                    'RSI bullish divergence: price 1970-01-01 105.00 → 1970-01-01 103.00, RSI 25.0 → 32.0',
+                segments: [
+                    {
+                        from: { time: 1004, price: 105 },
+                        to: { time: 1015, price: 103 },
+                        role: 'price',
+                        style: 'solid',
+                        pane: 'price',
+                    },
+                    {
+                        from: { time: 1004, price: 25 },
+                        to: { time: 1015, price: 32 },
+                        role: 'rsi',
+                        style: 'solid',
+                        pane: 'rsi',
+                    },
+                ],
+                levels: [],
+                labels: [],
+            },
+        ]);
+    });
+
+    it('pins the whole bearish candidate', () => {
+        const { bars, rsi } = bearishSetup();
+        expect(buildDivergenceCandidates(bars, rsi, FMT)).toEqual([
+            {
+                id: 'div:rsi_bearish:1015',
+                kind: 'divergence',
+                skill: 'divergence',
+                promptLine:
+                    'RSI bearish divergence: price 1970-01-01 95.00 → 1970-01-01 97.00, RSI 70.0 → 60.0',
+                segments: [
+                    {
+                        from: { time: 1004, price: 95 },
+                        to: { time: 1015, price: 97 },
+                        role: 'price',
+                        style: 'solid',
+                        pane: 'price',
+                    },
+                    {
+                        from: { time: 1004, price: 70 },
+                        to: { time: 1015, price: 60 },
+                        role: 'rsi',
+                        style: 'solid',
+                        pane: 'rsi',
+                    },
+                ],
+                levels: [],
+                labels: [],
+            },
+        ]);
+    });
 });
