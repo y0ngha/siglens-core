@@ -959,6 +959,7 @@ export type {
 } from './domain/expectations/types';
 export {
     AGENT_FOLLOW_UP_MARKER,
+    dropRepeatedFollowUps,
     formatAgentFollowUpLine,
     splitAgentFollowUps,
     stripAgentFollowUpMarker,

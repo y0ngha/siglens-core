@@ -779,6 +779,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'stripAgentFollowUpMarker',
         'visibleAgentAnswerLineLength',
         'formatAgentFollowUpLine',
+        'dropRepeatedFollowUps',
         'buildAgentSystemPrompt',
         'buildAgentTurnContext',
         'composeAgentUserMessage',
