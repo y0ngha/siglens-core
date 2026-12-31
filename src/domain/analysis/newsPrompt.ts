@@ -33,7 +33,7 @@ import {
     parseCalendarDate,
 } from './promptFormat';
 import { MS_PER_HOUR } from '@/domain/constants/time';
-import { leadingSentences } from './finishedSentences';
+import { leadingSentences } from '@/domain/analysis/finishedSentences';
 import { citationMarker } from './newsCitations';
 
 /**

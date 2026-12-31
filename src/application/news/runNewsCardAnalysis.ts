@@ -152,12 +152,15 @@ export async function runNewsCardAnalysis(
      * in-flight 키에 로케일이 들어가야 한다. 같은 카드에 언어가 다른 동시
      * 요청이 오면 하나로 합쳐져 늦게 부른 쪽이 **요청하지 않은 언어**를 받는다.
      * 캐시 키와 같은 규약이라 ko는 접미가 없다.
+     *
+     * 원문이 출력 언어와 같은지도 키에 넣는다. 그 판정이 프롬프트와 스키마를
+     * 고르기 때문이다. 두 피드가 같은 id를 `sourceLanguage`가 있는 채로, 없는
+     * 채로 넘길 수 있다.
      */
-    // The same-language decision selects the prompt and the schema, so it is in the key too:
-    // two feeds may hand over one id with and without `sourceLanguage`.
     const isSameLanguage = isInOutputLanguage(item, locale);
+    const sameLanguageSuffix = isSameLanguage ? ':same-language' : '';
     const inFlightKey = resolveInFlightKey(
-        `news-card:${item.id}${localeKeySuffixFor(locale)}${isSameLanguage ? ':same-language' : ''}`,
+        `news-card:${item.id}${localeKeySuffixFor(locale)}${sameLanguageSuffix}`,
         options.keyPolicy,
         options.userApiKey
     );
