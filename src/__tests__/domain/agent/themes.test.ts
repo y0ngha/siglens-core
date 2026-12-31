@@ -19,6 +19,33 @@ describe('AGENT_THEMES', () => {
         }
     });
 
+    // 소비자의 도구 스키마 enum이 이 목록이라 순서가 곧 계약이다: 새 테마는 뒤에만 붙인다.
+    it('기존 id의 순서를 유지하고 새 테마를 뒤에 붙인다', () => {
+        expect(AGENT_THEME_IDS).toEqual([
+            'quantum',
+            'neocloud',
+            'ai_semis',
+            'nuclear',
+            'space',
+            'crypto_stocks',
+            'ev',
+            'kr_semis',
+            'kr_battery',
+            'kr_defense',
+            'kr_shipbuilding',
+            'kr_robot',
+            'kr_bio',
+            'kr_auto',
+            'kr_finance',
+            'kr_power',
+            'kr_entertainment',
+            'kr_cosmetics',
+            'kr_game',
+            'cybersecurity',
+            'big_tech',
+        ]);
+    });
+
     it('findAgentTheme은 id로 찾고 없으면 undefined', () => {
         expect(findAgentTheme('quantum')?.symbols).toContain('IONQ');
         expect(findAgentTheme('nope')).toBeUndefined();

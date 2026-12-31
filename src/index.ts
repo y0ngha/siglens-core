@@ -721,6 +721,27 @@ export type {
     EarningsReaction,
     EarningsReactionOptions,
 } from './domain/agent/barStats';
+// Server entry only: the intraday session statistics run in the agent tool executor, never in a browser bundle.
+export {
+    SESSION_WINDOW_SESSIONS,
+    computeSessionWindowStats,
+    summarizeIntradaySessions,
+} from './domain/agent/intradaySessions';
+export type {
+    IntradaySessionSummary,
+    IntradaySessionsOptions,
+    SessionWindowComparison,
+    SessionWindowDay,
+    SessionWindowOptions,
+    SessionWindowStats,
+} from './domain/agent/intradaySessions';
+// Server entry only: the reading shares `indicatorState`, which uses ES2023 array methods.
+export { readMaAlignment } from './domain/analysis/cycleReadings';
+export type {
+    MaAlignment,
+    MaAlignmentReading,
+    MaCycleLineName,
+} from './domain/types';
 export {
     computePriceStats,
     priceStatsEarliestDate,
@@ -1606,6 +1627,7 @@ export type {
     HigherTimeframeKind,
     TrendAlignment,
     HigherTimeframeReading,
+    HourlyTimeframeReading,
     MarketBackdropSessions,
     MarketBackdropChange,
     MarketBackdropReading,

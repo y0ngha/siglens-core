@@ -265,6 +265,11 @@ export interface SubmitAnalysisOptions
      * of the `:hist=` fingerprint until that session's entry expires. Pass the
      * same spec to {@link analysisHistoryQuery} so the SQL bound agrees.
      *
+     * In a technical prompt it is also what proves the last bar is still forming (that bar is
+     * then tagged and its volume called partial), and it brings the session block on `5Min` to
+     * `1Hour` charts of a scheduled market and the hourly reading on `5Min` to `30Min` charts
+     * (also when the daily fetch failed).
+     *
      * Omitting it keeps the previous lifetime and an unbounded events key
      * exactly (backward compatible). The spec itself is deliberately NOT folded
      * into the cache key: it is a fixed property of a symbol, and folding it in

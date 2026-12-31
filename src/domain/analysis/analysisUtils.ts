@@ -14,7 +14,7 @@ export const isUsablePrice = (price: number): boolean =>
  *
  * Providers return placeholder bars: Yahoo KRX daily data carried rows like
  * `O:0 H:0 L:0 C:285000 V:0` (seen on 2026-09-08/09 for every large-cap), which
- * made `Period Low` 0 and printed `Current vs Low: Infinity%`, and dragged every
+ * made the window low 0 and printed `Current vs Low: Infinity%`, and dragged every
  * low-based indicator toward zero. A bar with a non-positive or non-finite price
  * is not a trade, so it is dropped rather than repaired.
  *

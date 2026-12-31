@@ -7,9 +7,29 @@ import {
 } from './outputLocale';
 import type { KrxTickTable } from '@/domain/analysis/krxTick';
 import type { HigherContextInput } from '@/domain/analysis/higherTimeframe';
-import type { MarketReferenceClock } from '@/domain/analysis/marketReference';
-import { TIMEFRAME_MINUTES } from '@/domain/constants/market';
-import { DAYS_PER_WEEK, MS_PER_SECOND } from '@/domain/constants/time';
+import {
+    BAR_IN_PROGRESS_CONTEXT,
+    BAR_IN_PROGRESS_TAG,
+    NOT_FINAL_NOTE,
+    UNFINISHED_BAR_RULE,
+} from '@/domain/analysis/barProgress';
+import { computeIntradaySession } from '@/domain/analysis/intradaySession';
+import { formatIntradaySessionBlock } from '@/domain/analysis/intradaySessionSection';
+import {
+    fiftyTwoWeekRange,
+    loadedWindowSpan,
+} from '@/domain/analysis/loadedWindow';
+import type {
+    MarketReferenceClock,
+    SessionKey,
+} from '@/domain/analysis/marketReference';
+import { finishedBarVolume } from '@/domain/analysis/relativeVolume';
+import { isDailyOrLonger, TIMEFRAME_MINUTES } from '@/domain/constants/market';
+import {
+    DAYS_PER_WEEK,
+    MINUTES_PER_HOUR,
+    MS_PER_SECOND,
+} from '@/domain/constants/time';
 import {
     ATR_DEFAULT_PERIOD,
     CCI_DEFAULT_PERIOD,
@@ -149,6 +169,8 @@ import { computeAnalysisTrend } from '@/domain/analysis/analysisTrend';
 import { formatDeterministicMetricsSection } from '@/domain/analysis/confluenceSection';
 import {
     computeHigherTimeframe,
+    computeHourlyReading,
+    EMPTY_DAILY_SERIES,
     computeMarketBackdrop,
 } from '@/domain/analysis/higherTimeframe';
 import {
@@ -182,10 +204,11 @@ import { buildOverlayCandidates } from '@/domain/overlays/buildOverlayCandidates
 import {
     computeMarketReference,
     formatFibRatio,
+    sessionKeyFor,
 } from '@/domain/analysis/marketReference';
 import { WIDE_STRUCTURE_MIN_ATR_DISTANCE } from '@/domain/analysis/marketReferenceConstants';
 import { selectWideStructureLevels } from '@/domain/analysis/wideStructureLevels';
-import { lastOf } from '@/domain/analysis/analysisUtils';
+import { isUsablePrice, lastOf } from '@/domain/analysis/analysisUtils';
 import { formatFearGreedSection } from '@/domain/analysis/fearGreedSection';
 import { formatMarketEventsSection } from '@/domain/analysis/marketEventsSection';
 import {
@@ -198,6 +221,7 @@ import { formatPriorAnalysisSection } from '@/domain/analysis/priorAnalysisSecti
 import {
     differenceDecimalPlaces,
     equityListingContext,
+    formatBarDate,
     formatBarDateTime,
     formatNullableNumber,
     formatQuotedPrice,
@@ -279,6 +303,14 @@ const SMC_MAX_SWING_POINTS = 5;
 export const EXTENDED_HOURS_CONTEXT =
     'Session coverage: these bars include extended hours. Intraday bars cover pre-market and after-hours trading, and the latest daily or weekly bar is priced at the latest extended-hours trade. Extended-hours volume is normally far below the regular session, so do not read a thin extended-hours bar as fading interest, and do not call an extended-hours price an official close.';
 
+/** The weekly line's last clause when nothing proves the progress of the last bar. */
+const WEEKLY_LAST_BAR_UNKNOWN =
+    'the last bar may be the current, unfinished week (it is stated when the last row of ## Recent Bar Data carries a week-in-progress tag; no tag means its progress is unknown).';
+
+/** What the daily line says a bar is, and what it must say while the last one is not a full session yet (DOM-9). */
+const DAILY_BAR_IS_SESSION = 'each bar is one full session';
+const FINISHED_DAILY_BAR_IS_SESSION = 'each finished bar is one full session';
+
 /**
  * One line per timeframe, printed under `Timeframe interpretation:`. Each line says what the
  * bars are and what a reading on them spans, and nothing about how reliable a signal is:
@@ -296,9 +328,33 @@ const TIMEFRAME_CONTEXT: Record<Timeframe, string> = {
         'Hourly chart of 1-hour bars. A divergence or pattern completion here spans many hours of trading.',
     '4Hour':
         'Swing chart of 4-hour bars. A trend on it spans multiple days; divergences and breakouts are read over several days.',
-    '1Day': 'Daily chart of daily bars: each bar is one full session, so intraday noise is already folded into the bar. Overbought/oversold readings, divergences, and pattern completions are read over days to weeks.',
-    '1Week':
-        'Weekly chart built by SIGLENS from daily bars: each bar is one ISO week (Monday start). Readings describe a multi-week to multi-month picture; the last bar may be the current, unfinished week (it is stated when the last row of ## Recent Bar Data carries a week-in-progress tag; no tag means its progress is unknown).',
+    '1Day': `Daily chart of daily bars: ${DAILY_BAR_IS_SESSION}, so intraday noise is already folded into the bar. Overbought/oversold readings, divergences, and pattern completions are read over days to weeks.`,
+    '1Week': `Weekly chart built by SIGLENS from daily bars: each bar is one ISO week (Monday start). Readings describe a multi-week to multi-month picture; ${WEEKLY_LAST_BAR_UNKNOWN}`,
+};
+
+/** What marks the last row of `## Recent Bar Data`; `none` = finished, `unknown` = no market clock. */
+type LastBarMark = 'bar' | 'week' | 'none' | 'unknown';
+
+/** What the weekly line says about its last bar: it names the tag this prompt prints, if any (DOM-15). */
+const WEEKLY_LAST_BAR: Record<LastBarMark, string> = {
+    bar: 'the last bar is the current, unfinished week (the last row of ## Recent Bar Data carries a bar-in-progress tag).',
+    week: 'the last bar is the current, unfinished week (the last row of ## Recent Bar Data carries a week-in-progress tag).',
+    none: 'the last bar is a finished week.',
+    unknown: WEEKLY_LAST_BAR_UNKNOWN,
+};
+
+/**
+ * The `Timeframe interpretation:` text. While the last bar carries a tag it points at that tag,
+ * and the daily line no longer calls every bar a full session. `unknown` leaves the text as is.
+ */
+const timeframeContext = (timeframe: Timeframe, mark: LastBarMark): string => {
+    const text = TIMEFRAME_CONTEXT[timeframe];
+    if (timeframe === '1Week') {
+        return text.replace(WEEKLY_LAST_BAR_UNKNOWN, WEEKLY_LAST_BAR[mark]);
+    }
+    return mark === 'bar'
+        ? `${text.replace(DAILY_BAR_IS_SESSION, FINISHED_DAILY_BAR_IS_SESSION)} ${BAR_IN_PROGRESS_CONTEXT}`
+        : text;
 };
 
 interface PromptCandlePatternEntry {
@@ -342,7 +398,11 @@ const shareOf = (part: number, total: number): number | null =>
         ? (part / total) * PERCENTAGE_FACTOR
         : null;
 
-const formatMarketSection = (bars: Bar[], quoting: PriceQuoting): string => {
+const formatMarketSection = (
+    bars: Bar[],
+    quoting: PriceQuoting,
+    lastBarInProgress: boolean
+): string => {
     if (bars.length === 0) {
         return [
             '## Analysis Snapshot',
@@ -361,12 +421,19 @@ const formatMarketSection = (bars: Bar[], quoting: PriceQuoting): string => {
         '## Analysis Snapshot',
         `- Snapshot Price (price captured at analysis time; not a live quote): ${formatQuotedPrice(last.close, quoting)}`,
         `- Price Change %: ${changeRate}`,
-        `- Volume: ${formatVolume(last.volume)}`,
+        `- Volume: ${formatVolume(last.volume)}${lastBarInProgress ? ' (bar in progress: partial)' : ''}`,
     ].join('\n');
 };
 
+/** `15.26% below` / `173.22% above`: a close against an extreme, or `N/A`. */
+const distanceFrom = (close: number, extreme: number): string => {
+    const pct = percentOf(Math.abs(close - extreme), extreme);
+    if (pct === 'N/A' || !Number.isFinite(close)) return 'N/A';
+    return `${pct} ${close >= extreme ? 'above' : 'below'}`;
+};
+
 /**
- * @internal `15.26% below the period high` / `173.22% above the period low`, or `N/A`.
+ * @internal `15.26% below the window high` / `173.22% above the window low`, or `N/A`.
  * Written as a distance, not a ratio: the old `Current vs Low: 273.22%` (price
  * is 273% *of* the low) was quoted as "273% 상승" when the move was +173%
  * (NVDA, 2026-10-02 A/B).
@@ -376,23 +443,63 @@ export const distanceFromExtreme = (
     extreme: number,
     name: 'high' | 'low'
 ): string => {
-    const pct = percentOf(Math.abs(close - extreme), extreme);
-    if (pct === 'N/A' || !Number.isFinite(close)) return 'N/A';
-    const side = close >= extreme ? 'above' : 'below';
-    return `${pct} ${side} the period ${name}`;
+    const distance = distanceFrom(close, extreme);
+    return distance === 'N/A' ? distance : `${distance} the window ${name}`;
 };
 
-const formatLongTermContext = (bars: Bar[], quoting: PriceQuoting): string => {
+/**
+ * `- 52-week high <price> (<date>, price <distance> it) / low ...`, or nothing when the history
+ * does not cover 52 weeks. Daily and weekly charts read their own bars. An intraday chart reads
+ * the daily series the higher-timeframe block uses, and the line names the last daily bar: that
+ * series can end before the chart does, so its extreme can lie inside today's price (DOM-13).
+ */
+const formatFiftyTwoWeekLine = (
+    bars: readonly Bar[],
+    timeframe: Timeframe,
+    dailySeries: readonly Bar[] | null,
+    quoting: PriceQuoting
+): string[] => {
+    const own = isDailyOrLonger(timeframe);
+    const weekly = timeframe === '1Week';
+    const range = fiftyTwoWeekRange(
+        own ? bars : (dailySeries ?? []),
+        weekly ? 'weekly' : 'daily'
+    );
+    const close = bars.at(-1)?.close;
+    if (range === null || close === undefined) return [];
+    const dateOf = (bar: Bar): string =>
+        `${weekly ? 'week of ' : ''}${formatBarDate(bar.time, '1Day')}`;
+    const side = (price: number, bar: Bar): string => {
+        const distance = isUsablePrice(close)
+            ? `, price ${distanceFrom(close, price)} it`
+            : '';
+        return `${formatQuotedPrice(price, quoting)} (${dateOf(bar)}${distance})`;
+    };
+    return [
+        `- 52-week high ${side(range.high.high, range.high)} / low ${side(range.low.low, range.low)}${
+            own ? '' : `; from daily bars through ${dateOf(range.last)}`
+        }`,
+    ];
+};
+
+const formatLoadedWindow = (
+    bars: Bar[],
+    quoting: PriceQuoting,
+    timeframe: Timeframe,
+    assetClass: AssetClass,
+    sessionKey: SessionKey,
+    dailySeries: readonly Bar[] | null
+): string => {
     if (bars.length === 0) {
-        return ['## Long-term Context', '- No data available'].join('\n');
+        return ['## Loaded Window', '- No data available'].join('\n');
     }
 
     const px = (n: number): string => formatQuotedPrice(n, quoting);
-    // One non-finite high or low would turn the whole period extreme into NaN.
+    // One non-finite high or low would turn the whole window extreme into NaN.
     const highs = bars.map(b => b.high).filter(Number.isFinite);
     const lows = bars.map(b => b.low).filter(Number.isFinite);
-    const periodHigh = highs.length > 0 ? maxOf(highs) : Number.NaN;
-    const periodLow = lows.length > 0 ? minOf(lows) : Number.NaN;
+    const windowHigh = highs.length > 0 ? maxOf(highs) : Number.NaN;
+    const windowLow = lows.length > 0 ? minOf(lows) : Number.NaN;
     const firstClose = bars[0].close;
     const lastClose = bars[bars.length - 1].close;
     // The bar the extreme came from, so the model never has to guess its date —
@@ -406,13 +513,14 @@ const formatLongTermContext = (bars: Bar[], quoting: PriceQuoting): string => {
     };
 
     return [
-        `## Long-term Context (${bars.length} bars total)`,
-        `- Period High: ${dated(periodHigh, 'high')}`,
-        `- Period Low: ${dated(periodLow, 'low')}`,
-        `- Price Range: ${px(periodHigh)} ~ ${px(periodLow)}`,
+        `## Loaded Window (${bars.length} bars, ≈ ${loadedWindowSpan(bars, timeframe, assetClass, sessionKey)})`,
+        `- Window High: ${dated(windowHigh, 'high')}`,
+        `- Window Low: ${dated(windowLow, 'low')}`,
+        `- Price Range: ${px(windowHigh)} ~ ${px(windowLow)}`,
         `- Period Return: ${percentOf(lastClose - firstClose, firstClose)}`,
-        `- Current vs High: ${distanceFromExtreme(lastClose, periodHigh, 'high')}`,
-        `- Current vs Low: ${distanceFromExtreme(lastClose, periodLow, 'low')}`,
+        `- Current vs High: ${distanceFromExtreme(lastClose, windowHigh, 'high')}`,
+        `- Current vs Low: ${distanceFromExtreme(lastClose, windowLow, 'low')}`,
+        ...formatFiftyTwoWeekLine(bars, timeframe, dailySeries, quoting),
     ].join('\n');
 };
 
@@ -479,12 +587,17 @@ const formatPriorMoveBasis = (move: CandlePriorMove | null): string => {
  * doji narrated with the last bar's OHLC, a tweezers top placed at another
  * high — PLTR, 2026-10-02 A/B).
  */
-const formatPatternEntry = (entry: PromptCandlePatternEntry): string => {
+const formatPatternEntry = (
+    entry: PromptCandlePatternEntry,
+    lastBarInProgress: boolean
+): string => {
     const at =
         entry.barTime === null
             ? ''
             : ` · bar ${formatBarDateTime(entry.barTime * MS_PER_SECOND)}`;
-    return `- [${entry.barsAgo} bars ago${at}] ${entry.patternType === 'single' ? 'Single candle pattern' : 'Multi-candle pattern'}: ${entry.patternName} [trend: ${entry.trend}]${formatPriorMoveBasis(entry.priorMove)}`;
+    return `- [${entry.barsAgo} bars ago${at}] ${entry.patternType === 'single' ? 'Single candle pattern' : 'Multi-candle pattern'}: ${entry.patternName} [trend: ${entry.trend}]${formatPriorMoveBasis(entry.priorMove)}${
+        lastBarInProgress && entry.barsAgo === 0 ? ` ${NOT_FINAL_NOTE}` : ''
+    }`;
 };
 
 const CANDLE_PATTERNS_HEADER = '## Detected Candle Patterns (computed)';
@@ -548,8 +661,15 @@ const formatRecentBarsSection = (
     atrSeries: readonly (number | null)[],
     timeframe: Timeframe,
     assetClass: AssetClass,
-    weekProgress: PeriodProgress | null
+    weekProgress: PeriodProgress | null,
+    lastBarInProgress: boolean
 ): string => {
+    const lastRowTag =
+        weekProgress !== null
+            ? formatWeekProgressTag(weekProgress)
+            : lastBarInProgress
+              ? BAR_IN_PROGRESS_TAG
+              : null;
     const recentBars = bars.slice(-recentBarsCount);
 
     if (recentBars.length === 0) {
@@ -573,9 +693,9 @@ const formatRecentBarsSection = (
                 quoting,
                 candlePriorMove(bars, firstRecentIndex + i, candleAtr).trend
             );
-            // Only the newest bar can be the unfinished week.
-            return weekProgress !== null && i === recentBars.length - 1
-                ? `${row} ${formatWeekProgressTag(weekProgress)}`
+            // Only the newest bar can be unfinished.
+            return lastRowTag !== null && i === recentBars.length - 1
+                ? `${row} ${lastRowTag}`
                 : row;
         }),
         ...(patternEntries.length > 0
@@ -584,7 +704,9 @@ const formatRecentBarsSection = (
                   isCandleReliabilityMeasured(timeframe, assetClass)
                       ? `${CANDLE_PATTERNS_DEFINITION} ${CANDLE_PATTERNS_RELIABILITY}`
                       : CANDLE_PATTERNS_DEFINITION,
-                  ...patternEntries.map(formatPatternEntry),
+                  ...patternEntries.map(entry =>
+                      formatPatternEntry(entry, lastBarInProgress)
+                  ),
               ]
             : []),
     ].join('\n');
@@ -592,7 +714,8 @@ const formatRecentBarsSection = (
 
 const formatBuySellVolumeSection = (
     indicators: IndicatorResult,
-    recentBarsCount: number
+    recentBarsCount: number,
+    lastBarInProgress: boolean
 ): string => {
     const recentBuySell = indicators.buySellVolume.slice(-recentBarsCount);
 
@@ -618,7 +741,7 @@ const formatBuySellVolumeSection = (
 
     return [
         '## Volume Analysis (Buy/Sell)',
-        `- Current bar: Buy ${formatVolume(last.buyVolume)} / Sell ${formatVolume(last.sellVolume)} (Buy ratio: ${fmtPercent(lastBuyRatio)})`,
+        `- Current bar${lastBarInProgress ? ' (in progress, partial volume)' : ''}: Buy ${formatVolume(last.buyVolume)} / Sell ${formatVolume(last.sellVolume)} (Buy ratio: ${fmtPercent(lastBuyRatio)})`,
         `- Last ${recentBuySell.length}-bar cumulative: Buy ${formatVolume(totalBuy)} (${fmtPercent(shareOf(totalBuy, totalVolume))}) / Sell ${formatVolume(totalSell)} (${fmtPercent(shareOf(totalSell, totalVolume))})`,
     ].join('\n');
 };
@@ -1139,7 +1262,6 @@ const HORIZON_SPAN_BY_TIMEFRAME: Record<
     '1Week': { short: '~5 months', medium: '~1 year', long: '~3 years' },
 };
 
-const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 /** Crypto spans below this many hours read in hours, then days, then weeks. */
 const CRYPTO_SPAN_HOURS_LIMIT = 48;
@@ -2106,7 +2228,7 @@ const analysisGuidelines = (locale: AnalysisLocale): string =>
         '  - `RSI zone`, `Stochastic` zone, `Bollinger` position: call an oscillator overbought or oversold only when its line says so.',
         '  - `Gap (last bar vs previous bar)`: whether the last bar gapped and by how much of ATR — the gap strategy quotes this verdict instead of comparing bars itself.',
         '- Other computed lines elsewhere in the prompt follow the same rule:',
-        '  - ## Long-term Context `Current vs High/Low`: distances from the period high and low (e.g. "15.26% below the period high"), not ratios.',
+        '  - ## Loaded Window `Current vs High/Low`: distances from the window high and low (e.g. "15.26% below the window high"), not ratios. The window is only as long as its heading says: never call its high or low a long-term, yearly or all-time one. For a 52-week extreme quote the `52-week high` line when it is printed.',
         '  - ## Market Reference `Fib anchor` lines end with how far the price has retraced that leg — quote it; do not work out a retracement percentage.',
         "  - ## Chart Pattern Candidates `Spacing (bars)`: bars between the pattern's peaks/troughs/shoulders — quote it for any spacing rule; do not count bars from dates.",
         '  - ## Detected Candle Patterns: each line names the bar the pattern was detected on; describe that bar (its row is in ## Recent Bar Data), and keep the prose consistent with its `[trend: …]` label.',
@@ -2316,6 +2438,7 @@ const buildAnalysisRequest = (
     computed: ComputedCardsInPrompt,
     timeframe: Timeframe,
     weekProgress: PeriodProgress | null,
+    barTagged: boolean,
     wideStructurePrinted: boolean,
     locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE
 ): string => {
@@ -2464,6 +2587,7 @@ const buildAnalysisRequest = (
         FIELD_GUIDANCE_PREFACE,
         buildFieldGuidanceBody(),
         weekProgress === null ? '' : formatUnfinishedWeekRule(weekProgress),
+        barTagged ? UNFINISHED_BAR_RULE : '',
         wideStructurePrinted ? WIDE_STRUCTURE_RULE : '',
         indicatorGuideInstruction,
         patternListInstruction,
@@ -2866,9 +2990,12 @@ export interface BuildAnalysisPromptOptions {
     krxTick?: KrxTickTable;
     /**
      * Optional session schedule and analysis instant. On a daily chart it lets the pivot block
-     * use the last bar once its session has closed (instead of always the bar before).
-     * Omitted, daily pivots use the bar before the last, as they did before the parameter
-     * existed.
+     * use the last bar once its session has closed (instead of always the bar before). On
+     * every timeframe it decides whether the last bar is still forming: that bar is then
+     * tagged, its volume is called partial, the volume multiple comes from the last finished
+     * bar, and the Analysis Request gains `### Unfinished Bar`. On `5Min` to `1Hour` charts of
+     * a scheduled market it also prints `### Session (computed)`. Omitted, none of these
+     * appear and daily pivots use the bar before the last.
      */
     marketClock?: MarketReferenceClock;
     /**
@@ -2888,7 +3015,9 @@ export interface BuildAnalysisPromptOptions {
      * The higher-timeframe series and the benchmark's daily bars (see {@link
      * HigherContextInput}). Each present member prints one block after `### Trend (computed)`
      * (`### Higher Timeframe (computed, ...)`, `### Market Backdrop (computed, ...)`) and
-     * comes back on the result as the reading it printed; a `null` member prints nothing.
+     * comes back on the result as the reading it printed; a `null` member prints nothing,
+     * except that on `5Min` to `30Min` with a `marketClock` a `null` `higher` still prints the
+     * hourly line, with the daily trend as not measurable.
      * Omitted, the prompt is byte-identical to the one this builder emitted before the
      * parameter existed.
      */
@@ -2936,7 +3065,7 @@ export interface BuildAnalysisPromptOptions {
  *   (v0.31, pre-split) minus the blocks that moved into `stable`:
  *   symbol/company/asset-class framing, timeframe,
  *   all computed chart data (snapshot,
- *   long-term context, recent bars, regime/indicator/pro-indicator/SMC
+ *   loaded window, recent bars, regime/indicator/pro-indicator/SMC
  *   sections), the Market Reference section (with the anti-fabrication
  *   guardrail inline, its original position), a one-line pointer
  *   ({@link CORE_SKILL_REFERENCE_POINTER}) where the combined skill-content
@@ -3144,13 +3273,51 @@ export function buildAnalysisPrompt({
     // The same one-computation rule for the two context blocks: the printed lines and the
     // readings handed back to the caller come from these values.
     const higherSeries = higherContext?.higher ?? null;
+    const last = bars.at(-1);
+    // The one judgement of the last bar behind every in-progress mark of this prompt (DOM-8).
+    const finishedVolume =
+        marketClock === undefined
+            ? undefined
+            : finishedBarVolume(bars, timeframe, marketClock, {
+                  includesExtendedHours,
+              });
+    const lastBarInProgress = finishedVolume?.lastBarInProgress ?? false;
+    // The block reads regular-session bars; with extended hours in the series it would mix them.
+    const sessionReading =
+        marketClock === undefined || includesExtendedHours
+            ? null
+            : computeIntradaySession(bars, timeframe, marketClock);
+    const dailyAtr =
+        higherSeries?.kind === 'daily'
+            ? lastNonNull(higherSeries.indicators.atr)
+            : null;
+    const sessionBlock =
+        sessionReading === null || last === undefined
+            ? []
+            : formatIntradaySessionBlock(
+                  sessionReading,
+                  last.close,
+                  dailyAtr === null
+                      ? { value: atrForPatternGeometry, basis: 'chart' }
+                      : { value: dailyAtr, basis: 'daily' },
+                  quoting
+              );
+    const hourly =
+        higherContext === undefined
+            ? null
+            : computeHourlyReading(bars, timeframe, marketClock);
+    // The hourly reading needs only this chart's bars, so a failed daily fetch keeps it: the
+    // daily half of the block then says it was not measurable.
+    const seriesToRead =
+        higherSeries ?? (hourly === null ? null : EMPTY_DAILY_SERIES);
     const higher =
-        higherSeries === null
+        seriesToRead === null
             ? null
             : computeHigherTimeframe({
-                  series: higherSeries,
+                  series: seriesToRead,
                   analysisTrend: trendReading?.trend ?? null,
                   clock: marketClock,
+                  hourly,
               });
     const backdropInput = higherContext?.backdrop ?? null;
     const backdrop =
@@ -3186,6 +3353,16 @@ export function buildAnalysisPrompt({
         timeframe === '1Week'
             ? lastPeriodProgress('week', bars.at(-1), dailyBars, marketClock)
             : null;
+    // A weekly row says how far its week is instead of carrying the generic tag.
+    const barTagged = lastBarInProgress && weekProgress === null;
+    const lastBarMark: LastBarMark =
+        weekProgress !== null
+            ? 'week'
+            : barTagged
+              ? 'bar'
+              : marketClock === undefined
+                ? 'unknown'
+                : 'none';
     const analysisRequest = buildAnalysisRequest(
         combinedGroups.pattern,
         combinedGroups.strategy,
@@ -3201,6 +3378,7 @@ export function buildAnalysisPrompt({
         },
         timeframe,
         weekProgress,
+        barTagged,
         wideStructure !== null,
         locale
     );
@@ -3272,11 +3450,18 @@ export function buildAnalysisPrompt({
         `Symbol: ${symbol}\nCompany: ${companyName}\n${assetContext}`,
         [
             `Timeframe: ${TIMEFRAME_LABEL[timeframe]}`,
-            `Timeframe interpretation: ${TIMEFRAME_CONTEXT[timeframe]}`,
+            `Timeframe interpretation: ${timeframeContext(timeframe, lastBarMark)}`,
             ...(includesExtendedHours ? [EXTENDED_HOURS_CONTEXT] : []),
         ].join('\n'),
-        formatMarketSection(bars, quoting),
-        formatLongTermContext(bars, quoting),
+        formatMarketSection(bars, quoting, lastBarInProgress),
+        formatLoadedWindow(
+            bars,
+            quoting,
+            timeframe,
+            assetClass,
+            sessionKeyFor(assetClass, currency),
+            higherSeries?.kind === 'daily' ? higherSeries.dailyBars : null
+        ),
         formatRecentBarsSection(
             bars,
             config.recentBarsCount,
@@ -3285,9 +3470,14 @@ export function buildAnalysisPrompt({
             indicators.atr,
             timeframe,
             assetClass,
-            weekProgress
+            weekProgress,
+            lastBarInProgress
         ),
-        formatBuySellVolumeSection(indicators, config.recentBarsCount),
+        formatBuySellVolumeSection(
+            indicators,
+            config.recentBarsCount,
+            lastBarInProgress
+        ),
         formatRegimeContextSection(indicators, config),
         formatIndicatorSection(indicators, config, precision, timeframe, bars),
         buildIndicatorStateSection({
@@ -3315,6 +3505,7 @@ export function buildAnalysisPrompt({
             // slices its own trailing 20-bar window, so
             // this no longer needs to hand-size the slice itself.
             priorVolumes: bars.slice(0, -1).map(b => b.volume),
+            finishedVolume,
             rsi: lastOf(indicators.rsi),
             lastBar: bars.at(-1),
             prevBar: bars.at(-2),
@@ -3363,7 +3554,8 @@ export function buildAnalysisPrompt({
                 ...(backdrop === null
                     ? []
                     : formatMarketBackdropBlock(backdrop.reading, symbol)),
-            ]
+            ],
+            { lastBarInProgress, sessionBlock }
         ),
         ...(coreSkillSections.length > 0 ? [CORE_SKILL_REFERENCE_POINTER] : []),
         ...buildSkillContentSections(selectedGroups, timeframe),

@@ -2,6 +2,7 @@ import {
     eventCategoryLabel,
     isCompanyEarningsEvent,
 } from '@/domain/analysis/earningsEvents';
+import { NOT_FINAL_NOTE } from '@/domain/analysis/barProgress';
 import { ANALYSIS_TREND_MIN_BARS } from '@/domain/analysis/analysisTrend';
 import {
     formatNullableNumber,
@@ -188,10 +189,14 @@ function familyCount(types: readonly string[], expectedWeight: number): string {
     );
 }
 
-function signalLine(label: string, types: readonly string[]): string {
+function signalLine(
+    label: string,
+    types: readonly string[],
+    note = ''
+): string {
     return types.length === 0
         ? `${label}: none`
-        : `${label}: ${types.map(describeSignal).join(', ')}`;
+        : `${label}: ${types.map(describeSignal).join(', ')}${note}`;
 }
 
 /**
@@ -205,9 +210,11 @@ function signalLine(label: string, types: readonly string[]): string {
 function formatConfluence(
     snapshot: ConfluenceSnapshot,
     timeframe: Timeframe,
-    quoting: PriceQuoting
+    quoting: PriceQuoting,
+    lastBarInProgress: boolean
 ): string[] {
     const params = snapshot.params;
+    const freshNote = lastBarInProgress ? ` ${NOT_FINAL_NOTE}` : '';
     const maText =
         snapshot.ma50 === null
             ? 'SMA50 unavailable (short history)'
@@ -219,8 +226,16 @@ function formatConfluence(
         `### Indicator Agreement (computed, ${timeframe} bars)`,
         signalLine('Bullish signals', snapshot.bullish),
         signalLine('Bearish signals', snapshot.bearish),
-        signalLine('Newly lit on this bar (bullish)', snapshot.freshBullish),
-        signalLine('Newly lit on this bar (bearish)', snapshot.freshBearish),
+        signalLine(
+            'Newly lit on this bar (bullish)',
+            snapshot.freshBullish,
+            freshNote
+        ),
+        signalLine(
+            'Newly lit on this bar (bearish)',
+            snapshot.freshBearish,
+            freshNote
+        ),
         `Trend filter: ${maText}`,
         `Entry rule (>= ${params.min} weighted bullish families, >= 1 newly lit, close above SMA50): ${
             snapshot.entryTrigger ? 'MET' : 'not met'
@@ -468,6 +483,14 @@ export const METRICS_INTRO =
 export const METRICS_INTRO_WITH_CONTEXT_BLOCKS =
     'Computed from the same bars given to you, except the blocks that name their own bars (Higher Timeframe, Market Backdrop). These are arithmetic facts about this chart — cite them, do not recompute or override them.';
 
+/** @internal What the market clock adds to the section: see {@link formatDeterministicMetricsSection}. */
+export interface IntraBarContext {
+    /** Whether the chart's last bar is still forming. */
+    readonly lastBarInProgress: boolean;
+    /** The lines of `### Session (computed)`, empty when the chart has none. */
+    readonly sessionBlock: readonly string[];
+}
+
 const TREND_HEADER = '### Trend (computed)';
 
 /**
@@ -522,6 +545,11 @@ function formatTrendBlock(
  * (`higherTimeframeSection.ts`), printed right after the trend block they refer to; empty (the
  * default) leaves the section byte-identical to what it printed without them. They are
  * descriptive and never reach the confluence gate below.
+ *
+ * `intraBar.lastBarInProgress` marks the `Newly lit on this bar` signals as provisional while the last
+ * bar is forming, and `intraBar.sessionBlock` is the `### Session (computed)` block
+ * (`intradaySessionSection.ts`), printed after the context blocks. Its bars are this chart's
+ * own, so it leaves the intro line alone. Omitted, neither changes a byte.
  */
 export function formatDeterministicMetricsSection(
     bars: readonly Bar[],
@@ -532,7 +560,8 @@ export function formatDeterministicMetricsSection(
     earningsDates: readonly string[] | undefined,
     trend: AnalysisTrendReading | null,
     freshness?: SignalFreshness,
-    contextBlocks: readonly string[] = []
+    contextBlocks: readonly string[] = [],
+    intraBar: IntraBarContext = { lastBarInProgress: false, sessionBlock: [] }
 ): string {
     const { min, expectedWeight } = CONFLUENCE_PARAMS_BY_TIMEFRAME[timeframe];
     // `exitMin` is deliberately not raised alongside `min` on the daily chart. Raising the
@@ -552,7 +581,12 @@ export function formatDeterministicMetricsSection(
 
     const confluence =
         snapshot !== null
-            ? formatConfluence(snapshot, timeframe, quoting)
+            ? formatConfluence(
+                  snapshot,
+                  timeframe,
+                  quoting,
+                  intraBar.lastBarInProgress
+              )
             : [
                   `### Indicator Agreement (computed, ${timeframe} bars)`,
                   `Not measurable: the check needs more than ${CONFLUENCE_MIN_BARS} bars and received ${bars.length}. This is an absence of measurement, not an absence of agreement — judge the indicators yourself for this chart.`,
@@ -579,6 +613,7 @@ export function formatDeterministicMetricsSection(
             : METRICS_INTRO_WITH_CONTEXT_BLOCKS,
         ...formatTrendBlock(trend, bars.length, quoting),
         ...contextBlocks,
+        ...intraBar.sessionBlock,
         ...confluence,
         ...pullback,
         ...spacing,

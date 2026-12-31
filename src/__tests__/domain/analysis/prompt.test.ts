@@ -430,10 +430,10 @@ describe('prompt', () => {
             );
             // bar2.low is NaN → excluded; finite lows are bar0/bar1.
             const expectedLow = Math.min(bars[0].low, bars[1].low).toFixed(2);
-            expect(result).toContain(`Period High: ${expectedHigh}`);
-            expect(result).toContain(`Period Low: ${expectedLow}`);
-            expect(result).not.toContain('Period High: N/A');
-            expect(result).not.toContain('Period Low: N/A');
+            expect(result).toContain(`Window High: ${expectedHigh}`);
+            expect(result).toContain(`Window Low: ${expectedLow}`);
+            expect(result).not.toContain('Window High: N/A');
+            expect(result).not.toContain('Window Low: N/A');
         });
     });
 
@@ -6424,8 +6424,8 @@ describe('prompt', () => {
             );
         });
 
-        it('dates the Long-term Context period high/low and states them as distances (exact values)', () => {
-            // bar 1 holds the period high (150), bar 2 the period low (50); last close 100
+        it('dates the Loaded Window high/low and states them as distances (exact values)', () => {
+            // bar 1 holds the window high (150), bar 2 the window low (50); last close 100
             const bars = [
                 makeBar(0, 100),
                 { ...makeBar(1, 120), high: 150 },
@@ -6445,14 +6445,14 @@ describe('prompt', () => {
                     .find(l => l.startsWith(`[ts:${bars[i]!.time}] `))!
                     .split(' | ')[0]!
                     .slice(`[ts:${bars[i]!.time}] `.length);
-            expect(result).toContain(`- Period High: 150.00 (${rowDate(1)})`);
-            expect(result).toContain(`- Period Low: 50.00 (${rowDate(2)})`);
+            expect(result).toContain(`- Window High: 150.00 (${rowDate(1)})`);
+            expect(result).toContain(`- Window Low: 50.00 (${rowDate(2)})`);
             // 100 vs 150 → 33.33% below; 100 vs 50 → 100.00% above (the old ratio format printed 66.67% / 200.00%)
             expect(result).toContain(
-                '- Current vs High: 33.33% below the period high'
+                '- Current vs High: 33.33% below the window high'
             );
             expect(result).toContain(
-                '- Current vs Low: 100.00% above the period low'
+                '- Current vs Low: 100.00% above the window low'
             );
         });
 
@@ -7263,10 +7263,10 @@ describe('retracementDepthSuffix', () => {
 describe('distanceFromExtreme', () => {
     it('reads as a distance, not a ratio (NVDA 2026-10-02: +173.22%, not "273.22%")', () => {
         expect(distanceFromExtreme(236.66, 86.62, 'low')).toBe(
-            '173.22% above the period low'
+            '173.22% above the window low'
         );
         expect(distanceFromExtreme(57.16, 67.45, 'high')).toBe(
-            '15.26% below the period high'
+            '15.26% below the window high'
         );
     });
 

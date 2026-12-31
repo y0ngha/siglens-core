@@ -233,6 +233,15 @@ describe('buildIndicatorStateSection', () => {
                 })
             ).toContain('- MA cycle (MA5/MA20/MA60): N/A (two MAs equal)');
         });
+
+        it.each([
+            ['the upper two', { 5: [10.1 + 1e-13], 20: [10.1], 60: [9] }],
+            ['the lower two', { 5: [11], 20: [10.1 + 1e-13], 60: [10.1] }],
+        ])('reads rounding noise between %s as a tie', (_, ma) => {
+            expect(buildIndicatorStateSection({ ...baseInput, ma })).toContain(
+                '- MA cycle (MA5/MA20/MA60): N/A (two MAs equal)'
+            );
+        });
     });
 
     describe('RSI zone', () => {
@@ -781,6 +790,45 @@ describe('buildIndicatorStateSection', () => {
                 '- Volume: last bar 1.50× 20-bar average'
             );
         });
+
+        it('dates the last finished bar when the caller had a clock', () => {
+            const line = (lastBarInProgress: boolean) =>
+                buildIndicatorStateSection({
+                    ...baseInput,
+                    finishedVolume: {
+                        ratio: 1.5,
+                        barTime: Date.parse('2026-12-21T19:30:00Z') / 1000,
+                        lastBarInProgress,
+                    },
+                })
+                    .split('\n')
+                    .find(l => l.startsWith('- Volume:'));
+            expect(line(false)).toBe(
+                '- Volume: last finished bar (2026-12-21 19:30) 1.50× 20-bar average'
+            );
+            expect(line(true)).toBe(
+                '- Volume: last finished bar (2026-12-21 19:30) 1.50× 20-bar average; the bar in progress is partial'
+            );
+        });
+
+        it.each([
+            [null, 1],
+            [1.5, null],
+        ])(
+            'is N/A for a finished-bar ratio of %s at time %s, and still says the newest bar is partial',
+            (ratio, barTime) => {
+                expect(
+                    buildIndicatorStateSection({
+                        ...baseInput,
+                        finishedVolume: {
+                            ratio,
+                            barTime,
+                            lastBarInProgress: true,
+                        },
+                    })
+                ).toContain('- Volume: N/A; the bar in progress is partial');
+            }
+        );
 
         it('is N/A when there are fewer than 20 prior volumes', () => {
             const section = buildIndicatorStateSection({

@@ -1,11 +1,13 @@
 import { clockParts } from '@/domain/agent/promptShared';
 import {
     DAYS_PER_WEEK,
+    MINUTES_PER_HOUR,
     MS_PER_DAY,
     MS_PER_MINUTE,
 } from '@/domain/constants/time';
 import {
     getSessionStatus,
+    isTradingDayAt,
     localSessionParts,
     nextRegularSessionBoundaryMs,
     previousRegularSessionBoundaryMs,
@@ -112,7 +114,6 @@ const WEEKDAY_FULL = [
     'Friday',
     'Saturday',
 ] as const;
-const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
 /** `YYYY-MM-DD` of a UTC-midnight epoch ms. */
@@ -194,16 +195,6 @@ export interface MarketLineInput {
      * ET 09:30 → "22:30 KST" is the failure this prevents).
      */
     userTimeZone?: string;
-}
-
-/**
- * Whether the spec trades on the local calendar day containing `at`: not a
- * weekend day and not a full closure (`closeMinuteFor` returning `0`).
- */
-function isTradingDayAt(spec: ScheduledSpec, at: Date): boolean {
-    const { weekdayIndex } = localSessionParts(at, spec.timeZone);
-    if (spec.weekendDays.includes(weekdayIndex)) return false;
-    return (spec.closeMinuteFor?.(at) ?? spec.closeMinute) > 0;
 }
 
 /**

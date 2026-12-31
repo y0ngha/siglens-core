@@ -1319,7 +1319,7 @@ interface AnalysisResponse {
     summary: string;
     trend: Trend;                   // 계산값: EMA20의 20봉 변화(ATR 단위)와 종가 위치로 결정. 측정 불가일 때만 모델 값 유지
     trendBasis?: TrendBasis;        // trend를 결정한 근거 { slopeAtr, lookbackBars, emaPeriod }. 측정 불가·이전 캐시에는 없음
-    higherTimeframe?: HigherTimeframeReading; // 한 단계 위 시간대의 계산된 추세·정렬(분봉→일봉, 일봉→주봉, 주봉→월봉). 코드가 모델 응답 뒤에 붙이며 모델에게 요청하지 않음. 빈 폴백·이전 캐시·위 시계열을 못 만든 경우에는 없음
+    higherTimeframe?: HigherTimeframeReading; // 한 단계 위 시간대의 계산된 추세·정렬(분봉→일봉, 일봉→주봉, 주봉→월봉). 30분봉 이하는 `hourly`(1시간봉 추세·RSI)도 싣는다. 코드가 모델 응답 뒤에 붙이며 모델에게 요청하지 않음. 빈 폴백·이전 캐시·위 시계열을 못 만든 경우에는 없음
     marketBackdrop?: MarketBackdropReading;   // 지수(벤치마크)의 일봉 추세와 종목의 20·60거래일 상대 변화. `benchmark` 옵션이 있고 지수 봉을 읽었을 때만
     indicatorResults: IndicatorGuideResult[]; // 코어가 프롬프트의 줄에서 만든 지표 카드 (indicatorName별, 모델이 쓰지 않음) — "보조지표" 섹션에 렌더링
     riskLevel: RiskLevel;           // 변동성 등급(필드명은 그대로): 가격이 보통 얼마나 움직이는가이며 방향·하방 위험이 아니다
@@ -1534,6 +1534,36 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 
 ---
 
+## 진행 중인 봉, 세션 블록, 창 길이 (기술적 분석 프롬프트)
+
+봉 주기가 바뀌면 뜻이 달라지는 자리를 코드가 말한다. 아래 두 항목은 `marketClock`(세션 스펙과 분석 시각)이 있을 때만 나온다.
+
+- **진행 중인 마지막 봉**: `isLastBarFinished`가 판정한다(24시간 시장의 일봉은 그 UTC 날짜 동안만 진행 중. 확장 시간 봉이 섞인 분봉은 정규장 마감과 무관하게 제 길이를 채워야 끝난다). 미완성이면 `## Recent Bar Data` 마지막 행에
+  `(bar in progress: its close is the latest price, its volume is partial)`가 붙고(주봉은 일봉 원본이 있으면 기존 week-in-progress 꼬리표),
+  `Timeframe interpretation`이 그 꼬리표를 가리키며, 거래량 줄들은 partial로만 적는다. `## Indicator State`의 `Volume` 배수는
+  `computeRelativeVolume`이 읽는 마지막 **완성** 봉(뒤에서부터 찾은 첫 완성 봉)의 값이고 그 봉의 시각을 함께 찍는다. 그 봉에서 잡힌 캔들 패턴과 `Newly lit on this bar`
+  신호에는 `(bar in progress: not final until it closes)`가 붙는다. 스킬 선택은 바뀌지 않는다. 꼬리표가 있을 때만 Analysis Request에
+  `### Unfinished Bar` 규칙이 들어간다(DOM-15).
+- **`### Session (computed)`**(5Min·15Min·30Min·1Hour, 정규장이 있는 시장): 로드된 분봉만으로 최근 세션의 시가·고가·저가와 시각, 봉 수,
+  직전 세션의 고가·저가·종가, 시가 갭(%와 ATR 배수: 일봉 ATR, 없으면 차트 자신의 ATR임을 밝힌다), 시초 범위(첫 30분, 1시간봉은 첫 봉),
+  같은 지점까지의 누적 거래량 비율을 낸다. 서술용이며 추세·계획·진입 구간·손절을 바꾸지 않는다.
+  - 세션 전체 봉 수는 스펙에 거래소 캘린더(`closeMinuteFor`)가 있을 때만 찍는다.
+  - 캘린더상 두 세션 사이에 봉이 없는 거래일이 있으면 그 사실을 적고 갭은 내지 않는다.
+  - 누적 거래량은 개장부터 마지막 완성 봉의 끝(마감에서 잘린다)까지 **같은 분 수**만 비교한다. 이전 세션은 자기 봉이 정확히 그 분에 끝나고
+    (반일장의 30분짜리 마지막 1시간봉은 60분 봉과 비교하지 않는다) 개장부터 거기까지 빠진 봉이 없을 때만 분모에 든다. 남은 세션이
+    3개 미만이거나 현재 세션에 빠진 봉이 있으면 줄을 내지 않는다.
+  - 개장 봉이 없으면 첫 가격을 first loaded price로 적고 갭·시초 범위·누적 거래량을 내지 않는다.
+  - 시초 범위가 형성 중인지는 시계로 정한다. 구간이 지났는데 봉이 빠져 있으면 데이터가 빠졌다고 적는다.
+  - 마감 시각에 찍힌 봉(종가 단일가)은 그 세션의 고저·종가·전체 거래량에 들어가고 봉 수에는 세지 않는다. 봉 간격 안에 찍힌 실시간 점도
+    봉 수에 세지 않는다.
+  - 정규장 봉을 전제로 한다. `includesExtendedHours`가 켜져 있거나 24시간 시장이면 블록이 없다.
+- **`## Loaded Window (N bars, ≈ <기간>)`**(시계와 무관): 분봉은 거래일 수(24시간 시장은 일수), 일봉·주봉은 첫 봉부터 마지막 봉까지의
+  일·개월·년이다. 고점·저점은 window high/low라고 부른다. 52주 줄(`- 52-week high … / low …`)은 일봉이면 자기 봉(52주 신호와 같은
+  365일 창·358일 최소 이력에 마지막 봉을 더한다), 분봉이면 상위 시간대용 일봉(마지막 일봉 날짜를 밝힌다), 주봉이면 마지막 52개 주봉에서
+  나오고, 이력이 모자라면 없다.
+
+---
+
 ## 상위 시간대 블록과 시장 배경 (`### Higher Timeframe`, `### Market Backdrop`)
 
 `## Deterministic Metrics`의 `### Trend (computed)` 바로 뒤에 두 블록이 붙는다. 둘 다 서술용이다(DOM-12): 최상위
@@ -1550,6 +1580,10 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
   `### Trend (computed)`의 포매터와 같은 말투다(`Weekly trend: bullish. EMA20 moved +1.62 ATR(14) over the last 20 weekly bars …`).
   **일봉 분석이 인쇄하는 `### Trend (computed)`와 분봉 분석의 일봉 블록은 같은 봉·같은 규칙이라 같은 값**이다(게이트 H3).
   측정 불가는 `Weekly trend: Not measurable: … received N bars.`로 말하고 "추세 없음"으로 읽히지 않는다(DOM-1).
+- **1시간 줄**(5Min·15Min·30Min, 시계가 있을 때): 차트의 봉을 `aggregateBarsToHourly`로 묶어 일봉 줄 앞에
+  `Hourly (built from this chart's bars): trend …, RSI(14) …`를 찍는다. 시간은 그날 개장부터 세므로 한 봉이 두 세션에 걸치지
+  않는다(24시간 시장은 UTC 정시). 40봉 미만이면 `trend Not measurable`이다. 일봉 조회가 실패해도
+  이 줄은 나오고 일봉 줄은 `received 0 bars`의 측정 불가로 적힌다. 결과의 `higherTimeframe.hourly`에 같은 값이 실린다.
 - **그 밖의 수치**: 상위 봉 RSI(14), 종가와 50봉 평균의 거리(소수 1자리), 정렬(`aligned`/`opposed`/`mixed`: 이 차트 추세와 상위 추세가
   둘 다 상승 또는 둘 다 하락이면 aligned, 상승 대 하락이면 opposed, 한쪽이 neutral이면 mixed, 어느 쪽이든 측정 불가면 줄 없음).
   가격 수준(상위 봉의 고저)은 싣지 않는다: 두 번째 수준 출처가 되어 모델이 핵심 가격대로 인용한다.

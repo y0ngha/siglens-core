@@ -10,12 +10,17 @@ import { rsiZone } from '@/domain/indicators/rsiZone';
 import { GAP_MIN_ATR_MULT } from '@/domain/signals/constants';
 import { ADX_TRENDING_THRESHOLD } from '@/domain/analysis/marketReferenceConstants';
 import {
+    formatBarDateTime,
     formatNullableNumber,
     formatQuotedPrice,
     formatSignedNumber,
     type PriceQuoting,
 } from '@/domain/analysis/promptFormat';
-import { volumeVsAverage } from '@/domain/analysis/relativeVolume';
+import {
+    volumeVsAverage,
+    type FinishedBarVolume,
+} from '@/domain/analysis/relativeVolume';
+import { MS_PER_SECOND } from '@/domain/constants/time';
 import { classifyStackOrder } from '@/domain/analysis/trendStructure';
 import { MA_CYCLE_PERIODS } from '@/domain/analysis/cycleConstants';
 import type {
@@ -393,11 +398,25 @@ function macdCycleLine(
 /**
  * `- Volume: last bar x.xx× 20-bar average`, or `N/A` when {@link volumeVsAverage} has no
  * reading (null rule). `priorVolumes` is raw history: that helper slices its own window.
+ *
+ * With `finished` (the caller had a market clock) the ratio is the last **finished** bar's and
+ * the line dates that bar; a bar still filling is only called partial, never given a multiple.
  */
 function volumeLine(
     lastVolume: number | null | undefined,
-    priorVolumes: readonly (number | null | undefined)[]
+    priorVolumes: readonly (number | null | undefined)[],
+    finished: FinishedBarVolume | undefined
 ): string {
+    if (finished !== undefined) {
+        const { ratio, barTime, lastBarInProgress } = finished;
+        const reading =
+            ratio === null || barTime === null
+                ? 'N/A'
+                : `last finished bar (${formatBarDateTime(barTime * MS_PER_SECOND)}) ${formatNullableNumber(ratio, PCT_DP)}× 20-bar average`;
+        return `- Volume: ${reading}${
+            lastBarInProgress ? '; the bar in progress is partial' : ''
+        }`;
+    }
     const ratio = volumeVsAverage(lastVolume, priorVolumes);
     if (ratio === null) return '- Volume: N/A';
     return `- Volume: last bar ${formatNullableNumber(ratio, PCT_DP)}× 20-bar average`;
@@ -430,9 +449,20 @@ const MA_CYCLE_LABEL = `- MA cycle (${(['short', 'medium', 'long'] as const)
     .join('/')})`;
 
 /**
+ * Largest gap, relative to the larger value, at which two MAs count as equal. `calculateMA` keeps
+ * a running sum, so averages of the same closes can differ in their last digits; this is far
+ * above that noise and far below any gap a printed price shows.
+ */
+const MA_TIE_RELATIVE_TOLERANCE = 1e-9;
+
+const isMaTie = (a: number, b: number): boolean =>
+    Math.abs(a - b) <=
+    MA_TIE_RELATIVE_TOLERANCE * Math.max(Math.abs(a), Math.abs(b));
+
+/**
  * @internal The MA-cycle stage of the three MA values (short, medium, long), the one table the
  * prompt line and the cycle card share. `null` on a missing value or a tie between two
- * neighbours (the line then reads `N/A`).
+ * neighbours, floating-point noise aside (the line then reads `N/A`).
  */
 export function maCycleStageOf(
     short: number | null,
@@ -447,7 +477,8 @@ export function maCycleStageOf(
             { role: 'long', v: long },
         ] as const
     ).toSorted((a, b) => b.v - a.v);
-    if (sorted[0].v === sorted[1].v || sorted[1].v === sorted[2].v) return null;
+    if (isMaTie(sorted[0].v, sorted[1].v) || isMaTie(sorted[1].v, sorted[2].v))
+        return null;
     const order = sorted.map(x => x.role);
     const key = order.join('>');
     return isMaCycleOrder(key) ? { stage: MA_CYCLE_STAGE[key], order } : null;
@@ -470,7 +501,7 @@ function maCycleLine(series: Record<number, (number | null)[]>): string {
     const cycle = maCycleStageOf(short, medium, long);
     if (cycle === null) {
         const sorted = [short, medium, long].toSorted((a, b) => b - a);
-        return sorted[0] === sorted[1] || sorted[1] === sorted[2]
+        return isMaTie(sorted[0], sorted[1]) || isMaTie(sorted[1], sorted[2])
             ? `${MA_CYCLE_LABEL}: N/A (two MAs equal)`
             : `${MA_CYCLE_LABEL}: N/A`;
     }
@@ -573,6 +604,8 @@ export interface IndicatorStateInput {
      * window. `N/A` when fewer than 20 are available.
      */
     priorVolumes: readonly (number | null | undefined)[];
+    /** The last finished bar's reading; omitted without a market clock, and the line then reads the last bar. */
+    finishedVolume?: FinishedBarVolume;
     /** Latest RSI(14); `null`/`undefined` renders `N/A`. */
     rsi: number | null | undefined;
     /** Last and previous bar high/low for the gap line; `undefined` renders `N/A`. */
@@ -617,7 +650,7 @@ export function buildIndicatorStateSection(input: IndicatorStateInput): string {
         ),
         atrPctLine(input.atr, input.price),
         macdCycleLine(input.ema, input.diffDp),
-        volumeLine(input.lastVolume, input.priorVolumes),
+        volumeLine(input.lastVolume, input.priorVolumes, input.finishedVolume),
         gapLine(
             input.lastBar,
             input.prevBar,
