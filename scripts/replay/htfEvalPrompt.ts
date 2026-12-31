@@ -70,8 +70,8 @@ export function printedBarRows(prompt: string): PrintedRows {
     };
 }
 
-export interface PrintedLongTerm {
-    /** The count in `## Long-term Context (N bars total)`. */
+export interface PrintedLoadedWindow {
+    /** The count in `## Loaded Window (N bars, ≈ <span>)`. */
     barsTotal: number;
     high: { price: string; date: string } | null;
     low: { price: string; date: string } | null;
@@ -80,21 +80,23 @@ export interface PrintedLongTerm {
 }
 
 /**
- * `## Long-term Context`: the figures that depend on the whole series the analysis was given
+ * `## Loaded Window`: the figures that depend on the whole series the analysis was given
  * (bar count, period extremes with their bar dates, first-to-last return), `null` when absent.
  */
-export function printedLongTerm(prompt: string): PrintedLongTerm | null {
-    const section = sectionOf(prompt, '## Long-term Context');
+export function printedLoadedWindow(
+    prompt: string
+): PrintedLoadedWindow | null {
+    const section = sectionOf(prompt, '## Loaded Window');
     if (section === '') return null;
     const extreme = (label: string): { price: string; date: string } | null => {
         const m = new RegExp(
-            `^- Period ${label}: ([\\d,.]+) \\((\\d{4}-\\d{2}-\\d{2}) 00:00\\)`,
+            `^- Window ${label}: ([\\d,.]+) \\((\\d{4}-\\d{2}-\\d{2}) 00:00\\)`,
             'm'
         ).exec(section);
         return m === null ? null : { price: m[1], date: m[2] };
     };
     return {
-        barsTotal: Number(/\((\d+) bars total\)/.exec(section)?.[1] ?? NaN),
+        barsTotal: Number(/\((\d+) bars, ≈ /.exec(section)?.[1] ?? NaN),
         high: extreme('High'),
         low: extreme('Low'),
         periodReturn:
@@ -213,6 +215,8 @@ export function printedHigherBlock(prompt: string): PrintedHigherBlock | null {
     // A daily block (an intraday chart) has no session count: its last bar is the open session.
     const openSessionRe =
         /^The last daily bar is the current session, still open\.$/;
+    // The hourly line of a chart of 30 minutes or shorter (built from the chart's own bars).
+    const hourlyRe = /^Hourly \(built from this chart's bars\): trend /;
     const alignRe =
         /^Alignment with this chart's trend \((bullish|bearish|neutral)\): (aligned|opposed|mixed)\./;
     const body = lines.slice(1);
@@ -237,6 +241,7 @@ export function printedHigherBlock(prompt: string): PrintedHigherBlock | null {
             maRe,
             progressRe,
             openSessionRe,
+            hourlyRe,
             alignRe,
         ].some(re => re.test(line)) ||
         line.startsWith('Descriptive only') ||
