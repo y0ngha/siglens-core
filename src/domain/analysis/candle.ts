@@ -735,8 +735,8 @@ function satisfiesContextRule(
 
 /**
  * Geometric match of the last `length` bars (no context rule applied). `atr` is
- * aligned with `bars`; only the two-bar tweezers and on-neck read it, at the bar before the
- * pattern's first bar, the same bar the context rule reads.
+ * aligned with `bars`. Only the two-bar tweezers and on-neck read it, at the
+ * bar before the pattern's first bar, which is the bar the context rule reads.
  */
 function detectGeometry(
     bars: readonly Bar[],
