@@ -286,6 +286,7 @@ Functions in one module that solve the same problem use one approach (a recursiv
 collector next to a non-recursive file counter disagree on what exists). Parallel field
 lists inside one prompt or instruction block are updated together. After changing one,
 search the module for the others.
+Siblings also live in other modules: a new optional parameter that changes a rule is passed by every in-library caller, and two read paths of one result field (cache hit and peek) share one helper.
 
 <a id="CP-10"></a>
 #### CP-10 — State that drives control flow is assigned on every path
@@ -867,6 +868,7 @@ without the fix. In-memory stubs honour TTL, or the test cannot see expiry bugs.
 #### TE-16 — Evaluation and replay scripts fail closed
 
 A gate or replay tool scopes pass criteria to the change it gates, and exits non-zero (exit 2) when a result is not computable (null bound, no events, a criterion it cannot compute), never a pass, inputs are incomparable (different dataset or subset), or a job's own generation did not run or has not passed its own reproduction gate. A membership check matches the parsed section it means, not every token. A paid run validates its inputs and refuses before the first billed call. Headline rates use one row per case, never repeats. A check or reference arm recomputes the definition from raw inputs; it never calls the function or reads the field it checks, or a bug in it reads as zero violations. A gate over a population (kinds, families, paired cases) is not computable until it covers all of it, and an identity check strips exactly the registered parts and reports the unnormalized hash beside the normalized one. The gates selected per input or stage must be jointly satisfiable (never mutually exclusive, never permanently uncomputable); record deferrals instead, and treat an unknown status or an unlisted stub input as not computable or a throw, never as finished or served. A frozen golden or digest fixture names the oracle it was proven against, ships a runnable regeneration path (an opt-in test or script, never only a comment saying to regenerate), and asserts its output is finite. A numeric helper throws on a non-finite input (never a plausible wrong number), and its test asserts the refusal's exact exit code and the computed values, not only the output length.
+A bound is never read off a run it will then evaluate (that run passes by construction); when the reference is the baseline, compare the arms paired in the same evaluation.
 ❌ A single all-counters pass that prints "pass" across different datasets and exits 0. ✅ A per-change gate that refuses incomparable runs and signals failure through its exit code.
 
 <a id="TE-17"></a>
@@ -1336,8 +1338,9 @@ every prompt and output the change renders (each interval and asset class).
 <a id="DS-6"></a>
 #### DS-6 — No process residue in code
 
-Review-round or coordinator tags ("review R6", "coordinator item C3") do not belong in
-comments or test names. Do not copy measurement numbers from an issue into JSDoc; state
+Review-round, coordinator or internal work-package tags ("review R6", "coordinator item C3",
+a ticket or work-package id) do not belong in comments or test names: a comment describes
+behaviour, not the program that introduced it. Do not copy measurement numbers from an issue into JSDoc; state
 the conclusion and point to the spec when provenance matters.
 
 

@@ -191,6 +191,10 @@ and is the oscillator the chart prompt already prints; `rsi2` is reported for re
 - **The interaction with the tally is the point.** On washout days the confluence tally
   reads bearish about two thirds of the time; without the reading beside it the tally pulls
   the verdict the wrong way on exactly the charts with the measured edge.
+- **Equities only, and U.S. ones by measurement.** `sellOffRateScopeOf` decides: a won-quoted
+  listing, an ETF and an ETN print the sentence with what it was measured on; crypto and any
+  product that resets daily to a multiple print the values and the reading with neither the
+  sentence nor the verdict that rests on it (DOM-12).
 - **The washout verdict is the rule engine's, not the model's.** Asked to judge it, the
   model effectively never chose "enter" (across repeated A/B runs): it read the reading's
   normal companions — a bearish tally, a red Elder Impulse — as
@@ -203,7 +207,14 @@ and is the oscillator the chart prompt already prints; `rsi2` is reported for re
   the model not to re-judge, so it must not print on those days: `newsDrivenWashoutEvent`
   looks for such an event (impact high/medium, not bullish) in the last 3 sessions and the
   block then prints `Entry verdict (computed): none — …`. Consumers that pass no
-  `marketEvents` get the ungated verdict — pass them wherever the drop could be news.
+  `marketEvents` get the ungated verdict — pass them wherever the drop could be news. The
+  prompt's gate reads `marketEvents` and `freshMarketEvents` together, from the close before the
+  third-last bar up to the analysis instant, so every such event printed there or under
+  `### After the last bar` suspends the verdict (an `earnings` row counts only inside its
+  report-date window when `earningsDates` is supplied). `computeRiskLevel` uses the same function on
+  `marketEvents` alone and stops a day past the last bar's stamp: its grade feeds the overall
+  input hash. `pullbackEventCaveat` reads the prompt's window when it is given a `marketClock` and
+  the shorter one otherwise.
 
 ## Prompt number rendering (`analysis/promptFormat.ts`)
 
@@ -712,6 +723,30 @@ A name or label taken from the input is dropped or rejected when blank before it
 // ❌ for (let at = text.indexOf(label); at !== -1; at = text.indexOf(label, at + label.length))
 // ✅ if (label === '') return [];   // before the loop
 ```
+
+<a id="DOM-19"></a>
+#### DOM-19 — Compare only windows that are alike
+
+A ratio or rank against earlier sessions (volume so far, range so far) compares windows with equal market minutes, the same offset from the open and the same reaches-the-close state. Equal bar counts or clock labels are not enough: a clock change, a half day, a missing opening bar, a session that stops early or data that starts mid-window puts different parts of the day side by side, and the ratio then describes the calendar instead of the market.
+
+<a id="DOM-20"></a>
+#### DOM-20 — "Finished" and "in progress" come from the clock and the data's reach together
+
+Whether a bar or session is finished is not read from the wall clock alone (a delayed feed's partial bar counts as finished) or from which bars happen to be loaded (a feed appends off-grid live points and thin symbols miss bars, so the second-to-last bar is not the last finished one). One shared helper decides when a bar ends, and every mark, check and event placement reads it.
+
+❌ `const lastFinished = bars.at(-2)` ✅ the shared bar-end helper, given the clock and the data's own time
+
+<a id="DOM-21"></a>
+#### DOM-21 — A text cut or cleanup removes only what it targets
+
+Truncating or cleaning model input or output bounds how far the cut may move, marks any gap it leaves, and counts nesting instead of looking at the last bracket. Otherwise a lead shrinks to a few characters, loses its negation, or two sentences read as one. Test the exact output with nested and unbalanced brackets, abbreviations and CJK punctuation (`src/domain/CLAUDE.md#DOM-17`).
+
+<a id="DOM-22"></a>
+#### DOM-22 — An unusable model reply stays unusable after post-processing
+
+Code that fills or filters a model reply checks first that the reply carries its own content, and treats a reference it cannot resolve (an index or id that does not exist) as a failure. Fields filled by code otherwise make an empty reply look valid and defeat the consumer's empty-result guard, and an ignored bad index publishes the very sentence it flagged.
+
+❌ `{ ...reply, items: itemsFromCode }` on an empty reply ✅ fill only when `reply.summary` is present
 
 
 ## Lazy Evaluation
