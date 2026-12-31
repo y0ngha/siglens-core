@@ -64,24 +64,37 @@ function clockFormatOptions(timeZone: string): Intl.DateTimeFormatOptions {
 }
 
 /**
- * Eagerly-created, immutable formatters for known IANA time zones.
- *
- * Known zones (`America/New_York` for {@link US_EQUITY_SESSION} and
- * `Asia/Seoul` for KRX specs supplied by consumers) are pre-allocated at module
- * load so the hot path never allocates during a request. Zones not listed here
- * fall back to an inline `new Intl.DateTimeFormat` call in
- * {@link localSessionParts} — non-crashing but not pre-warmed.
+ * Zones kept in {@link zoneFormatters} at most. A zone name can come from a
+ * request header and `Intl` accepts any letter case, so the cache must not grow
+ * with its input. Far above the zones one process serves.
  */
-const _dtfByZone: Readonly<Record<string, Intl.DateTimeFormat>> = {
-    'America/New_York': new Intl.DateTimeFormat(
+const ZONE_FORMATTERS_MAX = 64;
+
+/**
+ * Formatters by zone name: a cache of pure values, not state. A formatter
+ * depends on nothing but its zone, so a hit and a miss give the same answer;
+ * only the cost of building one per call (every bar of an intraday series)
+ * goes away. The zones of the known markets are built at module load.
+ */
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>(
+    ['America/New_York', 'Asia/Seoul', 'UTC'].map(timeZone => [
+        timeZone,
+        new Intl.DateTimeFormat('en-US', clockFormatOptions(timeZone)),
+    ])
+);
+
+/** The zone's formatter, built on the first use. Throws `RangeError` on an unknown zone. */
+function zoneFormatter(timeZone: string): Intl.DateTimeFormat {
+    const cached = zoneFormatters.get(timeZone);
+    if (cached !== undefined) return cached;
+    const formatter = new Intl.DateTimeFormat(
         'en-US',
-        clockFormatOptions('America/New_York')
-    ),
-    'Asia/Seoul': new Intl.DateTimeFormat(
-        'en-US',
-        clockFormatOptions('Asia/Seoul')
-    ),
-};
+        clockFormatOptions(timeZone)
+    );
+    if (zoneFormatters.size < ZONE_FORMATTERS_MAX)
+        zoneFormatters.set(timeZone, formatter);
+    return formatter;
+}
 
 /**
  * @internal Local calendar date, weekday and clock position of an instant in an
@@ -119,12 +132,7 @@ const WEEKDAY_INDEX: Record<string, number> = {
  * weekday index (0=Sun…6=Sat) and minutes elapsed since local midnight.
  */
 export function localSessionParts(now: Date, timeZone: string): SessionParts {
-    // Use the pre-created eager formatter for known zones; fall back to an
-    // inline formatter for any zone not in _dtfByZone (non-crashing, on-demand).
-    const fmt =
-        _dtfByZone[timeZone] ??
-        new Intl.DateTimeFormat('en-US', clockFormatOptions(timeZone));
-    const parts = fmt.formatToParts(now);
+    const parts = zoneFormatter(timeZone).formatToParts(now);
     // A missing part would otherwise become `Number('') === 0` and flow into
     // `Date.UTC` as day 0 / month 0 — a silently wrong date. Fail loudly instead.
     const get = (type: Intl.DateTimeFormatPartTypes): string => {
@@ -202,6 +210,19 @@ export function isRegularSessionOpen(
 }
 
 /**
+ * @internal Whether the spec trades on the local calendar day containing `at`: not a
+ * weekend day and not a full closure (`closeMinuteFor` returning `0`).
+ */
+export function isTradingDayAt(
+    spec: Extract<MarketSessionSpec, { kind: 'scheduled' }>,
+    at: Date
+): boolean {
+    const { weekdayIndex } = localSessionParts(at, spec.timeZone);
+    if (spec.weekendDays.includes(weekdayIndex)) return false;
+    return (spec.closeMinuteFor?.(at) ?? spec.closeMinute) > 0;
+}
+
+/**
  * @internal 연휴를 건너뛰기 위한 탐색 상한(일).
  *
  * 주요 거래소에서 가장 긴 연속 휴장은 주말 + 인접 휴일 조합이라 나흘을 넘지 않는다
@@ -238,6 +259,48 @@ function localWallClockToUtcMs(
         Date.UTC(year, month - 1, day) + minutesOfDay * MS_PER_MINUTE;
     const firstPass = wallMs - zoneOffsetMs(new Date(wallMs), timeZone);
     return wallMs - zoneOffsetMs(new Date(firstPass), timeZone);
+}
+
+/**
+ * @internal The instant a zone's clock reads `minutes` past midnight on a calendar date.
+ *
+ * Unlike `localWallClockToUtcMs`, both odd cases of a clock change are fixed: a
+ * time that occurs twice gives its first occurrence, and a time the clocks skip
+ * gives the instant of the change.
+ *
+ * @param dayMs - The local calendar date, as UTC midnight.
+ * @param minutes - Minutes from local midnight; past 1440 it is a later date.
+ * @param timeZone - IANA zone.
+ * @returns UTC epoch ms.
+ */
+export function wallClockInstantMs(
+    dayMs: number,
+    minutes: number,
+    timeZone: string
+): number {
+    const wallMs = dayMs + minutes * MS_PER_MINUTE;
+    const offsetAt = (ms: number): number =>
+        zoneOffsetMs(new Date(ms), timeZone);
+    // A day to either side is past any one clock change, so these are the
+    // offsets before and after it, equal when there is none.
+    const before = offsetAt(wallMs - MS_PER_DAY);
+    const after = offsetAt(wallMs + MS_PER_DAY);
+    const byOldClock = wallMs - before;
+    if (offsetAt(byOldClock) === before) return byOldClock;
+    const byNewClock = wallMs - after;
+    if (offsetAt(byNewClock) === after) return byNewClock;
+    // Neither reading round-trips: the time was skipped, and the change lies
+    // between the two. Halve the span down to the minute it happened in.
+    let low = byNewClock;
+    let high = byOldClock;
+    while (high - low > MS_PER_MINUTE) {
+        const middle =
+            low +
+            Math.floor((high - low) / (2 * MS_PER_MINUTE)) * MS_PER_MINUTE;
+        if (offsetAt(middle) === before) low = middle;
+        else high = middle;
+    }
+    return high;
 }
 
 /**
