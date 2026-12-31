@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.28.1](https://github.com/y0ngha/siglens-core/compare/v3.28.0...v3.28.1) (2026-12-31)
+
+### Bug Fixes
+
+* 목록 도구의 종목을 턴당 종목 상한에서 빼고 분석 본문의 어색한 표기를 고친다 ([#530](https://github.com/y0ngha/siglens-core/issues/530)) ([0fe41f6](https://github.com/y0ngha/siglens-core/commit/0fe41f66276bc395a6ee360073bd8cb3c2f26641))
+
 # [3.28.0](https://github.com/y0ngha/siglens-core/compare/v3.27.0...v3.28.0) (2026-12-31)
 
 ### Bug Fixes
