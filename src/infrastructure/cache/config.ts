@@ -1407,9 +1407,21 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * `p14` bump, which makes the overall keys cold anyway, so release the two together, outside U.S.
  * and Korean market hours.
  *
+ * `p40` — timeframe consistency (#512). Every technical prompt: `## Long-term Context (N bars
+ * total)` becomes `## Loaded Window (N bars, ≈ <span>)`, its `Period High` and `Period Low` become
+ * `Window High` and `Window Low`, a `52-week high ... / low ...` line follows when the history
+ * covers 52 weeks, and the guideline that names the section changes with it (stable bytes). With a
+ * market clock: the last bar is tagged while it is forming, its volume is called partial, the
+ * volume multiple is the last finished bar's with that bar's time, candle patterns and newly lit
+ * signals on it are marked not final, and the Analysis Request gains `### Unfinished Bar`; `5Min`,
+ * `15Min`, `30Min` and `1Hour` charts of a scheduled market gain `### Session (computed)`; and
+ * `### Higher Timeframe` gains an hourly line on `5Min`, `15Min` and `30Min`, stored as the optional
+ * `higherTimeframe.hourly`. Every technical key (with its peek and overall keys) goes cold at once:
+ * deploy outside U.S. and Korean market hours, as for any technical bump.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p39' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p40' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest

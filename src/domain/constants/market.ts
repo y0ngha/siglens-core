@@ -85,7 +85,11 @@ export function isValidTimeframe(
     return (TIMEFRAMES as readonly string[]).includes(value);
 }
 
-/** @internal Per-timeframe bar counts: ~3.7 trading days (5Min) to 2 years (1Day). */
+/**
+ * @internal Per-timeframe bar count passed to the provider as `limit`. It does not size the
+ * loaded window: providers read the date range (`from`, {@link TIMEFRAME_LOOKBACK_DAYS}) and
+ * ignore `limit`, so a 5Min chart holds every bar of its 10 calendar days, not 288.
+ */
 export const TIMEFRAME_BARS_LIMIT: Record<Timeframe, number> = {
     '5Min': 288,
     '15Min': 200,
@@ -93,7 +97,7 @@ export const TIMEFRAME_BARS_LIMIT: Record<Timeframe, number> = {
     '1Hour': 200,
     '4Hour': 200,
     '1Day': 500,
-    // Documentation of the expected size (5 years of weeks); providers ignore `limit`.
+    // The expected size (5 years of weeks).
     '1Week': 260,
 };
 

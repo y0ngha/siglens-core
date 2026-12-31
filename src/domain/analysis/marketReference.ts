@@ -76,8 +76,8 @@ import { maxOf, minOf } from '@/domain/extent';
 
 const EFFICIENCY_PERIOD = 20;
 
-/** Maps a bar to a key shared by every bar of the same trading session. */
-type SessionKey = (bar: Bar) => number;
+/** @internal Maps a bar to a key shared by every bar of the same trading session. */
+export type SessionKey = (bar: Bar) => number;
 
 const DATE_KEY_YEAR_FACTOR = 10_000;
 const DATE_KEY_MONTH_FACTOR = 100;
@@ -103,8 +103,8 @@ const etSessionDay: SessionKey = bar => {
     return year * DATE_KEY_YEAR_FACTOR + month * DATE_KEY_MONTH_FACTOR + day;
 };
 
-/** The session calendar of the listing: supplied, never inferred from the symbol. */
-const sessionKeyFor = (
+/** @internal The session calendar of the listing: supplied, never inferred from the symbol. */
+export const sessionKeyFor = (
     assetClass: AssetClass,
     currency: CurrencyCode
 ): SessionKey => {

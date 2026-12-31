@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
     computeRelativeVolume,
+    finishedBarVolume,
+    isLastBarFinished,
     volumeVsAverage,
 } from '@/domain/analysis/relativeVolume';
 import { CRYPTO_SESSION, US_EQUITY_SESSION } from '@/domain/session';
+import { KRX_SESSION } from './fixtures/sessionBars';
 import type { Bar } from '@/domain/types';
 
 const DAY = 86_400;
@@ -131,7 +134,7 @@ describe('computeRelativeVolume', () => {
         ).toBeCloseTo(LAST_BAR, 9);
     });
 
-    it('24/7 session: a daily bar never closes, an hourly one does', () => {
+    it('24/7 session: a daily bar is skipped until its UTC day is over, an hourly one until its hour is', () => {
         const at = (iso: string) => ({
             session: CRYPTO_SESSION,
             now: new Date(iso),
@@ -209,5 +212,120 @@ describe('volumeVsAverage', () => {
         expect(volumeVsAverage(1_500, [...prior.slice(1), null])).toBeNull();
         // A gap older than the window does not matter.
         expect(volumeVsAverage(1_500, [null, ...prior])).toBeCloseTo(1.5, 9);
+    });
+});
+
+describe('finishedBarVolume', () => {
+    const TUESDAY = sec('2026-12-22T00:00:00Z');
+
+    it('names the bar the ratio was read from', () => {
+        const bars = series(TUESDAY, DAY);
+        expect(
+            finishedBarVolume(bars, '1Day', us('2026-12-22T15:00:00Z'))
+        ).toEqual({
+            ratio: PREVIOUS_BAR,
+            barTime: TUESDAY - DAY,
+            lastBarInProgress: true,
+        });
+        const closed = finishedBarVolume(
+            bars,
+            '1Day',
+            us('2026-12-22T21:00:00Z')
+        );
+        expect(closed.ratio).toBeCloseTo(LAST_BAR, 9);
+        expect(closed).toMatchObject({
+            barTime: TUESDAY,
+            lastBarInProgress: false,
+        });
+    });
+
+    it('has no bar to name when the only one is still forming, or none is loaded', () => {
+        const clock = us('2026-12-22T15:00:00Z');
+        expect(
+            finishedBarVolume(series(TUESDAY, DAY, 1), '1Day', clock)
+        ).toEqual({ ratio: null, barTime: null, lastBarInProgress: true });
+        expect(finishedBarVolume([], '1Day', clock)).toEqual({
+            ratio: null,
+            barTime: null,
+            lastBarInProgress: false,
+        });
+    });
+});
+
+describe('isLastBarFinished', () => {
+    const at = (time: string): Bar => ({
+        ...series(sec(time), DAY, 1)[0],
+    });
+
+    it('ends a 24/7 daily bar with its UTC day', () => {
+        const clock = (now: string) => ({
+            session: CRYPTO_SESSION,
+            now: new Date(now),
+        });
+        const bar = at('2026-12-05T00:00:00Z');
+        const finished = (now: string) =>
+            isLastBarFinished(bar, '1Day', clock(now));
+        expect(finished('2026-12-05T23:59:59Z')).toBe(false);
+        expect(finished('2026-12-06T00:00:00Z')).toBe(true);
+        expect(finished('2026-12-06T01:00:00Z')).toBe(true);
+    });
+
+    it('finishes a bar stamped at the close with the session', () => {
+        const krx = (now: string) => ({
+            session: KRX_SESSION,
+            now: new Date(now),
+        });
+        const auction = at('2026-12-21T06:30:00Z');
+        (['5Min', '1Hour'] as const).forEach(timeframe =>
+            expect(
+                isLastBarFinished(
+                    auction,
+                    timeframe,
+                    krx('2026-12-21T06:30:30Z')
+                )
+            ).toBe(true)
+        );
+        // One minute later is after-hours: it fills its own length.
+        expect(
+            isLastBarFinished(
+                at('2026-12-21T06:31:00Z'),
+                '1Hour',
+                krx('2026-12-21T06:40:00Z')
+            )
+        ).toBe(false);
+    });
+
+    it('reads only the bar length when the series includes extended hours', () => {
+        const bar = at('2026-12-22T20:30:00Z');
+        const finished = (now: string, includesExtendedHours: boolean) =>
+            isLastBarFinished(bar, '1Hour', us(now), {
+                includesExtendedHours,
+            });
+        expect(finished('2026-12-22T21:10:00Z', false)).toBe(true);
+        expect(finished('2026-12-22T21:10:00Z', true)).toBe(false);
+        expect(finished('2026-12-22T21:30:00Z', true)).toBe(true);
+    });
+});
+
+describe('a live point inside the forming bar', () => {
+    it('is skipped together with that bar: the reading is the 13:00 bar', () => {
+        const clock = {
+            session: KRX_SESSION,
+            now: new Date('2026-12-21T05:37:40Z'),
+        };
+        const grid = series(sec('2026-12-21T05:00:00Z'), HOUR);
+        const live: Bar = {
+            ...grid[grid.length - 1],
+            time: sec('2026-12-21T05:37:12Z'),
+        };
+        const out = finishedBarVolume([...grid, live], '1Hour', clock);
+        expect(out).toEqual({
+            ratio: PREVIOUS_BAR,
+            barTime: sec('2026-12-21T04:00:00Z'),
+            lastBarInProgress: true,
+        });
+        expect(computeRelativeVolume([...grid, live], '1Hour', clock)).toBe(
+            PREVIOUS_BAR
+        );
     });
 });

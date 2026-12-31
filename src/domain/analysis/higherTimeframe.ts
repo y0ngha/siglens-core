@@ -1,3 +1,4 @@
+import { aggregateBarsToHourly } from '@/domain/analysis/aggregateBarsToHourly';
 import { aggregateBarsToMonthly } from '@/domain/analysis/aggregateBarsToMonthly';
 import { aggregateBarsToWeekly } from '@/domain/analysis/aggregateBarsToWeekly';
 import { lastOf } from '@/domain/analysis/analysisUtils';
@@ -11,8 +12,9 @@ import {
     type PeriodClock,
     type PeriodProgress,
 } from '@/domain/analysis/barPeriods';
-import { isLastDailyBarFinished } from '@/domain/analysis/marketReference';
-import { MS_PER_DAY, MS_PER_SECOND } from '@/domain/constants/time';
+import { isLastBarFinished } from '@/domain/analysis/relativeVolume';
+import { TIMEFRAME_MINUTES } from '@/domain/constants/market';
+import { MINUTES_PER_HOUR, MS_PER_SECOND } from '@/domain/constants/time';
 import { calculateIndicators } from '@/domain/indicators';
 import type {
     AnalysisTrendReading,
@@ -20,6 +22,7 @@ import type {
     BarsData,
     HigherTimeframeKind,
     HigherTimeframeReading,
+    HourlyTimeframeReading,
     IndicatorResult,
     MarketBackdropChange,
     MarketBackdropReading,
@@ -167,24 +170,16 @@ function closeVsAveragePct(
     return toPrinted(((close - average) / average) * 100);
 }
 
-const utcDay = (ms: number): number => Math.floor(ms / MS_PER_DAY);
-
-/**
- * Whether the last daily bar is still forming at `clock.now`, `false` when that cannot be
- * proven (no clock). A scheduled session reads the exchange calendar; a 24/7 session's daily
- * bar ends at the UTC boundary, so it is forming while it is today's.
- */
+/** Whether the last daily bar is still forming at `clock.now`, `false` when that cannot be proven (no clock). */
 function dailyBarInProgress(
     lastBar: Bar | undefined,
     clock: PeriodClock | undefined
 ): boolean {
-    if (lastBar === undefined || clock === undefined) return false;
-    if (clock.session.kind === 'always-open') {
-        return (
-            utcDay(lastBar.time * MS_PER_SECOND) === utcDay(clock.now.getTime())
-        );
-    }
-    return !isLastDailyBarFinished(lastBar, clock);
+    return (
+        lastBar !== undefined &&
+        clock !== undefined &&
+        !isLastBarFinished(lastBar, '1Day', clock)
+    );
 }
 
 /**
@@ -202,6 +197,52 @@ export interface HigherContextInput {
         readonly benchmark: MarketBackdropBenchmarkBars;
     } | null;
 }
+
+/**
+ * @internal
+ *
+ * The hourly picture between a chart of 30 minutes or shorter and its daily series: the chart's
+ * own bars rolled into session-anchored hours (`aggregateBarsToHourly`) and read by the same
+ * trend rule. `null` when the chart is an hour or longer, and without a clock (the hours are
+ * counted from the session's open, which only the session schedule gives). Too few hourly bars
+ * give a `null` trend, never `neutral`.
+ *
+ * @param bars - The analysed chart's bars, oldest first.
+ * @param clock - The listing's session schedule and the analysis instant.
+ */
+export function computeHourlyReading(
+    bars: readonly Bar[],
+    timeframe: Timeframe,
+    clock: PeriodClock | undefined
+): HourlyTimeframeReading | null {
+    if (
+        clock === undefined ||
+        TIMEFRAME_MINUTES[timeframe] >= MINUTES_PER_HOUR
+    ) {
+        return null;
+    }
+    const hourly = aggregateBarsToHourly(bars, clock.session);
+    const indicators = calculateIndicators(hourly);
+    const trend = computeAnalysisTrend(hourly, indicators);
+    const rsi = lastOf(indicators.rsi);
+    return {
+        trend: trend?.trend ?? null,
+        slopeAtr: trend?.slopeAtr ?? null,
+        rsi14: rsi === null ? null : toPrinted(rsi),
+        bars: hourly.length,
+    };
+}
+
+/**
+ * @internal The daily series of a run whose daily fetch failed: no bars, so the daily reading is
+ * "not measurable". It carries the hourly reading, which needs only the chart's own bars.
+ */
+export const EMPTY_DAILY_SERIES: HigherTimeframeSeries = {
+    kind: 'daily',
+    bars: [],
+    indicators: calculateIndicators([]),
+    dailyBars: [],
+};
 
 /** @internal What `computeHigherTimeframe` found: the stored reading and the figures its prompt block prints beyond it. */
 export interface HigherTimeframeComputation {
@@ -228,13 +269,15 @@ export interface HigherTimeframeComputation {
  * @param input.series - The higher-timeframe series, see {@link higherTimeframeSeriesOf}.
  * @param input.analysisTrend - The analysed chart's own computed trend, `null` = not measurable.
  * @param input.clock - The listing's session and the analysis instant.
+ * @param input.hourly - The reading of {@link computeHourlyReading}, stored as given; `null` or omitted adds no field.
  */
 export function computeHigherTimeframe(input: {
     series: HigherTimeframeSeries;
     analysisTrend: Trend | null;
     clock?: PeriodClock;
+    hourly?: HourlyTimeframeReading | null;
 }): HigherTimeframeComputation {
-    const { series, analysisTrend, clock } = input;
+    const { series, analysisTrend, clock, hourly = null } = input;
     const { kind, bars, indicators, dailyBars } = series;
     const trend = computeAnalysisTrend(bars, indicators);
     const progress =
@@ -260,6 +303,7 @@ export function computeHigherTimeframe(input: {
                     : progress !== null,
             bars: bars.length,
             alignment: alignmentOf(analysisTrend, trend?.trend ?? null),
+            ...(hourly === null ? {} : { hourly }),
         },
         trend,
         progress,

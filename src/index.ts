@@ -1605,6 +1605,7 @@ export type {
     HigherTimeframeKind,
     TrendAlignment,
     HigherTimeframeReading,
+    HourlyTimeframeReading,
     MarketBackdropSessions,
     MarketBackdropChange,
     MarketBackdropReading,

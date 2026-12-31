@@ -10,12 +10,17 @@ import { rsiZone } from '@/domain/indicators/rsiZone';
 import { GAP_MIN_ATR_MULT } from '@/domain/signals/constants';
 import { ADX_TRENDING_THRESHOLD } from '@/domain/analysis/marketReferenceConstants';
 import {
+    formatBarDateTime,
     formatNullableNumber,
     formatQuotedPrice,
     formatSignedNumber,
     type PriceQuoting,
 } from '@/domain/analysis/promptFormat';
-import { volumeVsAverage } from '@/domain/analysis/relativeVolume';
+import {
+    volumeVsAverage,
+    type FinishedBarVolume,
+} from '@/domain/analysis/relativeVolume';
+import { MS_PER_SECOND } from '@/domain/constants/time';
 import { classifyStackOrder } from '@/domain/analysis/trendStructure';
 import { MA_CYCLE_PERIODS } from '@/domain/analysis/cycleConstants';
 import type {
@@ -393,11 +398,25 @@ function macdCycleLine(
 /**
  * `- Volume: last bar x.xx× 20-bar average`, or `N/A` when {@link volumeVsAverage} has no
  * reading (null rule). `priorVolumes` is raw history: that helper slices its own window.
+ *
+ * With `finished` (the caller had a market clock) the ratio is the last **finished** bar's and
+ * the line dates that bar; a bar still filling is only called partial, never given a multiple.
  */
 function volumeLine(
     lastVolume: number | null | undefined,
-    priorVolumes: readonly (number | null | undefined)[]
+    priorVolumes: readonly (number | null | undefined)[],
+    finished: FinishedBarVolume | undefined
 ): string {
+    if (finished !== undefined) {
+        const { ratio, barTime, lastBarInProgress } = finished;
+        const reading =
+            ratio === null || barTime === null
+                ? 'N/A'
+                : `last finished bar (${formatBarDateTime(barTime * MS_PER_SECOND)}) ${formatNullableNumber(ratio, PCT_DP)}× 20-bar average`;
+        return `- Volume: ${reading}${
+            lastBarInProgress ? '; the bar in progress is partial' : ''
+        }`;
+    }
     const ratio = volumeVsAverage(lastVolume, priorVolumes);
     if (ratio === null) return '- Volume: N/A';
     return `- Volume: last bar ${formatNullableNumber(ratio, PCT_DP)}× 20-bar average`;
@@ -573,6 +592,8 @@ export interface IndicatorStateInput {
      * window. `N/A` when fewer than 20 are available.
      */
     priorVolumes: readonly (number | null | undefined)[];
+    /** The last finished bar's reading; omitted without a market clock, and the line then reads the last bar. */
+    finishedVolume?: FinishedBarVolume;
     /** Latest RSI(14); `null`/`undefined` renders `N/A`. */
     rsi: number | null | undefined;
     /** Last and previous bar high/low for the gap line; `undefined` renders `N/A`. */
@@ -617,7 +638,7 @@ export function buildIndicatorStateSection(input: IndicatorStateInput): string {
         ),
         atrPctLine(input.atr, input.price),
         macdCycleLine(input.ema, input.diffDp),
-        volumeLine(input.lastVolume, input.priorVolumes),
+        volumeLine(input.lastVolume, input.priorVolumes, input.finishedVolume),
         gapLine(
             input.lastBar,
             input.prevBar,

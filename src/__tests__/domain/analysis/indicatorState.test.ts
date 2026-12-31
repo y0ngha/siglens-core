@@ -782,6 +782,45 @@ describe('buildIndicatorStateSection', () => {
             );
         });
 
+        it('dates the last finished bar when the caller had a clock', () => {
+            const line = (lastBarInProgress: boolean) =>
+                buildIndicatorStateSection({
+                    ...baseInput,
+                    finishedVolume: {
+                        ratio: 1.5,
+                        barTime: Date.parse('2026-12-21T19:30:00Z') / 1000,
+                        lastBarInProgress,
+                    },
+                })
+                    .split('\n')
+                    .find(l => l.startsWith('- Volume:'));
+            expect(line(false)).toBe(
+                '- Volume: last finished bar (2026-12-21 19:30) 1.50× 20-bar average'
+            );
+            expect(line(true)).toBe(
+                '- Volume: last finished bar (2026-12-21 19:30) 1.50× 20-bar average; the bar in progress is partial'
+            );
+        });
+
+        it.each([
+            [null, 1],
+            [1.5, null],
+        ])(
+            'is N/A for a finished-bar ratio of %s at time %s, and still says the newest bar is partial',
+            (ratio, barTime) => {
+                expect(
+                    buildIndicatorStateSection({
+                        ...baseInput,
+                        finishedVolume: {
+                            ratio,
+                            barTime,
+                            lastBarInProgress: true,
+                        },
+                    })
+                ).toContain('- Volume: N/A; the bar in progress is partial');
+            }
+        );
+
         it('is N/A when there are fewer than 20 prior volumes', () => {
             const section = buildIndicatorStateSection({
                 ...baseInput,

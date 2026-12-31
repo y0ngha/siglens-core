@@ -1,6 +1,7 @@
 import { clockParts } from '@/domain/agent/promptShared';
 import {
     DAYS_PER_WEEK,
+    MINUTES_PER_HOUR,
     MS_PER_DAY,
     MS_PER_MINUTE,
 } from '@/domain/constants/time';
@@ -109,7 +110,6 @@ const WEEKDAY_FULL = [
     'Friday',
     'Saturday',
 ] as const;
-const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
 /** `YYYY-MM-DD` of a UTC-midnight epoch ms. */
