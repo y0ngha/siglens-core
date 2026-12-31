@@ -612,6 +612,54 @@ describe('renderBaseRateTable', () => {
             /\/\*\* Whether a row beats its placebo[^\n]*\*\/\nexport type BaseRateVerdict =/
         );
     });
+
+    it('documents every parameter and the return value of the functions it writes', () => {
+        // The committed table is public API (Tier 2), and the guard on its JSDoc tags reads
+        // the generated file: a renderer that drops a tag fails that guard on regeneration.
+        const source = renderBaseRateTable({
+            header: {
+                setId: 's',
+                fingerprint: 'f',
+                coreSha: 'a',
+                definitions: 'd',
+                date: '2026-11-22',
+                command: 'cmd',
+            },
+            patterns: patternTable(
+                patterns('a', 120, () => true),
+                WEEKS,
+                scope
+            ),
+            candles: candleTable(
+                candles('hammer', 120, () => true),
+                WEEKS,
+                scope
+            ),
+            priceLevel: priceLevelRow(flatLevelSummary, scope).row,
+            priceLevelFamilies: priceLevelFamilyTable(flatLevelSummary, scope, [
+                'fib',
+            ]),
+        });
+        const functions = [
+            ...source.matchAll(
+                /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\nexport function (\w+)\(([^)]*)\)/g
+            ),
+        ].map(([, doc, name, parameters]) => ({
+            name,
+            undocumented: [...parameters.matchAll(/(\w+)\s*:/g)]
+                .map(([, parameter]) => parameter)
+                .filter(parameter => !doc.includes(`@param ${parameter} - `)),
+            returns: doc.includes('@returns '),
+        }));
+        expect(functions).toEqual([
+            {
+                name: 'priceLevelFamilyBaseRateFor',
+                undocumented: [],
+                returns: true,
+            },
+            { name: 'measuredBaseRateFor', undocumented: [], returns: true },
+        ]);
+    });
 });
 
 // ─── The runs it reads ────────────────────────────────────────────────────────
