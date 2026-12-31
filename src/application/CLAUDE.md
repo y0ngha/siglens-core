@@ -216,7 +216,9 @@ A cap on how many times a tool may run in one agent turn (`AGENT_TURN_CAPS` in
 `src/application/agent/runAgentTurn.ts`, which refuses the call with a quota scope. The
 consumer executor has no turn identity and runs one step's calls in parallel, so a counter
 there is racy and resets per call. Declare the cap on the tool's definition (`perTurn`, with
-`counts` for calls that should not use it); never ask the consumer to count.
+`counts` for calls that should not use it); never ask the consumer to count. A tool that reads a
+whole list in one call opts its symbols out of `maxDistinctSymbols` with
+`distinctSymbols: 'uncounted'`.
 
 ```typescript
 // ❌ executor: if (++filingReads > 2) return { error: 'too_many' }   // no turn identity, parallel

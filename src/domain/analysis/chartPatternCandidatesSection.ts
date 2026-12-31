@@ -246,7 +246,7 @@ function patternNamePlural(row: MeasuredBaseRate, id: string): string {
 
 /**
  * @internal
- * `- Measured on this engine (65 symbols, daily 2018–2026): the measured target came before
+ * `- Measured by SIGLENS on past charts (65 symbols, daily 2018–2026): the measured target came before
  * the invalidation in 22.6% of 612 double bottoms; a target at the same distance on other
  * dates came first in 22.4%. …` — what the engine measured for the family, from a row of
  * the generated table (one source, CP-11), and what that licenses: a measured distance,
@@ -262,7 +262,7 @@ export function formatBaseRateLine(row: MeasuredBaseRate, id: string): string {
         insufficient_sample:
             'Too few of this pattern were measured, so the figure is for chart patterns of all kinds: present the target as a measured distance, not as a likely outcome.',
     };
-    return `- Measured on this engine (${scope.symbols} symbols, daily ${scope.from.slice(0, 4)}–${scope.to.slice(0, 4)}): the measured target came before the invalidation within 60 bars in ${percentOf(row.eventShare)} of ${row.n.toLocaleString('en-US')} ${patternNamePlural(row, id)}; a target at the same distance on other dates came first in ${percentOf(row.placeboShare)}. ${advice[row.verdict]}`;
+    return `- Measured by SIGLENS on past charts (${scope.symbols} symbols, daily ${scope.from.slice(0, 4)}–${scope.to.slice(0, 4)}): the measured target came before the invalidation within 60 bars in ${percentOf(row.eventShare)} of ${row.n.toLocaleString('en-US')} ${patternNamePlural(row, id)}; a target at the same distance on other dates came first in ${percentOf(row.placeboShare)}. ${advice[row.verdict]}`;
 }
 
 /** The base-rate line of a block: {@link formatBaseRateLine}, or {@link baseRateNotMeasuredLine} off daily bars. */

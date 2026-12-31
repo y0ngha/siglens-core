@@ -76,6 +76,8 @@ import {
     STOCH_RSI_D_PERIOD,
     STOCH_RSI_K_PERIOD,
     STOCH_RSI_RSI_PERIOD,
+    PCTB_OVERBOUGHT,
+    PCTB_OVERSOLD,
     STOCH_RSI_STOCH_PERIOD,
     STOCHASTIC_D_PERIOD,
     STOCHASTIC_K_PERIOD,
@@ -1760,11 +1762,11 @@ describe('prompt', () => {
         });
 
         const literatureRule = (subject: string) =>
-            `The rates on a guide line marked [Book figure, not measured by this engine] come from a book or website on other data: in no field state them as a probability, success rate or reliability of this ${subject}, and never call them measured.`;
+            `The rates on a guide line marked [Book figure, not measured by SIGLENS] come from a book or website on other data: in no field state them as a probability, success rate or reliability of this ${subject}, and never call them measured.`;
         const PATTERN_RULE = `- Do not call a pattern reliable, high-confidence or likely to reach its target; when you mention reliability, cite the Measured label in its guide's header or the Measured line of its candidate instead. ${literatureRule('pattern')}`;
         const CANDLE_RULE = `- Do not call a candle reliable, high-confidence or likely to play out; when you mention reliability, cite the Measured label in its guide's header instead. ${literatureRule('candle')}`;
         const INTRADAY_SUFFIX =
-            '; reliability was not measured on intraday bars, so do not state any in any field, including the rates on a guide line marked [Book figure, not measured by this engine].';
+            '; reliability was not measured on intraday bars, so do not state any in any field, including the rates on a guide line marked [Book figure, not measured by SIGLENS].';
 
         it('puts each variant of the reliability rule in its own writing block, naming only what that block prints', () => {
             const pattern = render(makeSkill({ type: 'pattern' }));
@@ -1805,7 +1807,7 @@ describe('prompt', () => {
                         'Marubozu Guide',
                         '- Measured (Bulkowski, thepatternsite.com): White Marubozu continuation 56%.',
                         'confidence_weight: 0.5 — Bulkowski (thepatternsite.com/x.html): rank 40/103.',
-                        '- Measured on this engine: none.',
+                        '- Measured by SIGLENS: none.',
                     ].join('\n'),
                 })
             );
@@ -1815,7 +1817,7 @@ describe('prompt', () => {
             expect(prompt).toContain(
                 `${BOOK_FIGURE_MARKER} confidence_weight: 0.5 — Bulkowski (thepatternsite.com/x.html): rank 40/103.`
             );
-            expect(prompt).toContain('\n- Measured on this engine: none.');
+            expect(prompt).toContain('\n- Measured by SIGLENS: none.');
             expect(prompt).not.toContain('Measured (Bulkowski');
         });
 
@@ -5242,14 +5244,14 @@ describe('prompt', () => {
                 indicators: makeIndicators(),
             });
             expect(result).toContain(
-                'are internal. In every output field describe what they measure in plain trading language; never write the words "rule engine", "confluence", or "washout", and never quote an "x / 100" score.'
+                'are internal. In every output field describe what they measure in plain trading language; never write the words "engine" (엔진), "rule engine", "confluence", or "washout", and never quote an "x / 100" score.'
             );
         });
 
         /**
          * The model echoes whatever labels it is shown, so neither an instruction
          * nor a DATA line (section header, verdict line, base-rate text) may carry
-         * "confluence", "washout" or "rule engine" — the one exception is the
+         * "confluence", "washout" or "engine" — the one exception is the
          * internal-labels rule itself, which has to name them to ban them.
          * Scanned on a short history (not-measurable branches) and a long daily
          * history (every measured block), with the skill-gated instruction blocks on.
@@ -5258,7 +5260,7 @@ describe('prompt', () => {
             ['short history', 5],
             ['long daily history', 260],
         ])(
-            'no line of the assembled prompt (%s) names confluence / washout / rule engine outside the internal-labels rule',
+            'no line of the assembled prompt (%s) names confluence / washout / engine outside the internal-labels rule',
             (_label, barCount) => {
                 const result = buildAnalysisPrompt({
                     symbol: TEST_SYMBOL,
@@ -5289,7 +5291,7 @@ describe('prompt', () => {
                     'which side has more independent indicator groups agreeing'
                 );
                 expect(result).toContain('## Deterministic Metrics');
-                const BANNED = /confluence|washout|rule engine/i;
+                const BANNED = /confluence|washout|\bengine\b|엔진/i;
                 const INTERNAL_RULE = 'are internal. In every output field';
                 const offenders = result
                     .split('\n')
@@ -5336,6 +5338,86 @@ describe('prompt', () => {
             // transforms of the same close series as four confirmations.
             expect(result).not.toContain('2+ independent signals');
             expect(result).not.toContain('Count confirming signals');
+        });
+
+        it('asks for whole group counts, the anticipated ones apart, and one Korean name for a group', () => {
+            const result = buildAnalysisPrompt({
+                symbol: TEST_SYMBOL,
+                companyName: TEST_COMPANY_NAME,
+                bars,
+                indicators: makeIndicators(),
+            });
+            const section = result.slice(
+                result.indexOf('### Indicator Agreement Assessment'),
+                result.indexOf('### Indicator State')
+            );
+            expect(section.split('\n')).toContain(
+                '- In every output field give indicator group counts as whole numbers, as the "Agreeing indicator groups" line prints them; never write a fractional count. When that line lists groups with anticipated signals only, mention them separately, as signals that are anticipated, not completed. In Korean call a group "지표군".'
+            );
+        });
+
+        it.each([
+            [
+                'names a SIGLENS measurement and its scope',
+                '- A line that says "Measured by SIGLENS on past charts" is SIGLENS\'s own measurement over many charts, not of this one: describe it that way (in Korean "시그렌즈가 과거 차트로 측정한 결과"), with how many symbols and which years it covers when the line gives them.',
+            ],
+            [
+                'calls the counting unit a group',
+                '- The tally is descriptive (read its Reliability line): cite it as how many indicator groups agree, never as the reason for a verdict on its own.',
+            ],
+            [
+                'leaves patterns, SMC and levels to the model',
+                '- The tally covers indicator crosses and flips only. Pattern detection, SMC structure, and support/resistance are yours to judge. When they agree with the tally, say the signal is corroborated beyond the indicators; when they disagree, treat it as a conflict and follow ### Conflicting Signals.',
+            ],
+            [
+                'compares completed groups first in a conflict',
+                '- When indicators give conflicting signals (e.g. RSI overbought but MACD bullish cross), list each signal individually and then state which side has more independent indicator groups agreeing. Compare the groups with a completed signal first; when those counts are equal, or the groups with anticipated signals only point the other way, state both facts instead of naming one side as ahead.',
+            ],
+            [
+                'points the summary at the same comparison',
+                '- If signals conflict, state the mixed picture and which side has more independent indicator groups agreeing, compared as ### Conflicting Signals says.',
+            ],
+            [
+                'leaves a strategy that does not apply out of the summary and keeps its entry',
+                '4. INCLUDE strategy conclusions — for each strategy in strategyResults that applies to this chart, state its finding (e.g., MACD/MA cycle stage, divergence detection result, mean reversion signal, breakout setup, Fibonacci level, Elliott wave position). If a strategy contradicts the dominant trend, explicitly state the conflict. Leave out of the summary a strategy whose own entry says it does not apply to this chart (its timeframe, market or data): write no sentence saying that it does not apply or why. Its strategyResults entry is still required.',
+            ],
+        ])('prints the rule that %s', (_label, rule) => {
+            const result = buildAnalysisPrompt({
+                symbol: TEST_SYMBOL,
+                companyName: TEST_COMPANY_NAME,
+                bars,
+                indicators: makeIndicators(),
+            });
+            expect(result.split('\n')).toContain(rule);
+        });
+
+        it('keeps silent about a sell-off check that reads none, in the same rule that asks to cite any other reading', () => {
+            const rule = buildAnalysisPrompt({
+                symbol: TEST_SYMBOL,
+                companyName: TEST_COMPANY_NAME,
+                bars,
+                indicators: makeIndicators(),
+            })
+                .split('\n')
+                .find(line =>
+                    line.startsWith(
+                        '- When ## Deterministic Metrics shows a Short-term sell-off check reading other than none, state it next to the tally'
+                    )
+                );
+            expect(rule).toMatch(
+                /When a reading other than none prints no Measured line, state the reading only and quote no rate for it\. When the Reading line of the check is none, do not mention the check at all: no sentence saying that it found nothing\. Only a strategy entry whose own format asks for the reading still gives it\.$/
+            );
+        });
+
+        it('calls the counting unit by one name: no "indicator families" in the prompt', () => {
+            const result = buildAnalysisPrompt({
+                symbol: TEST_SYMBOL,
+                companyName: TEST_COMPANY_NAME,
+                bars: Array.from({ length: 260 }, (_, i) => makeBar(i)),
+                indicators: makeIndicators(),
+            });
+            expect(result).toContain('Counting unit: indicator groups.');
+            expect(result).not.toMatch(/\bfamil(?:y|ies)\b/i);
         });
 
         it('actually renders the deterministic block the instruction points at', () => {
@@ -6629,6 +6711,35 @@ describe('prompt', () => {
             expect(pctbLine).toContain(PRO_RELIABILITY_NOTE.bollingerPctB);
         });
 
+        it.each([
+            [-0.1, '-0.10 [oversold — price near or below the lower band]'],
+            [
+                PCTB_OVERSOLD,
+                '0.05 [oversold — price near or below the lower band]',
+            ],
+            [0.06, '0.06'],
+            [0.94, '0.94'],
+            [
+                PCTB_OVERBOUGHT,
+                '0.95 [overbought — price near or above the upper band]',
+            ],
+            [1.1, '1.10 [overbought — price near or above the upper band]'],
+        ])('%B %s의 표기는 가격과 밴드의 관계를 말한다', (pctB, printed) => {
+            const line = buildAnalysisPrompt({
+                symbol: TEST_SYMBOL,
+                companyName: TEST_COMPANY_NAME,
+                bars: buildRealisticBars(10),
+                indicators: makeIndicators({
+                    bollingerDerived: [{ pctB, bandwidth: null }],
+                }),
+            })
+                .split('\n')
+                .find(l => l.startsWith('- Bollinger %B'));
+            expect(line).toBe(
+                `- Bollinger %B (price position within the bands: 0 = lower band, 1 = upper band): ${printed} ${PRO_RELIABILITY_NOTE.bollingerPctB}`
+            );
+        });
+
         it('%B 라벨이 밴드 내 위치임을 밝히고 BandWidth와 구분한다', () => {
             const prompt = buildRealisticPrompt();
             const line = prompt
@@ -7636,7 +7747,7 @@ describe('buildAnalysisPrompt — 1Week', () => {
                 '### Some Guide [Not measured on weekly bars]'
             );
             expect(weekly).toContain(
-                '; reliability was not measured on weekly bars, so do not state any in any field, including the rates on a guide line marked [Book figure, not measured by this engine].'
+                '; reliability was not measured on weekly bars, so do not state any in any field, including the rates on a guide line marked [Book figure, not measured by SIGLENS].'
             );
             const hourly = render('1Hour', weeklyBars(), [skill]);
             expect(hourly).toContain(

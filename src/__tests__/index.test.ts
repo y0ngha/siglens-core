@@ -243,6 +243,10 @@ describe('public API exports', () => {
         expect(coreApi.CROSS_LOOKBACK_BARS).toBe(3);
     });
 
+    it('exports the RSI divergence window (server entrypoint only)', () => {
+        expect(coreApi.DIVERGENCE_LOOKBACK_BARS).toBe(20);
+    });
+
     it('exports the indicator-confluence rule from package entrypoint', () => {
         // Consumers (trader, backtests) must drive the same rule from one place —
         // a second implementation is how the two silently drift apart.

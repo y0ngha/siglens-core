@@ -9,7 +9,11 @@ import {
     type SellOffRateScope,
 } from '@/domain/analysis/confluenceSection';
 import { US_EQUITY_SESSION } from '@/domain/session';
-import { CONFLUENCE_MIN_BARS } from '@/domain/signals/confluence';
+import {
+    CONFLUENCE_MIN_BARS,
+    confluenceFamilyWeight,
+    type SignalFreshness,
+} from '@/domain/signals/confluence';
 import type {
     AnalysisInstrument,
     AssetClass,
@@ -168,6 +172,182 @@ describe('CONFLUENCE_PARAMS_BY_TIMEFRAME', () => {
     });
 });
 
+describe('the Indicator Agreement block', () => {
+    // A steady rise: the last close is above its SMA50.
+    const rising = bars(CONFLUENCE_MIN_BARS + 5);
+    const TREND_FILTER = (() => {
+        const last = rising.at(-1)?.close ?? 0;
+        const window = rising.slice(-50);
+        const sma = window.reduce((sum, b) => sum + b.close, 0) / window.length;
+        return `Trend filter: close ${last.toFixed(2)} vs SMA50 ${sma.toFixed(2)} (above)`;
+    })();
+    const COUNTING_UNIT =
+        'Counting unit: indicator groups. RSI, StochRSI and Connors RSI are one group (they transform the same close series); MACD line/signal/histogram are one; every Bollinger read is one. Do not recount the raw indicator list as independent confirmations.';
+    const INTRADAY =
+        'Reliability: Intraday, descriptive only — the rule has no measured forward edge on intraday bars (1-hour backtests found no advantage over the baseline after costs). Report the tally as how many indicator groups agree; do not treat a met entry or exit rule as a reason to enter or exit.';
+    const WEEKLY =
+        'Reliability: Weekly, not measured: descriptive only. Report the tally as how many indicator groups agree.';
+
+    function block(
+        timeframe: Timeframe,
+        signals: Partial<SignalFreshness>
+    ): string[] {
+        const out = formatSection(
+            rising,
+            timeframe,
+            reference(),
+            undefined,
+            undefined,
+            undefined,
+            null,
+            {
+                bullish: [],
+                bearish: [],
+                freshBullish: [],
+                freshBearish: [],
+                ...signals,
+            }
+        );
+        const lines = out.split('\n');
+        const start = lines.findIndex(l =>
+            l.startsWith('### Indicator Agreement')
+        );
+        expect(start).toBeGreaterThan(-1);
+        const end = lines.indexOf(COUNTING_UNIT, start);
+        expect(end).toBeGreaterThan(start);
+        return lines.slice(start, end + 1);
+    }
+
+    it('counts completed groups only, once per family, with no anticipated clause', () => {
+        expect(
+            block('30Min', {
+                bullish: [
+                    'cci_bullish_cross',
+                    'macd_bullish_cross',
+                    'macd_histogram_bullish_convergence',
+                    'rsi_oversold',
+                ],
+                bearish: ['dmi_bearish_cross'],
+                freshBullish: ['rsi_oversold'],
+            })
+        ).toEqual([
+            '### Indicator Agreement (computed, 30Min bars)',
+            'Bullish signals: cci_bullish_cross(cci), macd_bullish_cross(macd), macd_histogram_bullish_convergence(macd, half weight — anticipated, not a completed event), rsi_oversold(rsi)',
+            'Bearish signals: dmi_bearish_cross(dmi)',
+            'Newly lit on this bar (bullish): rsi_oversold(rsi)',
+            'Newly lit on this bar (bearish): none',
+            TREND_FILTER,
+            'Entry rule (summed weight of bullish groups >= 2.5, >= 1 newly lit, close above SMA50): MET',
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50): not met',
+            'Agreeing indicator groups with a completed signal: 3 bullish vs 1 bearish',
+            INTRADAY,
+            COUNTING_UNIT,
+        ]);
+    });
+
+    it('lists an anticipated-only group apart from the completed one on the same side', () => {
+        expect(
+            block('1Hour', {
+                bullish: ['cci_bullish_cross'],
+                bearish: ['dmi_bearish_cross', 'resistance_proximity_bearish'],
+                freshBearish: ['resistance_proximity_bearish'],
+            })
+        ).toEqual([
+            '### Indicator Agreement (computed, 1Hour bars)',
+            'Bullish signals: cci_bullish_cross(cci)',
+            'Bearish signals: dmi_bearish_cross(dmi), resistance_proximity_bearish(level, half weight — anticipated, not a completed event)',
+            'Newly lit on this bar (bullish): none',
+            'Newly lit on this bar (bearish): resistance_proximity_bearish(level, half weight — anticipated, not a completed event)',
+            TREND_FILTER,
+            'Entry rule (summed weight of bullish groups >= 2.5, >= 1 newly lit, close above SMA50): not met',
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50): not met',
+            'Agreeing indicator groups with a completed signal: 1 bullish vs 1 bearish; with anticipated signals only: 1 bearish (each weighs 0.5 in the entry and exit rules above, where a group with a completed signal weighs 1)',
+            INTRADAY,
+            COUNTING_UNIT,
+        ]);
+    });
+
+    it('prints zero completed groups on a side that has anticipated ones only', () => {
+        expect(
+            block('4Hour', {
+                bullish: [
+                    'bollinger_squeeze_bullish',
+                    'support_proximity_bullish',
+                ],
+                bearish: ['cci_bearish_cross', 'rsi_bearish_divergence'],
+            })
+        ).toEqual([
+            '### Indicator Agreement (computed, 4Hour bars)',
+            'Bullish signals: bollinger_squeeze_bullish(bollinger, half weight — anticipated, not a completed event), support_proximity_bullish(level, half weight — anticipated, not a completed event)',
+            'Bearish signals: cci_bearish_cross(cci), rsi_bearish_divergence(rsi, half weight — anticipated, not a completed event)',
+            'Newly lit on this bar (bullish): none',
+            'Newly lit on this bar (bearish): none',
+            TREND_FILTER,
+            'Entry rule (summed weight of bullish groups >= 2.5, >= 1 newly lit, close above SMA50): not met',
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50): not met',
+            'Agreeing indicator groups with a completed signal: 0 bullish vs 1 bearish; with anticipated signals only: 2 bullish, 1 bearish (each weighs 0.5 in the entry and exit rules above, where a group with a completed signal weighs 1)',
+            INTRADAY,
+            COUNTING_UNIT,
+        ]);
+    });
+
+    it('says an anticipated-only group weighs 1 on the weekly chart, where it completes the rule', () => {
+        expect(
+            block('1Week', {
+                bullish: [
+                    'cci_bullish_cross',
+                    'macd_bullish_cross',
+                    'support_proximity_bullish',
+                ],
+                freshBullish: ['support_proximity_bullish'],
+            })
+        ).toEqual([
+            '### Indicator Agreement (computed, 1Week bars)',
+            'Bullish signals: cci_bullish_cross(cci), macd_bullish_cross(macd), support_proximity_bullish(level, anticipated, not a completed event)',
+            'Bearish signals: none',
+            'Newly lit on this bar (bullish): support_proximity_bullish(level, anticipated, not a completed event)',
+            'Newly lit on this bar (bearish): none',
+            TREND_FILTER,
+            'Entry rule (summed weight of bullish groups >= 3, >= 1 newly lit, close above SMA50): MET',
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50): not met',
+            'Agreeing indicator groups with a completed signal: 2 bullish vs 0 bearish; with anticipated signals only: 1 bullish (each weighs 1 in the entry and exit rules above, where a group with a completed signal weighs 1)',
+            WEEKLY,
+            COUNTING_UNIT,
+        ]);
+    });
+
+    it('prints zero on both sides when no signal is active', () => {
+        expect(block('5Min', {})).toEqual([
+            '### Indicator Agreement (computed, 5Min bars)',
+            'Bullish signals: none',
+            'Bearish signals: none',
+            'Newly lit on this bar (bullish): none',
+            'Newly lit on this bar (bearish): none',
+            TREND_FILTER,
+            'Entry rule (summed weight of bullish groups >= 2.5, >= 1 newly lit, close above SMA50): not met',
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50): not met',
+            'Agreeing indicator groups with a completed signal: 0 bullish vs 0 bearish',
+            INTRADAY,
+            COUNTING_UNIT,
+        ]);
+    });
+
+    it('prints counts that add up to the weight the rules compare', () => {
+        const bullish = [
+            'cci_bullish_cross',
+            'macd_bullish_cross',
+            'macd_histogram_bullish_convergence',
+            'rsi_bullish_divergence',
+            'support_proximity_bullish',
+        ];
+        // Two completed families (cci, macd) and two anticipated-only ones (rsi, level).
+        expect(block('30Min', { bullish }).join('\n')).toContain(
+            'with a completed signal: 2 bullish vs 0 bearish; with anticipated signals only: 2 bullish (each weighs 0.5'
+        );
+        expect(confluenceFamilyWeight(bullish, 0.5)).toBe(2 + 2 * 0.5);
+    });
+});
+
 describe('formatDeterministicMetricsSection', () => {
     const enough = bars(CONFLUENCE_MIN_BARS + 5);
 
@@ -179,11 +359,13 @@ describe('formatDeterministicMetricsSection', () => {
         );
         expect(out).toContain(DETERMINISTIC_METRICS_HEADER);
         expect(out).toContain('### Indicator Agreement');
-        expect(out).toContain('Entry rule (>= 2.5 weighted bullish families');
+        expect(out).toContain(
+            'Entry rule (summed weight of bullish groups >= 2.5'
+        );
         // No printed 0-100 score — the model quoted it ("47/100") as a finding.
         expect(out).not.toMatch(/score|\/ ?100/i);
         expect(out).toMatch(
-            /Agreeing indicator groups \(weighted, a half-weight member counts 0\.5\): [\d.]+ bullish vs [\d.]+ bearish/
+            /Agreeing indicator groups with a completed signal: \d+ bullish vs \d+ bearish/
         );
     });
 
@@ -193,7 +375,9 @@ describe('formatDeterministicMetricsSection', () => {
             '1Day',
             reference()
         );
-        expect(out).toContain('Entry rule (>= 3 weighted bullish families');
+        expect(out).toContain(
+            'Entry rule (summed weight of bullish groups >= 3'
+        );
         expect(out).toContain('Reliability: Daily, descriptive only');
     });
 
@@ -345,8 +529,12 @@ describe('formatDeterministicMetricsSection', () => {
             '1Day',
             reference()
         );
-        expect(out).toContain('Entry rule (>= 3 weighted bullish families');
-        expect(out).toContain('Exit rule (>= 2.5 weighted bearish families');
+        expect(out).toContain(
+            'Entry rule (summed weight of bullish groups >= 3'
+        );
+        expect(out).toContain(
+            'Exit rule (summed weight of bearish groups >= 2.5'
+        );
     });
 
     it('prints the weekly reliability line, with no daily measurement and no pullback block', () => {
@@ -355,9 +543,11 @@ describe('formatDeterministicMetricsSection', () => {
             '1Week',
             reference()
         );
-        expect(out).toContain('Entry rule (>= 3 weighted bullish families');
         expect(out).toContain(
-            'Reliability: Weekly, not measured: descriptive only. Report the tally as how many indicator families agree.'
+            'Entry rule (summed weight of bullish groups >= 3'
+        );
+        expect(out).toContain(
+            'Reliability: Weekly, not measured: descriptive only. Report the tally as how many indicator groups agree.'
         );
         expect(out).not.toContain('measured 2000');
         expect(out).not.toMatch(/intraday/i);
@@ -383,8 +573,8 @@ describe('formatDeterministicMetricsSection', () => {
             '30Min',
             reference()
         );
-        expect(out).toContain('Counting unit: indicator families');
-        expect(out).toContain('RSI, StochRSI and Connors RSI are one family');
+        expect(out).toContain('Counting unit: indicator groups');
+        expect(out).toContain('RSI, StochRSI and Connors RSI are one group');
     });
 
     it('says so explicitly when the history is too short to measure', () => {
@@ -424,7 +614,9 @@ describe('formatDeterministicMetricsSection', () => {
         );
         expect(out).toContain('at or below');
         expect(out).not.toContain('SMA50 unavailable');
-        expect(out).toContain('Exit rule (>= 2.5 weighted bearish families');
+        expect(out).toContain(
+            'Exit rule (summed weight of bearish groups >= 2.5'
+        );
     });
 
     it('renders a fired exit rule', () => {
@@ -434,13 +626,13 @@ describe('formatDeterministicMetricsSection', () => {
             reference()
         );
         expect(out).toContain(
-            'Exit rule (>= 2.5 weighted bearish families, >= 1 newly lit, close below SMA50): MET'
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50): MET'
         );
         expect(out).toContain('Newly lit on this bar (bearish):');
         // The exit side never gained the higher-timeframe or volume gate that entry has,
         // so its rendered clause list must stay shorter than entry's.
         expect(out).not.toContain(
-            'Exit rule (>= 2.5 weighted bearish families, >= 1 newly lit, close below SMA50, higher timeframe'
+            'Exit rule (summed weight of bearish groups >= 2.5, >= 1 newly lit, close below SMA50, higher timeframe'
         );
     });
 
@@ -502,8 +694,8 @@ describe('formatDeterministicMetricsSection — Short-Term Washout', () => {
         }));
     }
 
-    it('never prints the internal labels (confluence / washout / rule engine) in any measured block — the model echoes them', () => {
-        const banned = /confluence|washout|rule engine/i;
+    it('never prints the internal labels (confluence / washout / engine) in any measured block — the model echoes them', () => {
+        const banned = /confluence|washout|\bengine\b/i;
         const lastMs = washoutBars().at(-1)!.time * 1000;
         const event: MarketEvent = {
             publishedAt: new Date(lastMs + 13 * 3_600_000),

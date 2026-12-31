@@ -2057,7 +2057,7 @@ em dash(—)를 쓰지 않는다(`outputLocale.ts`의 `KOREAN_PROSE_STYLE`, 모�
 
 - `CROSS_LOOKBACK_BARS = 3` — max bar distance to accept golden/death/short-MA/MACD cross as recent (public)
 - `GOLDEN_CROSS_FAST_PERIOD = 50`, `GOLDEN_CROSS_SLOW_PERIOD = 200` — golden/death cross SMA periods; `SHORT_MA_CROSS_FAST_PERIOD = 20`, `SHORT_MA_CROSS_SLOW_PERIOD = 50` — short-term MA cross (all public, both entrypoints)
-- `DIVERGENCE_LOOKBACK_BARS = 20`, `DIVERGENCE_FRESHNESS_BARS = 5`, `PIVOT_WINDOW = 2`
+- `DIVERGENCE_LOOKBACK_BARS = 20` — newest bars searched for the two divergence swings (public, server entrypoint only); `DIVERGENCE_FRESHNESS_BARS = 5`, `PIVOT_WINDOW = 2`
 - `HISTOGRAM_CONVERGENCE_BARS = 5`
 - `SQUEEZE_LOOKBACK_BARS = 120`, `SQUEEZE_PERCENTILE = 0.1`, `SQUEEZE_PCT_B_THRESHOLD = 0.5`
 - `TREND_SLOPE_LOOKBACK = 20`, `TREND_SLOPE_THRESHOLD = 0.03`; `TREND_EMA_PERIOD = 20` — the EMA period shared by `computeAnalysisTrend`, `classifyTrend` and the other EMA20 readers (anticipation, confluence/higher-timeframe sections); bars of the analyzed timeframe (public, server entrypoint only)

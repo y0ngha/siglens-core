@@ -877,7 +877,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
             'ascending_triangle'
         );
         expect(b).toContain(
-            `- Measured on this engine (${row.scope.symbols} symbols, daily ${row.scope.from.slice(0, 4)}–${row.scope.to.slice(0, 4)}): the measured target came before the invalidation within 60 bars in ${percent(row.eventShare)} of ${row.n.toLocaleString('en-US')} ascending triangles; a target at the same distance on other dates came first in ${percent(row.placeboShare)}.`
+            `- Measured by SIGLENS on past charts (${row.scope.symbols} symbols, daily ${row.scope.from.slice(0, 4)}–${row.scope.to.slice(0, 4)}): the measured target came before the invalidation within 60 bars in ${percent(row.eventShare)} of ${row.n.toLocaleString('en-US')} ascending triangles; a target at the same distance on other dates came first in ${percent(row.placeboShare)}.`
         );
         expect(b).toContain(
             'No edge: present the target as a measured distance, not as a likely outcome.'
@@ -888,7 +888,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
         const f = ascendingTriangle as Fixture;
         const lines = render(qualifiedOf(f), f.bars, f.atr).split('\n');
         const measured = lines.findIndex(l =>
-            l.startsWith('- Measured on this')
+            l.startsWith('- Measured by SIGLENS on past charts')
         );
         expect(measured).toBeGreaterThan(
             lines.findIndex(l => l.startsWith('- Conservative target'))
@@ -907,7 +907,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
             ),
             'rectangle'
         );
-        expect(b).not.toContain('Measured on this engine');
+        expect(b).not.toContain('Measured by SIGLENS');
         expect(b).not.toContain(baseRateNotMeasuredLine('1Day'));
     });
 
@@ -925,7 +925,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
         expect(block(section, 'ascending_triangle')).toContain(
             '- Not measured on intraday bars.'
         );
-        expect(section).not.toContain('Measured on this engine');
+        expect(section).not.toContain('Measured by SIGLENS');
     });
 
     it('says "not measured on weekly bars" on a weekly chart', () => {
@@ -943,7 +943,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
             '- Not measured on weekly bars.'
         );
         expect(section).not.toMatch(/intraday/i);
-        expect(section).not.toContain('Measured on this engine');
+        expect(section).not.toContain('Measured by SIGLENS');
     });
 
     describe('formatBaseRateLine', () => {

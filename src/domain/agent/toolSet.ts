@@ -29,6 +29,19 @@ export interface AgentToolDefinition extends AgentToolSpec {
     /** Per-turn cap for this tool. Omitted: only the global `maxToolCalls` applies. */
     perTurn?: AgentToolPerTurnCap;
     /**
+     * How the call's `symbol` and `symbols` arguments relate to the turn's
+     * distinct-symbol cap (`AGENT_TURN_CAPS.maxDistinctSymbols`). Omitted: they
+     * count, and a call that would take the turn past the cap is refused with
+     * `{ error: 'quota', scope: 'per_turn_symbols' }`.
+     *
+     * `'uncounted'`: for a tool that reads a whole list in one call under its
+     * own size limit (a scan). Its symbols are neither checked against the cap
+     * nor added to the turn's distinct set, so later per-symbol calls still
+     * have the full allowance. `perTurn` and the global `maxToolCalls` still
+     * apply. Core does not limit the length of the list: the tool must.
+     */
+    distinctSymbols?: 'uncounted';
+    /**
      * `'webSearch'`: every call draws on the per-user web-search quota and the
      * shared web-search budget (`AGENT_GLOBAL_LIMITS`; in `webSearchMetering:
      * 'executor'` the executor claims the shared units through
@@ -135,14 +148,21 @@ export interface AgentToolSet {
  * change the tool bytes a provider (and its prefix cache) sees.
  *
  * @param definition - A tool definition.
- * @returns A new object holding every field except `perTurn`, `meter`, `dailyQuota` and `estimatedSeconds`.
+ * @returns A new object holding every field except `perTurn`, `distinctSymbols`, `meter`, `dailyQuota` and `estimatedSeconds`.
  */
 export function toAgentToolSpec(
     definition: AgentToolDefinition
 ): AgentToolSpec {
-    const { perTurn, meter, dailyQuota, estimatedSeconds, ...spec } =
-        definition;
+    const {
+        perTurn,
+        distinctSymbols,
+        meter,
+        dailyQuota,
+        estimatedSeconds,
+        ...spec
+    } = definition;
     void perTurn;
+    void distinctSymbols;
     void meter;
     void dailyQuota;
     void estimatedSeconds;

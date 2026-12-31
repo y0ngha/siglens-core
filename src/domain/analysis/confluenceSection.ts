@@ -15,7 +15,6 @@ import {
 import { ATR_DEFAULT_PERIOD } from '@/domain/indicators/constants';
 import { formatStopTargetSpacing } from '@/domain/analysis/stopTargetSpacing';
 import {
-    confluenceFamilyWeight,
     evaluateConfluence,
     type SignalFreshness,
     isExpectedSignal,
@@ -160,7 +159,7 @@ export const CONFLUENCE_PARAMS_BY_TIMEFRAME: Record<
  * directly; intraday rows point at the 1-hour measurement, the only intraday one there is.
  */
 const INTRADAY_RELIABILITY =
-    'Intraday, descriptive only — the rule has no measured forward edge on intraday bars (1-hour backtests found no advantage over the baseline after costs). Report the tally as how many indicator families agree; do not treat a met entry or exit rule as a reason to enter or exit.';
+    'Intraday, descriptive only — the rule has no measured forward edge on intraday bars (1-hour backtests found no advantage over the baseline after costs). Report the tally as how many indicator groups agree; do not treat a met entry or exit rule as a reason to enter or exit.';
 
 const CONFLUENCE_RELIABILITY: Record<Timeframe, string> = {
     '5Min': INTRADAY_RELIABILITY,
@@ -168,41 +167,77 @@ const CONFLUENCE_RELIABILITY: Record<Timeframe, string> = {
     '30Min': INTRADAY_RELIABILITY,
     '1Hour': INTRADAY_RELIABILITY,
     '4Hour': INTRADAY_RELIABILITY,
-    '1Day': 'Daily, descriptive only — measured 2000–2026, days with this entry rule met were followed by below-baseline 10-day returns in every period, and exit-rule days by returns above the baseline in three of five, level with it in a fourth and below it in 2007–09. Report the tally as how many indicator families agree, not as evidence for or against entering.',
+    '1Day': 'Daily, descriptive only — measured 2000–2026, days with this entry rule met were followed by below-baseline 10-day returns in every period, and exit-rule days by returns above the baseline in three of five, level with it in a fourth and below it in 2007–09. Report the tally as how many indicator groups agree, not as evidence for or against entering.',
     '1Week':
-        'Weekly, not measured: descriptive only. Report the tally as how many indicator families agree.',
+        'Weekly, not measured: descriptive only. Report the tally as how many indicator groups agree.',
 };
 
-/** `short_ma_bullish_cross(ma)` — or `support_proximity_bullish(support, half weight)` when expected. */
-function describeSignal(type: string): string {
+/**
+ * `short_ma_bullish_cross(ma)`, or for an anticipated signal
+ * `support_proximity_bullish(level, half weight — anticipated, …)`. "Half weight" is left out
+ * where the timeframe counts anticipated signals in full.
+ */
+function describeSignal(type: string, expectedWeight: number): string {
     const family = signalFamily(type);
-    return isExpectedSignal(type)
-        ? `${type}(${family}, half weight — anticipated, not a completed event)`
-        : `${type}(${family})`;
+    if (!isExpectedSignal(type)) return `${type}(${family})`;
+    const weightNote = expectedWeight === 1 ? '' : 'half weight — ';
+    return `${type}(${family}, ${weightNote}anticipated, not a completed event)`;
 }
 
-/** Decimal places for the weighted family count (half-weight members make `.5`). */
-const FAMILY_COUNT_DECIMALS = 1;
+/** Whole numbers of indicator families on one side of the tally; no family is in both. */
+interface FamilyCounts {
+    /** Families with at least one completed (confirmed) signal. */
+    readonly completed: number;
+    /** Families whose every active signal is anticipated. */
+    readonly anticipatedOnly: number;
+}
 
-/** Weighted count of distinct indicator families, at most one decimal (`2.5`, `3`). */
-function familyCount(types: readonly string[], expectedWeight: number): string {
-    return String(
-        Number(
-            confluenceFamilyWeight(types, expectedWeight).toFixed(
-                FAMILY_COUNT_DECIMALS
-            )
-        )
+/**
+ * The split behind `confluenceFamilyWeight`, which gives a family its strongest member's
+ * weight: `completed + anticipatedOnly * expectedWeight` is that weighted sum.
+ */
+function countFamilies(types: readonly string[]): FamilyCounts {
+    const all = new Set(types.map(signalFamily));
+    const completed = new Set(
+        types.filter(t => !isExpectedSignal(t)).map(signalFamily)
     );
+    return {
+        completed: completed.size,
+        anticipatedOnly: all.size - completed.size,
+    };
+}
+
+/**
+ * The tally as whole numbers. A weighted sum such as `1.5` was quoted by the model as a count of
+ * groups, so anticipated-only groups are listed apart, with their weight in the rules said once.
+ */
+function agreeingGroupsLine(
+    snapshot: ConfluenceSnapshot,
+    expectedWeight: number
+): string {
+    const bullish = countFamilies(snapshot.bullish);
+    const bearish = countFamilies(snapshot.bearish);
+    const completed = `Agreeing indicator groups with a completed signal: ${bullish.completed} bullish vs ${bearish.completed} bearish`;
+    const anticipated = [
+        { side: 'bullish', count: bullish.anticipatedOnly },
+        { side: 'bearish', count: bearish.anticipatedOnly },
+    ]
+        .filter(({ count }) => count > 0)
+        .map(({ side, count }) => `${count} ${side}`);
+    return anticipated.length === 0
+        ? completed
+        : `${completed}; with anticipated signals only: ${anticipated.join(', ')} (each weighs ${expectedWeight} in the entry and exit rules above, where a group with a completed signal weighs 1)`;
 }
 
 function signalLine(
     label: string,
     types: readonly string[],
+    expectedWeight: number,
     note = ''
 ): string {
     return types.length === 0
         ? `${label}: none`
-        : `${label}: ${types.map(describeSignal).join(', ')}${note}`;
+        : `${label}: ${types.map(t => describeSignal(t, expectedWeight)).join(', ')}${note}`;
 }
 
 /**
@@ -230,33 +265,36 @@ function formatConfluence(
 
     return [
         `### Indicator Agreement (computed, ${timeframe} bars)`,
-        signalLine('Bullish signals', snapshot.bullish),
-        signalLine('Bearish signals', snapshot.bearish),
+        signalLine('Bullish signals', snapshot.bullish, params.expectedWeight),
+        signalLine('Bearish signals', snapshot.bearish, params.expectedWeight),
         signalLine(
             'Newly lit on this bar (bullish)',
             snapshot.freshBullish,
+            params.expectedWeight,
             freshNote
         ),
         signalLine(
             'Newly lit on this bar (bearish)',
             snapshot.freshBearish,
+            params.expectedWeight,
             freshNote
         ),
         `Trend filter: ${maText}`,
-        `Entry rule (>= ${params.min} weighted bullish families, >= 1 newly lit, close above SMA50): ${
+        `Entry rule (summed weight of bullish groups >= ${params.min}, >= 1 newly lit, close above SMA50): ${
             snapshot.entryTrigger ? 'MET' : 'not met'
         }`,
-        `Exit rule (>= ${params.exitMin} weighted bearish families, >= 1 newly lit, close below SMA50): ${
+        `Exit rule (summed weight of bearish groups >= ${params.exitMin}, >= 1 newly lit, close below SMA50): ${
             snapshot.exitTrigger ? 'MET' : 'not met'
         }`,
-        // No 0-100 score: the model quoted it ("47/100") as if it were a finding. The two
-        // weighted group counts carry the same direction in a form that reads as what it is.
-        `Agreeing indicator groups (weighted, a half-weight member counts 0.5): ${familyCount(snapshot.bullish, params.expectedWeight)} bullish vs ${familyCount(snapshot.bearish, params.expectedWeight)} bearish`,
+        // No 0-100 score: the model quoted it ("47/100") as if it were a finding. The group
+        // counts carry the same direction in a form that reads as what it is.
+        agreeingGroupsLine(snapshot, params.expectedWeight),
         `Reliability: ${CONFLUENCE_RELIABILITY[timeframe]}`,
-        // Families, not indicator names, are what the count is over. Without this line the
+        // Families (the prompt calls them groups everywhere, so the answer has one name for
+        // them), not indicator names, are what the count is over. Without this line the
         // model sees four RSI-derived rows elsewhere in the prompt and reasonably reads
         // them as four confirmations.
-        'Counting unit: indicator families. RSI, StochRSI and Connors RSI are one family (they transform the same close series); MACD line/signal/histogram are one; every Bollinger read is one. Do not recount the raw indicator list as independent confirmations.',
+        'Counting unit: indicator groups. RSI, StochRSI and Connors RSI are one group (they transform the same close series); MACD line/signal/histogram are one; every Bollinger read is one. Do not recount the raw indicator list as independent confirmations.',
     ];
 }
 

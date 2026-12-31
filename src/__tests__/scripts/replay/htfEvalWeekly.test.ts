@@ -130,7 +130,7 @@ describe('K1: weekly hygiene', () => {
                 '### Short-term sell-off check (computed, 1Day bars)',
             dailyIntervalLabel: 'Timeframe: Daily',
             baseRateEngineLine:
-                '- Measured on this engine (65 symbols, daily 2018–2026): the target came first',
+                '- Measured by SIGLENS on past charts (65 symbols, daily 2018–2026): the target came first',
             baseRateLabel:
                 '### Double Top [Measured: no edge over placebo, n=612]',
             baseRatePooledLabel:

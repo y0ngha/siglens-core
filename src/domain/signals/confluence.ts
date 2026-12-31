@@ -378,8 +378,8 @@ export function readSignalFreshness(
 /**
  * Whether a signal describes an anticipated condition rather than a completed event.
  *
- * Exported so a renderer can label the half-weight members instead of presenting a
- * fractional family count with no visible explanation for the fraction.
+ * Exported so a renderer can tell anticipated signals from completed ones and count their
+ * families apart instead of presenting a fractional family count.
  *
  * @param type - Signal type name.
  * @returns `true` for an anticipated (`expected`) signal type.
