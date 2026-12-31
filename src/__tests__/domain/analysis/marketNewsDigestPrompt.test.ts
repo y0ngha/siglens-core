@@ -64,7 +64,7 @@ describe('buildMarketNewsDigestPrompt 함수는', () => {
     it('bodyKo가 null이면 Body 행을 프롬프트에 포함하지 않는다', () => {
         const noBodyItem: EnrichedNewsItem = {
             ...ITEM,
-            card: { ...ITEM.card, bodyKo: null },
+            card: { ...ITEM.card, summaryKo: '', bodyKo: null },
         };
         const prompt = buildMarketNewsDigestPrompt(
             '미국 암호화폐',
@@ -72,6 +72,51 @@ describe('buildMarketNewsDigestPrompt 함수는', () => {
             []
         );
         expect(prompt).not.toContain('Body (KO):');
+    });
+    it('카드 요약이 있는 기사는 본문을 싣지 않는다', () => {
+        const prompt = buildMarketNewsDigestPrompt('미국 암호화폐', [ITEM], []);
+        expect(prompt).toContain(`Summary (KO): ${ITEM.card.summaryKo}`);
+        expect(prompt).not.toContain('Body (KO)');
+        expect(prompt).not.toContain(ITEM.card.bodyKo);
+    });
+    it('카드 요약이 빈 기사는 문장 경계로 자른 본문 앞 400자만 싣는다', () => {
+        // 공백까지 40자인 문장. 열 문장이 399자이고, 열한 번째 문장은 400자를 넘는다.
+        const sentence = `${'가'.repeat(37)}다. `;
+        const prompt = buildMarketNewsDigestPrompt(
+            '미국 암호화폐',
+            [
+                {
+                    ...ITEM,
+                    card: {
+                        ...ITEM.card,
+                        summaryKo: '',
+                        bodyKo: sentence.repeat(12),
+                    },
+                },
+            ],
+            []
+        );
+        expect(prompt).toContain(
+            `    Body (KO) [EXCERPT — cut off]: ${sentence.repeat(10).trimEnd()}\n`
+        );
+        expect(prompt).toContain(
+            '\n- A body tagged as an EXCERPT is a lead fragment, not the full article: treat it as weaker evidence, and do not infer figures, guidance, or outcomes that it stops short of stating.\n'
+        );
+    });
+    it.each([
+        ['온전한 짧은 본문은 표시 없이', false, 'Body (KO): '],
+        [
+            '피드가 자른 짧은 본문은 표시를 달아',
+            true,
+            'Body (KO) [EXCERPT — cut off]: ',
+        ],
+    ])('%s 싣는다', (_, bodyTruncated, line) => {
+        const prompt = buildMarketNewsDigestPrompt(
+            '미국 암호화폐',
+            [{ ...ITEM, bodyTruncated, card: { ...ITEM.card, summaryKo: '' } }],
+            []
+        );
+        expect(prompt).toContain(`    ${line}${ITEM.card.bodyKo}\n`);
     });
     it('news 카테고리 스킬만 주입한다', () => {
         const newsSkill: Skill = {

@@ -38,8 +38,8 @@ import { loadSkillsCached } from '@/infrastructure/skills/loader';
  * writes the reply.
  *
  * The prompt is the one `runNewsAnalysis` sends for the same inputs. An article without a
- * `card` is printed with its original text and a rule on judging it. No cache is read or
- * written, no usage is recorded and no AI key is needed. Finish the reply with
+ * `card` is printed with the start of its original text and a rule on judging it. No cache is
+ * read or written, no usage is recorded and no AI key is needed. Finish the reply with
  * `completeAnalysisHandoff`.
  *
  * @param options - Articles, calendars and the inputs that shape the prompt.
