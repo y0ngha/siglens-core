@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     AGENT_FOLLOW_UP_MARKER,
+    dropRepeatedFollowUps,
     formatAgentFollowUpLine,
     splitAgentFollowUps,
     stripAgentFollowUpMarker,
@@ -26,7 +27,7 @@ describe('splitAgentFollowUps 함수는', () => {
         ]);
     });
 
-    it('항목 1개(Detailed)도 받는다', () => {
+    it('항목 1개도 받는다', () => {
         expect(
             splitAgentFollowUps(`${BODY}\n[[followups]] 주봉으로도 볼까?`)
         ).toEqual({ body: BODY, followUps: ['주봉으로도 볼까?'] });
@@ -61,6 +62,105 @@ describe('splitAgentFollowUps 함수는', () => {
         expect(
             splitAgentFollowUps(`본문\n[[followups]] ${exactly}`).followUps
         ).toEqual([exactly]);
+    });
+
+    it.each([
+        ['A | B]]', ['A', 'B']],
+        ['A ]] | B', ['A', 'B']],
+        ['A | **B**]]', ['A', 'B']],
+        ['A | B [[/followups]]', ['A', 'B']],
+        ['A | B [[followups]]', ['A', 'B']],
+        ['A | B [[Follow-Ups]] [[/FOLLOWUPS]]', ['A', 'B']],
+        ['A | B]]?', ['A', 'B?']],
+        ['A | 공시 [[8-K]]]]', ['A', '공시 [[8-K]]']],
+        ['A | B [[followups', ['A', 'B']],
+        ['A | B [[다른 글', ['A', 'B']],
+    ])('항목 끝에 남은 마커 찌꺼기를 지운다: %s', (rest, expected) => {
+        expect(splitAgentFollowUps(`본문\n[[followups]] ${rest}`)).toEqual({
+            body: '본문',
+            followUps: expected,
+        });
+    });
+
+    it('[[ ]]로 통째로 감싼 항목은 벗기고, 목록 전체를 감싼 괄호도 벗긴다', () => {
+        expect(
+            splitAgentFollowUps('본문\n[[followups]] [[옵션은?]] | [[실적은?]]')
+                .followUps
+        ).toEqual(['옵션은?', '실적은?']);
+        expect(
+            splitAgentFollowUps('본문\n[[followups]] [[옵션은? | 실적은?]]')
+                .followUps
+        ).toEqual(['옵션은?', '실적은?']);
+    });
+
+    it.each([
+        ['[[[[옵션은?]]]] | 실적은?', ['옵션은?', '실적은?']],
+        ['[[[[[[옵션은? | 실적은?]]]]]]', ['옵션은?', '실적은?']],
+        ['[[옵션은? | 실적은?', ['옵션은?', '실적은?']],
+        ['옵션은?]]]] | [[[[실적은?', ['옵션은?', '실적은?']],
+    ])(
+        '여러 겹으로 감쌌거나 닫지 않은 괄호도 질문을 잃지 않는다: %s',
+        (line, expected) => {
+            expect(
+                splitAgentFollowUps(`본문\n[[followups]] ${line}`).followUps
+            ).toEqual(expected);
+        }
+    );
+
+    it('겹겹이 감싼 괄호도 한 겹씩 줄어들어 끝난다', () => {
+        const nested = `${'[['.repeat(50)}옵션은?${']]'.repeat(50)}`;
+        expect(
+            splitAgentFollowUps(`본문\n[[followups]] ${nested} | 실적은?`)
+                .followUps
+        ).toEqual(['옵션은?', '실적은?']);
+    });
+
+    it.each(['공시 [[8-K]] 내용은?', '공시 [[8-K]]', '[[8-K]]와 [[10-Q]]'])(
+        '항목 안의 짝 맞는 대괄호는 남긴다: %s',
+        item => {
+            expect(
+                splitAgentFollowUps(`본문\n[[followups]] ${item}`).followUps
+            ).toEqual([item]);
+        }
+    );
+
+    it.each([']]', '[[followups]]', '[[/followups]]', '[[/follow', '[[]]'])(
+        '찌꺼기뿐이라 비게 된 항목은 버린다: %s',
+        residue => {
+            expect(
+                splitAgentFollowUps(`본문\n[[followups]] ${residue} | A`)
+                    .followUps
+            ).toEqual(['A']);
+        }
+    );
+
+    it('닫는 괄호가 아주 길게 이어져도 던지지 않는다', () => {
+        expect(
+            splitAgentFollowUps(`본문\n[[followups]] A${']'.repeat(20_000)}`)
+                .followUps
+        ).toEqual(['A']);
+    });
+
+    it('마커 없는 답변은 본문에 ]] 나 | 가 있어도 그대로다', () => {
+        const text = '| 종목 | 값 |\n배열 [[1, 2]] 끝]]';
+        expect(splitAgentFollowUps(text)).toEqual({
+            body: text,
+            followUps: [],
+        });
+    });
+
+    it('항목 끝의 대괄호 하나는 찌꺼기로 보지 않는다', () => {
+        expect(
+            splitAgentFollowUps('본문\n[[followups]] 공시 [8-K]').followUps
+        ).toEqual(['공시 [8-K]']);
+    });
+
+    it('중복 항목은 처음 것만 남기고, 상한 3개는 중복을 뺀 뒤에 센다', () => {
+        expect(
+            splitAgentFollowUps(
+                '본문\n[[followups]] RSI는? | rsi는 | B | C | D'
+            ).followUps
+        ).toEqual(['RSI는?', 'B', 'C']);
     });
 
     describe('마커가 마지막 줄이 아니거나 꾸밈과 함께 오면', () => {
@@ -325,5 +425,42 @@ describe('formatAgentFollowUpLine 함수는', () => {
     it('남는 항목이 없으면 빈 문자열이다', () => {
         expect(formatAgentFollowUpLine([])).toBe('');
         expect(formatAgentFollowUpLine(['|', '\n'])).toBe('');
+    });
+});
+
+describe('dropRepeatedFollowUps 함수는', () => {
+    it('이전에 낸 항목을 빼고 남은 항목의 순서와 표기를 지킨다', () => {
+        expect(dropRepeatedFollowUps(['C?', 'A?', 'B?'], ['A?', 'Z?'])).toEqual(
+            ['C?', 'B?']
+        );
+    });
+
+    it.each([
+        ['대소문자', 'rsi는 어때?', 'RSI는 어때?'],
+        ['공백', ' 옵션  가격대는? ', '옵션 가격대는?'],
+        ['끝 문장부호', '옵션 가격대는', '옵션 가격대는?'],
+        ['전각 문장부호', '次の決算は？', '次の決算は'],
+    ])('%s 차이는 같은 항목으로 본다', (_, current, earlier) => {
+        expect(dropRepeatedFollowUps([current], [earlier])).toEqual([]);
+    });
+
+    it('가운데 문장부호나 낱말이 다르면 다른 항목이다', () => {
+        const current = ['주봉으로 보면?', 'P/E는?'];
+        expect(
+            dropRepeatedFollowUps(current, ['월봉으로 보면?', 'PE는?'])
+        ).toEqual(current);
+    });
+
+    it('이전 항목이 없으면 그대로, 지금 항목이 없으면 빈 배열이다', () => {
+        expect(dropRepeatedFollowUps(['A', 'B'], [])).toEqual(['A', 'B']);
+        expect(dropRepeatedFollowUps([], ['A'])).toEqual([]);
+    });
+
+    it('입력 배열을 바꾸지 않는다', () => {
+        const current = ['A', 'B'];
+        const earlier = ['a'];
+        dropRepeatedFollowUps(current, earlier);
+        expect(current).toEqual(['A', 'B']);
+        expect(earlier).toEqual(['a']);
     });
 });
