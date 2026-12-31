@@ -33,12 +33,13 @@ import {
  * The instants from the overnight-session launch on were regenerated on 2026-12-30
  * by the builder that added the US day market line. The instants before the launch
  * print neither the overnight states nor that line, and kept their hashes through
- * both changes.
+ * both changes. The overnight ones were regenerated again on 2026-12-31, when
+ * the overnight state dropped its chart hours.
  *
  * The prompt hashes were generated with this test tool set by the builder as it
  * was before the built-in tool set was deleted, so the deletion is shown not to
- * have moved a byte of the frame. They were regenerated on 2026-12-30 with the day
- * market rule, the only frame change since.
+ * have moved a byte of the frame. Every frame change since regenerated them: the
+ * day market rule on 2026-12-30 and the answer-shape rewrite on 2026-12-31.
  *
  * Matrix: 4 locales x guest/member x portfolio symbols present/absent x 14
  * availability sets (all test tools, each tool removed in turn, none) = 224
