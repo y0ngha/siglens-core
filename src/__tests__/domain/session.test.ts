@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     US_EQUITY_SESSION,
     CRYPTO_SESSION,
@@ -7,6 +7,8 @@ import {
     latestTradingDayStartUtcMs,
     nextRegularSessionBoundaryMs,
     previousRegularSessionBoundaryMs,
+    localSessionParts,
+    wallClockInstantMs,
 } from '@/domain/session';
 import { makeKrSession } from '../helpers/krSession';
 import { getEtSessionStatus, isEtRegularSessionOpen } from '@/domain/utils';
@@ -420,4 +422,135 @@ describe('previousRegularSessionBoundaryMs', () => {
             )
         ).toBeNull();
     });
+});
+
+describe('localSessionParts', () => {
+    it('gives the same answer for any number of zone names', () => {
+        const at = new Date('2026-11-02T00:30:00Z');
+        // `Intl` takes any letter case: 2^9 spellings of one zone, more than the cache keeps.
+        const spellings = Array.from({ length: 2 ** 9 }, (_, n) =>
+            [...'asia/seoul']
+                .map((c, i) => ((n >> i) & 1 ? c.toUpperCase() : c))
+                .join('')
+        );
+        const expected = localSessionParts(at, 'Asia/Seoul');
+        expect(expected).toMatchObject({ day: 2, minutesOfDay: 570 });
+        for (const spelling of [...spellings, ...spellings])
+            expect(localSessionParts(at, spelling)).toEqual(expected);
+    });
+
+    it('gives the same answer whatever the formatter cache holds', async () => {
+        const zones = [
+            'America/New_York',
+            'Asia/Seoul',
+            'Europe/London',
+            'Asia/Kolkata',
+            'Australia/Lord_Howe',
+        ];
+        const instants = [
+            '2026-03-08T06:59:00Z',
+            '2026-03-08T07:00:00Z',
+            '2026-11-02T00:30:00Z',
+        ].map(iso => new Date(iso));
+        const cases = zones.flatMap(zone =>
+            instants.map(instant => ({ zone, instant }))
+        );
+        // Each module instance starts with its own cache of the prebuilt zones.
+        const freshModule = async () => {
+            vi.resetModules();
+            return import('@/domain/session');
+        };
+        const others = Intl.supportedValuesOf('timeZone').filter(
+            zone => !zones.includes(zone)
+        );
+        // More than the 64 zones the cache keeps.
+        expect(others.length).toBeGreaterThan(64);
+
+        const first = await freshModule();
+        const read = ({ zone, instant }: (typeof cases)[number]) =>
+            first.localSessionParts(instant, zone);
+        const forward = cases.map(read);
+        expect(forward[0]).toEqual({
+            year: 2026,
+            month: 3,
+            day: 8,
+            weekdayIndex: 0,
+            minutesOfDay: 119,
+        });
+        expect(cases.slice().reverse().map(read).reverse()).toEqual(forward);
+        others.forEach(zone => first.localSessionParts(instants[0], zone));
+        expect(cases.map(read)).toEqual(forward);
+
+        const reversed = await freshModule();
+        expect(
+            cases
+                .slice()
+                .reverse()
+                .map(c => reversed.localSessionParts(c.instant, c.zone))
+                .reverse()
+        ).toEqual(forward);
+
+        // Full before the zones under test are first read, so they stay uncached.
+        const full = await freshModule();
+        others.forEach(zone => full.localSessionParts(instants[0], zone));
+        expect(
+            cases.map(c => full.localSessionParts(c.instant, c.zone))
+        ).toEqual(forward);
+    });
+
+    it('throws RangeError on an unknown zone every time', () => {
+        const read = () => localSessionParts(new Date(0), 'Nowhere/Zone');
+        expect(read).toThrow(RangeError);
+        expect(read).toThrow(RangeError);
+    });
+});
+
+describe('wallClockInstantMs', () => {
+    const NY = 'America/New_York';
+    const iso = (date: string, minutes: number, timeZone: string) =>
+        new Date(
+            wallClockInstantMs(
+                Date.parse(`${date}T00:00:00Z`),
+                minutes,
+                timeZone
+            )
+        ).toISOString();
+
+    it.each([
+        ['an ordinary time', '2026-11-06', 570, NY, '2026-11-06T14:30:00.000Z'],
+        ['the next day', '2026-11-05', 1440, NY, '2026-11-06T05:00:00.000Z'],
+        ['before a change', '2026-03-08', 60, NY, '2026-03-08T06:00:00.000Z'],
+        ['after a change', '2026-03-08', 180, NY, '2026-03-08T07:00:00.000Z'],
+        [
+            'a zone without changes',
+            '2026-11-06',
+            0,
+            'Asia/Seoul',
+            '2026-11-05T15:00:00.000Z',
+        ],
+    ])('resolves %s', (_, date, minutes, timeZone, expected) => {
+        expect(iso(date, minutes, timeZone)).toBe(expected);
+    });
+
+    it.each([
+        [NY, '2026-11-01', 90, '2026-11-01T05:30:00.000Z'],
+        ['Europe/London', '2026-10-25', 90, '2026-10-25T00:30:00.000Z'],
+    ])(
+        'gives the first occurrence of a repeated time in %s',
+        (timeZone, date, minutes, expected) => {
+            expect(iso(date, minutes, timeZone)).toBe(expected);
+        }
+    );
+
+    it.each([
+        [NY, '2026-03-08', 120, '2026-03-08T07:00:00.000Z'],
+        [NY, '2026-03-08', 179, '2026-03-08T07:00:00.000Z'],
+        // Lord Howe Island moves its clocks by half an hour.
+        ['Australia/Lord_Howe', '2026-10-04', 135, '2026-10-03T15:30:00.000Z'],
+    ])(
+        'gives the moment of the change for a skipped time in %s (%s, minute %i)',
+        (timeZone, date, minutes, expected) => {
+            expect(iso(date, minutes, timeZone)).toBe(expected);
+        }
+    );
 });

@@ -2165,6 +2165,30 @@ export interface MaCycleStage {
     readonly order: readonly MaCycleRole[];
 }
 
+/** One line of the MA cycle by name; the periods are `MA_CYCLE_PERIODS`. */
+export type MaCycleLineName = 'MA5' | 'MA20' | 'MA60';
+
+/**
+ * How the three MA-cycle lines are stacked: `bullish` = MA5 > MA20 > MA60 (stage 1),
+ * `bearish` = MA60 > MA20 > MA5 (stage 4), `mixed` = any other order.
+ */
+export type MaAlignment = 'bullish' | 'bearish' | 'mixed';
+
+/** Result of `readMaAlignment`: the MA cycle at the last bar. */
+export interface MaAlignmentReading {
+    /**
+     * MA-cycle stage, from the same table as the MA cycle card. The reading
+     * averages the last closes directly while the card uses running sums, so
+     * the two can differ after an old non-finite close or when rounding noise
+     * builds up over a very long series.
+     */
+    readonly stage: CycleStage;
+    /** The three lines from highest to lowest value. */
+    readonly order: readonly MaCycleLineName[];
+    /** Full alignment only; transitions between the two are `mixed`. */
+    readonly alignment: MaAlignment;
+}
+
 /** @internal Options of `enrichAnalysisWithConfidence`. */
 export interface EnrichOptions {
     /**
@@ -4459,8 +4483,8 @@ export interface NewsItem {
      * Original language of the article. Defaults to `'en'` when omitted, which
      * preserves the behaviour of every feed that existed before this field.
      *
-     * Set `'ko'` for domestic Korean feeds. The news-card prompt then skips the
-     * translation step and reuses the original text verbatim — asking a model to
+     * Set `'ko'` for domestic Korean feeds. For Korean output the news card then
+     * skips the translation step and code reuses the original text verbatim — asking a model to
      * "translate Korean to Korean" wastes tokens and, worse, invites it to
      * silently rewrite headlines that were already correct.
      */

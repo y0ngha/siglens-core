@@ -11,6 +11,7 @@ import {
     stripAgentFollowUpMarker,
     visibleAgentAnswerLineLength,
     formatAgentFollowUpLine,
+    dropRepeatedFollowUps,
     SWING_MIN_PCT,
     computeSwingHistory,
     AGENT_PRICE_STATS_DEFAULT_PERIOD,
@@ -31,6 +32,10 @@ import {
     computeEarningsReactions,
     computePriceStats,
     isIsoDate,
+    computeSessionWindowStats,
+    readMaAlignment,
+    SESSION_WINDOW_SESSIONS,
+    summarizeIntradaySessions,
     LONG_TERM_MA_CROSS,
     minusCalendarMonths,
     priceStatsEarliestDate,
@@ -174,6 +179,21 @@ describe('index — agent exports', () => {
         expect('LONG_TERM_MA_CROSS' in clientApi).toBe(false);
     });
 
+    // 서버 진입점 전용이다: 세션 통계와 이동평균 배열은 도구 실행기(서버)만 계산한다.
+    it('분봉 세션 통계·이동평균 배열을 서버 진입점으로만 내보낸다', () => {
+        const fns = {
+            computeSessionWindowStats,
+            readMaAlignment,
+            summarizeIntradaySessions,
+        };
+        Object.entries(fns).forEach(([name, fn]) => {
+            expect(typeof fn).toBe('function');
+            expect(name in clientApi).toBe(false);
+        });
+        expect(SESSION_WINDOW_SESSIONS).toEqual({ min: 1, max: 10 });
+        expect('SESSION_WINDOW_SESSIONS' in clientApi).toBe(false);
+    });
+
     it('findUngroundedNumbers를 값으로 내보낸다', () => {
         expect(typeof findUngroundedNumbers).toBe('function');
     });
@@ -192,6 +212,7 @@ describe('index — agent exports', () => {
             visibleAgentAnswerLineLength
         );
         expect(clientApi.formatAgentFollowUpLine).toBe(formatAgentFollowUpLine);
+        expect(clientApi.dropRepeatedFollowUps).toBe(dropRepeatedFollowUps);
     });
 
     it('peekMacroBriefingCacheEntry를 서버 진입점으로 내보낸다', () => {

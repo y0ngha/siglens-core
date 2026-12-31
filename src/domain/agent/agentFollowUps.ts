@@ -48,6 +48,24 @@ const ITEM_BREAKS = /[|\r\n]+/g;
 
 const WHITESPACE_RUN = /\s+/g;
 
+const DOUBLE_OPEN = '[[';
+const DOUBLE_CLOSE = ']]';
+
+/** The run of `[` an item starts with (empty when it starts with something else). */
+const LEADING_BRACKETS = /^\[*/;
+
+/** Markers repeated or closed at the end of an item: `A [[/followups]]`, `A [[Follow-Ups]]`. */
+const TRAILING_MARKERS = /(?:\[\[[\s/]*follow[\s_-]?ups?\s*\]\]\s*)+$/i;
+
+/** The run of `]]` an item ends with, alone or before sentence punctuation (`B]]]]?`). */
+const TRAILING_DOUBLE_CLOSES = /(?:\]\])+(?=[\s.,!?…~。、，．！？]*$)/;
+
+/** Every `[[` and `]]` of a text, in order. */
+const DOUBLE_BRACKET_TOKENS = /\[\[|\]\]/g;
+
+/** Sentence punctuation and spaces at the end of an item, ignored when items are compared. */
+const TRAILING_PUNCTUATION = /[\s.,!?…~。、，．！？]+$/;
+
 /** Result of {@link splitAgentFollowUps}: the visible answer and its follow-up suggestions. */
 export interface SplitAgentFollowUps {
     /** The answer without its follow-up marker lines. Identical to the input when there is none. */
@@ -56,14 +74,119 @@ export interface SplitAgentFollowUps {
     followUps: string[];
 }
 
+/** What two follow-ups are compared by: case, runs of whitespace and trailing punctuation do not count. */
+function followUpKey(item: string): string {
+    return item
+        .replace(WHITESPACE_RUN, ' ')
+        .trim()
+        .toLowerCase()
+        .replace(TRAILING_PUNCTUATION, '');
+}
+
+/**
+ * How many `[[` are still open at the end of `text`. Brackets nest, so this is a
+ * depth count; a `]]` that nothing opened does not take it below zero.
+ */
+function openDoubleBrackets(text: string): number {
+    return (text.match(DOUBLE_BRACKET_TOKENS) ?? []).reduce(
+        (depth, token) =>
+            token === DOUBLE_OPEN ? depth + 1 : Math.max(0, depth - 1),
+        0
+    );
+}
+
+/**
+ * `item` without an unclosed `[[…` at its end (`B [[followups` → `B`). When the
+ * unclosed brackets are the run the item starts with, only that run goes
+ * unless a marker is being opened: `[[A | B]]` and `[[[[A | B]]]]` wrap a whole
+ * list, and `[[A | B` forgot to close it; the first question must survive.
+ */
+function dropUnclosedOpening(item: string): string {
+    if (openDoubleBrackets(item) === 0) return item;
+    const open = item.lastIndexOf(DOUBLE_OPEN);
+    const lead = (LEADING_BRACKETS.exec(item)?.[0] ?? '').length;
+    if (open >= lead) return item.slice(0, open);
+    const rest = item.slice(lead);
+    return isMarkerOpening(`${DOUBLE_OPEN}${rest}`.replace('/', ''))
+        ? ''
+        : rest;
+}
+
+/**
+ * `item` without the `]]` at its end that no `[[` opens (`B]]?` → `B?`,
+ * `[[A]]]]` → `[[A]]`). The whole trailing run is settled in one pass, so a
+ * very long run of brackets costs one scan, not one pass per bracket.
+ */
+function dropUnmatchedClosing(item: string): string {
+    const match = TRAILING_DOUBLE_CLOSES.exec(item);
+    if (match === null) return item;
+    const before = item.slice(0, match.index);
+    const closes = match[0].length / DOUBLE_CLOSE.length;
+    const matched = Math.min(closes, openDoubleBrackets(before));
+    if (matched === closes) return item;
+    return (
+        before +
+        DOUBLE_CLOSE.repeat(matched) +
+        item.slice(match.index + match[0].length)
+    );
+}
+
+/**
+ * The text inside `[[ ]]` when the brackets wrap the whole item (`[[A?]]` →
+ * `A?`). One layer per call: a doubly wrapped item (`[[[[A?]]]]`) loses the
+ * outer pair here and the inner one on the next pass. Brackets that belong to
+ * the content stay (`[[8-K]]와 [[10-Q]]`).
+ */
+function unwrapDoubleBrackets(item: string): string {
+    if (!item.startsWith(DOUBLE_OPEN) || !item.endsWith(DOUBLE_CLOSE))
+        return item;
+    const inner = item.slice(DOUBLE_OPEN.length, -DOUBLE_CLOSE.length);
+    const plain = !inner.includes(DOUBLE_OPEN) && !inner.includes(DOUBLE_CLOSE);
+    const wrappedAgain =
+        inner.startsWith(DOUBLE_OPEN) && inner.endsWith(DOUBLE_CLOSE);
+    return plain || wrappedAgain ? inner : item;
+}
+
+/** One pass of item cleaning: edge decoration, then marker leftovers, then a full wrap. */
+function cleanItemOnce(item: string): string {
+    return unwrapDoubleBrackets(
+        dropUnmatchedClosing(
+            dropUnclosedOpening(
+                item.replace(EDGE_DECORATION, '').replace(TRAILING_MARKERS, '')
+            )
+        )
+    );
+}
+
+/**
+ * An item without edge decoration and marker leftovers. Balanced brackets
+ * inside it are content and stay (`공시 [[8-K]]`). Passes repeat until nothing
+ * changes, because removing one leftover can expose another; each pass only
+ * shortens the item. A loop, not recursion: the model's text has no length limit.
+ */
+function cleanFollowUpItem(item: string): string {
+    let current = item;
+    let next = cleanItemOnce(current);
+    // The loop ends by length, not by equality: a pass that fails to shorten the
+    // item stops it, so a later helper that rewrites without shortening cannot
+    // make it run forever.
+    while (next.length < current.length) {
+        current = next;
+        next = cleanItemOnce(current);
+    }
+    return current;
+}
+
 function parseFollowUpItems(rest: string): string[] {
-    return rest
-        .replace(EDGE_DECORATION, '')
+    const items = rest
         .split(FOLLOW_UP_SEPARATOR)
-        .map(item => item.replace(EDGE_DECORATION, ''))
+        .map(cleanFollowUpItem)
         .filter(item => item.length > 0)
-        .slice(0, MAX_FOLLOW_UPS)
         .map(item => Array.from(item).slice(0, MAX_FOLLOW_UP_CHARS).join(''));
+    const keys = items.map(followUpKey);
+    return items
+        .filter((_, index) => keys.indexOf(keys[index]) === index)
+        .slice(0, MAX_FOLLOW_UPS);
 }
 
 /** Whether `text` (from a `[` on) can still grow into a marker. */
@@ -159,8 +282,11 @@ function cutTrailingMarkerOpening(lines: readonly string[]): string[] | null {
  * `follow_ups`, `follow ups`, `followup` and spaces inside the brackets.
  *
  * The follow-ups come from the last marker that has items: the rest of its
- * line is split on `|`, trimmed of spaces and emphasis, emptied entries
- * dropped, capped at 3 items of 60 characters. A last non-empty line that ends
+ * line is split on `|`, trimmed of spaces, emphasis and marker leftovers at the
+ * end of an item (`A [[/followups]]`, `A]]`, `A [[foll`), a `[[ ]]` around a
+ * whole item is removed while balanced brackets inside one stay, emptied
+ * entries dropped, each item cut at 60 characters, repeats dropped (the first spelling stays; compared like
+ * {@link dropRepeatedFollowUps}), capped at 3 items. A last non-empty line that ends
  * in what can still grow into a marker (streaming) is cut there, so it never
  * shows as raw text. An answer with neither is returned unchanged.
  *
@@ -224,4 +350,28 @@ export function formatAgentFollowUpLine(followUps: readonly string[]): string {
         .filter(item => item.length > 0);
     if (items.length === 0) return '';
     return `${AGENT_FOLLOW_UP_MARKER} ${items.join(` ${FOLLOW_UP_SEPARATOR} `)}`;
+}
+
+/**
+ * `current` without the follow-ups that already appeared in `earlier`, in the
+ * same order. Two items are the same when they differ only in letter case, runs
+ * of whitespace or trailing sentence punctuation (`옵션은?` and `옵션은`); an item
+ * that asks the same thing in other words is kept. Pure; neither array changes.
+ * Repeats inside `current` are not looked at: {@link splitAgentFollowUps}
+ * already removes them.
+ *
+ * The prompt asks the model not to offer an item twice in a conversation, but
+ * it does; consumers apply this before they render the suggestions.
+ *
+ * @param current - Follow-ups of the answer being shown.
+ * @param earlier - Follow-ups of the conversation's earlier answers, in any
+ *   order (questions the user already sent may be included).
+ * @returns The items of `current` that are new; empty when none is.
+ */
+export function dropRepeatedFollowUps(
+    current: readonly string[],
+    earlier: readonly string[]
+): string[] {
+    const seen = new Set(earlier.map(followUpKey));
+    return current.filter(item => !seen.has(followUpKey(item)));
 }

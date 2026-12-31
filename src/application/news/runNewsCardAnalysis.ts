@@ -14,14 +14,20 @@ import {
     isCutKoreanArticle,
 } from '@/domain/analysis/finishedSentences';
 import { normalizeNewsCardAnalysis } from '@/domain/analysis/normalizeNews';
-import { buildNewsCardAnalysisPrompt } from '@/domain/analysis/newsCardPrompt';
+import {
+    buildNewsCardAnalysisPrompt,
+    isInOutputLanguage,
+} from '@/domain/analysis/newsCardPrompt';
 import {
     DEFAULT_ANALYSIS_LOCALE,
     localeKeySuffixFor,
     outputLanguageReminder,
     type AnalysisLocale,
 } from '@/domain/analysis/outputLocale';
-import { NEWS_CARD_RESPONSE_SCHEMA } from '@/domain/analysis/responseSchemas';
+import {
+    NEWS_CARD_RESPONSE_SCHEMA,
+    NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA,
+} from '@/domain/analysis/responseSchemas';
 import { newsCardSystemPrompt } from '@/domain/analysis/systemPrompt';
 import type { NewsCardAnalysis, NewsItem } from '@/domain/types';
 import { analysisSeed } from '@/infrastructure/hash/analysisInput';
@@ -51,19 +57,34 @@ import { analysisSeed } from '@/infrastructure/hash/analysisInput';
 export const NEWS_CARD_MODEL_ID = DEEPSEEK_V4_1_FLASH_MODEL;
 
 /**
- * Fixes `bodyKo` of a cut-off Korean article, whose cut sentences the prompt leaves out
- * (`newsCardPrompt.ts`). In Korean it is the source body itself, so code puts the whole text back.
- * In another language it is a translation of the finished sentences, and `null` when there are none,
- * because the model then had only the title to translate.
+ * Sets the card fields the source article decides rather than the model.
+ *
+ * An article already in the output language gets its own title and body, which the prompt does not
+ * ask for (`newsCardPrompt.ts`); a blank body is `null`. A reply without a summary is unusable and
+ * gets neither, so that its title stays blank and the caller can tell the card is empty; only a
+ * cut-off Korean article keeps its source body even then. In another language, a cut-off Korean
+ * article of which no sentence finishes gets `bodyKo: null`, because the model then had only the
+ * title to translate.
  */
-function withSourceBody(
+function withSourceText(
     card: NewsCardAnalysis,
     item: NewsItem,
     locale: AnalysisLocale
 ): NewsCardAnalysis {
-    if (!isCutKoreanArticle(item)) return card;
-    if (locale === 'ko') return { ...card, bodyKo: item.bodyEn };
-    return finishedSentences(item.bodyEn) === null
+    if (isInOutputLanguage(item, locale)) {
+        if (card.summaryKo.trim() === '') {
+            return isCutKoreanArticle(item)
+                ? { ...card, bodyKo: item.bodyEn }
+                : card;
+        }
+        const hasBody = item.bodyEn !== null && item.bodyEn.trim() !== '';
+        return {
+            ...card,
+            titleKo: item.titleEn,
+            bodyKo: hasBody ? item.bodyEn : null,
+        };
+    }
+    return isCutKoreanArticle(item) && finishedSentences(item.bodyEn) === null
         ? { ...card, bodyKo: null }
         : card;
 }
@@ -75,13 +96,20 @@ function withSourceBody(
  * The caller awaits a
  * single promise; no job IDs, no Redis meta, no polling loop.
  *
+ * When the article is already in the output language, the model is not asked for `titleKo` and
+ * `bodyKo`: code fills them from `item.titleEn` and `item.bodyEn` (`null` when the body is blank
+ * or absent). The source title and body are never filled into a reply without a summary (blank
+ * or missing `summaryKo`), so a reply with no usable fields (`{}`, `[]`, `null`) still gives a
+ * card whose `titleKo` and `summaryKo` are both blank, as before. Check that before storing a
+ * card.
+ *
  * There is **no cache read or write** — the caller is responsible for:
  * 1. Filtering out already-analyzed items via their own persistence layer
  *    before calling this function.
  * 2. Persisting the result after this call returns.
  *
- * Concurrent calls sharing the same in-flight key (`item.id` + locale under
- * `keyPolicy: 'tier'`; additionally the same `userApiKey`, scoped by a hash, under
+ * Concurrent calls sharing the same in-flight key (`item.id` + locale + whether the
+ * article is already in that language, under `keyPolicy: 'tier'`; additionally the same `userApiKey`, scoped by a hash, under
  * `'byok-only'`) are deduplicated via {@link dedupeInFlight}: only one LLM call
  * fires; all waiting callers with that key receive the same result.
  *
@@ -124,9 +152,15 @@ export async function runNewsCardAnalysis(
      * in-flight 키에 로케일이 들어가야 한다. 같은 카드에 언어가 다른 동시
      * 요청이 오면 하나로 합쳐져 늦게 부른 쪽이 **요청하지 않은 언어**를 받는다.
      * 캐시 키와 같은 규약이라 ko는 접미가 없다.
+     *
+     * 원문이 출력 언어와 같은지도 키에 넣는다. 그 판정이 프롬프트와 스키마를
+     * 고르기 때문이다. 두 피드가 같은 id를 `sourceLanguage`가 있는 채로, 없는
+     * 채로 넘길 수 있다.
      */
+    const isSameLanguage = isInOutputLanguage(item, locale);
+    const sameLanguageSuffix = isSameLanguage ? ':same-language' : '';
     const inFlightKey = resolveInFlightKey(
-        `news-card:${item.id}${localeKeySuffixFor(locale)}`,
+        `news-card:${item.id}${localeKeySuffixFor(locale)}${sameLanguageSuffix}`,
         options.keyPolicy,
         options.userApiKey
     );
@@ -139,7 +173,9 @@ export async function runNewsCardAnalysis(
             signal: options.signal,
             fallbackOnProviderFailure: options.providerFallback,
             system,
-            responseSchema: NEWS_CARD_RESPONSE_SCHEMA,
+            responseSchema: isSameLanguage
+                ? NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA
+                : NEWS_CARD_RESPONSE_SCHEMA,
             seed: analysisSeed(`${system}\n\n${prompt}`),
             // 번역 + 라벨링은 결정적 변환이라 추론에서 얻을 품질 이득이 없고
             // 지연·출력 토큰만 는다. `reasoning: false`는 모델 스펙을
@@ -155,9 +191,9 @@ export async function runNewsCardAnalysis(
     // 코드펜스 제거·파싱·garbage 방어를 스스로 수행한다. 앞에서 파싱하면 LLM이
     // 비-JSON을 뱉었을 때 예외가 호출자까지 올라가 그 방어가 무력해진다
     // (구 poll* 경로도 파싱하지 않고 그대로 넘겼다).
-    const result = withSourceBody(normalizeNewsCardAnalysis(raw), item, locale);
+    const result = withSourceText(normalizeNewsCardAnalysis(raw), item, locale);
 
-    if (result.titleKo === '' && result.summaryKo === '') {
+    if (result.titleKo.trim() === '' && result.summaryKo.trim() === '') {
         console.warn('[RunNewsCardAnalysis] Empty news card analysis', {
             id: item.id,
         });

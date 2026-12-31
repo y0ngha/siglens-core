@@ -17,6 +17,7 @@ import {
     type PriceQuoting,
 } from '@/domain/analysis/promptFormat';
 import type {
+    Bar,
     CycleCardKind,
     CycleHistory,
     CyclePrintContext,
@@ -24,6 +25,10 @@ import type {
     CycleReading,
     CycleStage,
     IndicatorResult,
+    MaAlignment,
+    MaAlignmentReading,
+    MaCycleLineName,
+    MaCycleRole,
     RawStrategyResult,
     Skill,
     Trend,
@@ -227,6 +232,61 @@ export function readCycle(
     return kind === 'ma_cycle'
         ? maCycleReading(indicators, print)
         : macdCycleReading(indicators, print);
+}
+
+const MA_CYCLE_LINE_NAME: Readonly<Record<MaCycleRole, MaCycleLineName>> = {
+    short: `MA${MA_CYCLE_PERIODS.short}`,
+    medium: `MA${MA_CYCLE_PERIODS.medium}`,
+    long: `MA${MA_CYCLE_PERIODS.long}`,
+};
+
+/** Only the two fully stacked stages have a side; `CYCLE_STAGE_TREND` answers a different question. */
+const MA_STAGE_ALIGNMENT: Readonly<Record<CycleStage, MaAlignment>> = {
+    1: 'bullish',
+    2: 'mixed',
+    3: 'mixed',
+    4: 'bearish',
+    5: 'mixed',
+    6: 'mixed',
+};
+
+/**
+ * The order of MA5, MA20 and MA60 at the last bar, the MA-cycle stage that order gives, and
+ * whether the lines are fully aligned. The stage comes from the same table as the analysis
+ * prompt's `MA cycle` line and the MA cycle card. The averages are summed here from the last
+ * closes alone, so an older non-finite close or the rounding noise of a long series, either of
+ * which can change the card, does not reach this reading.
+ *
+ * `alignment` is `bullish` only for stage 1 and `bearish` only for stage 4. Stages 3 and 6 count
+ * as falling and rising on the cycle card's `trend`, but their lines are not aligned, so they
+ * read `mixed` here.
+ *
+ * @param bars - Bars oldest-first, any timeframe. The last bar counts as given, so a bar that is
+ *   still forming gives a reading that can still change.
+ * @returns The reading, or `null` with fewer than 60 bars, a non-finite average, or two averages
+ *   that are equal apart from floating-point noise.
+ */
+export function readMaAlignment(
+    bars: readonly Bar[]
+): MaAlignmentReading | null {
+    // Not `calculateMA`: its running sum keeps rounding noise from every earlier close, which
+    // after an extreme fall in price is large enough to hide a tie.
+    const lastMa = (period: number): number | null => {
+        const closes = bars.slice(-period).map(bar => bar.close);
+        const average = closes.reduce((sum, close) => sum + close, 0) / period;
+        return closes.length === period && Number.isFinite(average)
+            ? average
+            : null;
+    };
+    const { short, medium, long } = MA_CYCLE_PERIODS;
+    const current = maCycleStageOf(lastMa(short), lastMa(medium), lastMa(long));
+    return current === null
+        ? null
+        : {
+              stage: current.stage,
+              order: current.order.map(role => MA_CYCLE_LINE_NAME[role]),
+              alignment: MA_STAGE_ALIGNMENT[current.stage],
+          };
 }
 
 const PROGRESSION_TEXT = {

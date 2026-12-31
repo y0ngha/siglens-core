@@ -233,6 +233,15 @@ describe('buildIndicatorStateSection', () => {
                 })
             ).toContain('- MA cycle (MA5/MA20/MA60): N/A (two MAs equal)');
         });
+
+        it.each([
+            ['the upper two', { 5: [10.1 + 1e-13], 20: [10.1], 60: [9] }],
+            ['the lower two', { 5: [11], 20: [10.1 + 1e-13], 60: [10.1] }],
+        ])('reads rounding noise between %s as a tie', (_, ma) => {
+            expect(buildIndicatorStateSection({ ...baseInput, ma })).toContain(
+                '- MA cycle (MA5/MA20/MA60): N/A (two MAs equal)'
+            );
+        });
     });
 
     describe('RSI zone', () => {

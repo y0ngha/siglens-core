@@ -1,3 +1,4 @@
+import { splitSentences } from '@/domain/articleWriting/writingRules';
 import type { NewsItem } from '@/domain/types';
 
 /**
@@ -10,6 +11,12 @@ const CUT_MARK_RE = /\.{3}(?!\.)|…\s*$/;
  * end (some outlets leave no space after `다.`). A date, a list number or `Inc.` is not one.
  */
 const SENTENCE_END_RE = /(?<=[가-힣%])[.!?](?=\s|$)|(?<=다)\.(?=[가-힣])/g;
+
+/**
+ * Sentence ends that {@link splitSentences} leaves inside one unit because no space follows them:
+ * full-width terminators (Japanese, Chinese) and a Korean `다.` glued to the next sentence.
+ */
+const UNSPACED_SENTENCE_BREAK_RE = /(?<=[。！？])|(?<=다\.)(?=[가-힣])/;
 
 /** @internal Stands where text was removed between two kept parts, so their words are not read as one sentence. */
 export const REMOVED_TEXT_MARK = '[…]';
@@ -69,4 +76,103 @@ export function finishedSentences(body: string): string | null {
         .map(finishedPart)
         .filter(part => part !== '');
     return parts.length > 0 ? parts.join(`\n${REMOVED_TEXT_MARK}\n`) : null;
+}
+
+/** Quotation marks with a distinct opening and closing form, for {@link leadingSentences}. */
+const LEAD_QUOTE_PAIRS = [
+    ['「', '」'],
+    ['『', '』'],
+    ['«', '»'],
+    ['‘', '’'],
+] as const;
+
+/** A `’` between Latin letters is an apostrophe (`don’t`), not a closing quotation mark. */
+const APOSTROPHE_RE = /(?<=[A-Za-z])’(?=[A-Za-z])/g;
+
+/** A period that belongs to a month or another common abbreviation, at the end of the text. */
+const ABBREVIATION_PERIOD_RE =
+    /\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|Inc|Corp|Co|Ltd|vs|No|St|Jr|Sr|Mr|Ms|Mrs|Dr|Gov|Sen|Rep|Gen|Prof|Dept|Est|est|approx|etc|al|a\.m|p\.m|e\.g|i\.e)\.$/;
+
+/**
+ * Before and after a period that does not end the sentence: a Latin letter or a digit, then white
+ * space and a digit or a lowercase letter (`Sept. 30`, `2026. 12.`). After any other character the
+ * period is an end: `올랐다. 3분기` is two sentences.
+ */
+const LATIN_OR_DIGIT_PERIOD_RE = /[A-Za-z\d]\.$/;
+const CONTINUES_AFTER_PERIOD_RE = /^\s+[\da-z]/;
+
+/** How far {@link cutMidSentence} steps back to find white space. */
+const WORD_BOUNDARY_REACH_CHARS = 40;
+
+/** {@link isInsideQuote} plus {@link LEAD_QUOTE_PAIRS}. Separate, so the news card prompt keeps its bytes. */
+function isInsideAnyQuote(text: string, at: number): boolean {
+    const before = text.slice(0, at).replace(APOSTROPHE_RE, "'");
+    return (
+        isInsideQuote(text, at) ||
+        LEAD_QUOTE_PAIRS.some(
+            ([open, close]) =>
+                before.lastIndexOf(open) > before.lastIndexOf(close)
+        )
+    );
+}
+
+/** Whether a lead may end at `at`, the end of a unit that {@link splitSentences} found. */
+function isLeadEnd(text: string, at: number): boolean {
+    const before = text.slice(0, at);
+    const isFalsePeriod =
+        ABBREVIATION_PERIOD_RE.test(before) ||
+        (LATIN_OR_DIGIT_PERIOD_RE.test(before) &&
+            CONTINUES_AFTER_PERIOD_RE.test(text.slice(at)));
+    return !isFalsePeriod && !isInsideAnyQuote(text, at);
+}
+
+/**
+ * `text` cut to `maxChars`, ending in `…`: after a whole word when white space is near the cut,
+ * else between two characters.
+ */
+function cutMidSentence(text: string, maxChars: number): string {
+    const end = maxChars - 1;
+    // One character more than fits: white space right at the cut means the last word is whole.
+    const lastSpace = text.slice(0, end + 1).search(/\s\S*$/);
+    const cutAt =
+        lastSpace !== -1 && end - lastSpace <= WORD_BOUNDARY_REACH_CHARS
+            ? lastSpace
+            : end;
+    const kept = text
+        .slice(0, cutAt)
+        .trimEnd()
+        // Never leave half of a surrogate pair at the cut.
+        .replace(/[\uD800-\uDBFF]$/, '');
+    return `${kept}…`;
+}
+
+/**
+ * @internal The first part of an article text, trimmed, at most `maxChars` characters long.
+ *
+ * A text that fits comes back whole. A longer one ends at its last sentence end or line end that
+ * fits. An end inside a quotation does not count, because the sentence around the quote may go on
+ * to deny it, and neither does the period of an abbreviation or one between a Latin letter or digit
+ * and a following digit or lowercase letter. When no such end fits, or the last one leaves less than half of `maxChars` (a
+ * dateline or heading before a long first sentence), the text is cut inside a sentence and ends in
+ * `…`, so the cut stays visible.
+ *
+ * @param source - Article text in any output language.
+ * @param maxChars - Longest result allowed, the `…` included.
+ */
+export function leadingSentences(source: string, maxChars: number): string {
+    const text = source.trim();
+    if (text.length <= maxChars) return text;
+    const units = splitSentences(text).flatMap(unit =>
+        unit.split(UNSPACED_SENTENCE_BREAK_RE)
+    );
+    let at = 0;
+    let lastEnd = 0;
+    for (const unit of units) {
+        at = text.indexOf(unit, at) + unit.length;
+        if (at > maxChars) break;
+        if (isLeadEnd(text, at)) lastEnd = at;
+    }
+    return lastEnd >= maxChars / 2
+        ? text.slice(0, lastEnd)
+        : cutMidSentence(text, maxChars);
 }

@@ -6,6 +6,7 @@ import {
 } from '@/domain/constants/time';
 import {
     getSessionStatus,
+    isTradingDayAt,
     localSessionParts,
     nextRegularSessionBoundaryMs,
     previousRegularSessionBoundaryMs,
@@ -51,11 +52,14 @@ export const US_OVERNIGHT_LAUNCH_MS = Date.UTC(2026, 11, 7, 2, 0);
  * @internal State printed during the overnight session. It says the session
  * exists and, in the same breath, what the charts do not cover, so the model
  * neither calls the market closed nor presents an overnight print as a chart
- * price or as the official close. Quotes are not mentioned: the consumer's quote
- * tool may carry a labelled day-market price.
+ * price or as the official close. No chart hours here: a clock range was retold
+ * as "regular session only"; the frame's US day market rule states them. No
+ * semicolon either, since one separates the state from the next open. Quotes
+ * are not mentioned: the consumer's quote tool may carry a labelled day-market
+ * price.
  */
 export const US_OVERNIGHT_STATE =
-    'overnight session (SIGLENS charts cover only 04:00–20:00 ET; overnight trades do not set the official close)';
+    'overnight session (not shown on SIGLENS charts, and its trades do not set the official close)';
 
 /**
  * @internal State printed in the 20:00–21:00 ET pause between a trading day's
@@ -191,16 +195,6 @@ export interface MarketLineInput {
      * ET 09:30 → "22:30 KST" is the failure this prevents).
      */
     userTimeZone?: string;
-}
-
-/**
- * Whether the spec trades on the local calendar day containing `at`: not a
- * weekend day and not a full closure (`closeMinuteFor` returning `0`).
- */
-function isTradingDayAt(spec: ScheduledSpec, at: Date): boolean {
-    const { weekdayIndex } = localSessionParts(at, spec.timeZone);
-    if (spec.weekendDays.includes(weekdayIndex)) return false;
-    return (spec.closeMinuteFor?.(at) ?? spec.closeMinute) > 0;
 }
 
 /**

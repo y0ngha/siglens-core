@@ -11,6 +11,10 @@ import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
 import { DEEPSEEK_V4_1_FLASH_MODEL } from '@/application/chat/constants';
 import { MODEL_SPECS, supportsHardOff } from '@/domain/analysis/modelSpecs';
 import { buildNewsCardAnalysisPrompt } from '@/domain/analysis/newsCardPrompt';
+import {
+    NEWS_CARD_RESPONSE_SCHEMA,
+    NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA,
+} from '@/domain/analysis/responseSchemas';
 import type { NewsItem } from '@/domain/types';
 
 const mockCallAnalysisAi = callAnalysisAi as Mock;
@@ -170,7 +174,6 @@ describe('runNewsCardAnalysis', () => {
                 { ...cutKorean, sourceLanguage: 'en' as const },
                 'ko',
             ],
-            ['잘리지 않았을 때', { ...cutKorean, bodyTruncated: false }, 'ko'],
         ] as const)('%s는 모델이 쓴 본문을 싣는다', async (_, item, locale) => {
             const { result } = await runNewsCardAnalysis({ item, locale });
 
@@ -187,7 +190,194 @@ describe('runNewsCardAnalysis', () => {
         });
     });
 
+    describe('이미 출력 언어로 쓰인 기사', () => {
+        const korean: NewsItem = {
+            ...testNewsItem,
+            titleEn: ' 삼성전자,  3분기 실적… ',
+            bodyEn: '삼성전자가 실적을 냈다.\n\n반도체가 회복됐다. ',
+            sourceLanguage: 'ko',
+        };
+        const { titleKo: _title, bodyKo: _body, ...judgment } = mockRawResult;
+
+        it.each([
+            ['한국어 기사와 ko', korean, 'ko'],
+            ['영어 기사와 en', testNewsItem, 'en'],
+        ] as const)(
+            '%s: 응답에 제목·본문이 없어도 원문 그대로 채운다',
+            async (_, item, locale) => {
+                mockCallAnalysisAi.mockResolvedValueOnce(
+                    JSON.stringify(judgment)
+                );
+
+                const { result } = await runNewsCardAnalysis({ item, locale });
+
+                expect(result).toEqual({
+                    ...judgment,
+                    titleKo: item.titleEn,
+                    bodyKo: item.bodyEn,
+                    scope: 'single',
+                    topic: 'other',
+                    eventKey: null,
+                });
+            }
+        );
+
+        it('모델이 제목·본문을 써 보내도 원문을 쓴다', async () => {
+            const { result } = await runNewsCardAnalysis({ item: korean });
+
+            expect(result.titleKo).toBe(korean.titleEn);
+            expect(result.bodyKo).toBe(korean.bodyEn);
+        });
+
+        it.each([null, '', ' \n'])(
+            '본문이 없으면(%j) bodyKo는 null이다',
+            async bodyEn => {
+                const { result } = await runNewsCardAnalysis({
+                    item: { ...korean, bodyEn },
+                });
+
+                expect(result.bodyKo).toBeNull();
+            }
+        );
+
+        it('제목·본문을 뺀 스키마를 보내고, 번역이 필요하면 전체 스키마를 보낸다', async () => {
+            await runNewsCardAnalysis({ item: korean });
+            await runNewsCardAnalysis({ item: korean, locale: 'en' });
+
+            const schemas = mockCallAnalysisAi.mock.calls.map(
+                ([args]) => args.responseSchema
+            );
+            expect(schemas).toEqual([
+                NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA,
+                NEWS_CARD_RESPONSE_SCHEMA,
+            ]);
+        });
+
+        describe('쓸 수 없는 응답', () => {
+            const EMPTY_CARD = {
+                titleKo: '',
+                bodyKo: null,
+                summaryKo: '',
+                sentiment: 'neutral',
+                category: 'other',
+                priceImpact: 'negligible',
+                scope: 'single',
+                topic: 'other',
+                eventKey: null,
+            };
+
+            it.each([
+                ['빈 배열', '[]', EMPTY_CARD],
+                ['null', 'null', EMPTY_CARD],
+                ['빈 객체', '{}', EMPTY_CARD],
+                ['따옴표에 든 산문', '"요약할 수 없어요"', EMPTY_CARD],
+                [
+                    '빈 요약',
+                    JSON.stringify({ ...judgment, summaryKo: '' }),
+                    {
+                        ...EMPTY_CARD,
+                        sentiment: 'bullish',
+                        category: 'product',
+                        priceImpact: 'medium',
+                    },
+                ],
+            ])(
+                '%s이면 원문으로 채우지 않고 빈 카드로 두며 경고한다',
+                async (_, reply, expected) => {
+                    const warnSpy = vi
+                        .spyOn(console, 'warn')
+                        .mockImplementation(() => {});
+                    mockCallAnalysisAi.mockResolvedValueOnce(reply);
+
+                    const { result } = await runNewsCardAnalysis({
+                        item: korean,
+                    });
+
+                    expect(result).toEqual(expected);
+                    expect(warnSpy).toHaveBeenCalledWith(
+                        '[RunNewsCardAnalysis] Empty news card analysis',
+                        { id: korean.id }
+                    );
+                    warnSpy.mockRestore();
+                }
+            );
+
+            it('요약이 공백뿐이어도 제목을 채우지 않고 빈 카드로 경고한다', async () => {
+                const warnSpy = vi
+                    .spyOn(console, 'warn')
+                    .mockImplementation(() => {});
+                mockCallAnalysisAi.mockResolvedValueOnce(
+                    JSON.stringify({ ...judgment, summaryKo: ' ' })
+                );
+
+                const { result } = await runNewsCardAnalysis({ item: korean });
+
+                expect(result.titleKo).toBe('');
+                expect(result.bodyKo).toBeNull();
+                expect(warnSpy).toHaveBeenCalledWith(
+                    '[RunNewsCardAnalysis] Empty news card analysis',
+                    { id: korean.id }
+                );
+                warnSpy.mockRestore();
+            });
+
+            it('JSON이 아닌 산문이면 던진다', async () => {
+                mockCallAnalysisAi.mockResolvedValueOnce('요약할 수 없어요.');
+
+                await expect(
+                    runNewsCardAnalysis({ item: korean })
+                ).rejects.toThrow(SyntaxError);
+            });
+
+            it('잘린 한국어 기사는 예전처럼 원문 본문만 싣는다', async () => {
+                const warnSpy = vi
+                    .spyOn(console, 'warn')
+                    .mockImplementation(() => {});
+                mockCallAnalysisAi.mockResolvedValueOnce('{}');
+
+                const { result } = await runNewsCardAnalysis({
+                    item: { ...korean, bodyTruncated: true },
+                });
+
+                expect(result).toEqual({
+                    ...EMPTY_CARD,
+                    bodyKo: korean.bodyEn,
+                });
+                warnSpy.mockRestore();
+            });
+        });
+    });
+
     describe('in-flight 중복 제거', () => {
+        it('같은 id라도 원문 언어 판정이 다르면 합치지 않는다', async () => {
+            const sameLanguage: NewsItem = {
+                ...testNewsItem,
+                sourceLanguage: 'ko',
+            };
+            const {
+                titleKo: _title,
+                bodyKo: _body,
+                ...judgment
+            } = mockRawResult;
+            mockCallAnalysisAi.mockImplementation(async ({ responseSchema }) =>
+                JSON.stringify(
+                    responseSchema === NEWS_CARD_RESPONSE_SCHEMA
+                        ? mockRawResult
+                        : judgment
+                )
+            );
+
+            const [echoed, translated] = await Promise.all([
+                runNewsCardAnalysis({ item: sameLanguage }),
+                runNewsCardAnalysis({ item: testNewsItem }),
+            ]);
+
+            expect(mockCallAnalysisAi).toHaveBeenCalledTimes(2);
+            expect(echoed.result.titleKo).toBe(testNewsItem.titleEn);
+            expect(translated.result.titleKo).toBe(mockRawResult.titleKo);
+            expect(translated.result.bodyKo).toBe(mockRawResult.bodyKo);
+        });
+
         it('같은 item.id 동시 호출은 LLM을 1회만 태운다', async () => {
             let resolveAi: (value: string) => void = () => {};
             mockCallAnalysisAi.mockReturnValueOnce(

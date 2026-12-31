@@ -5,6 +5,7 @@ import {
     cycleHistory,
     describeCycleReading,
     readCycle,
+    readMaAlignment,
 } from '@/domain/analysis/cycleReadings';
 import { CYCLE_LOOKBACK_BARS } from '@/domain/analysis/cycleConstants';
 import {
@@ -13,8 +14,10 @@ import {
     maCycleStageOf,
 } from '@/domain/analysis/indicatorState';
 import { priceQuoting } from '@/domain/analysis/promptFormat';
+import { calculateMA } from '@/domain/indicators/ma';
 import { EMPTY_INDICATOR_RESULT } from '@/domain/indicators/constants';
 import type {
+    Bar,
     CycleReading,
     CycleStage,
     IndicatorResult,
@@ -390,5 +393,126 @@ describe('buildCycleCards', () => {
         ).toBe(
             'MACD cycle (EMA9/21/60): stage 4 (Stable Downtrend). No earlier stage in the window. The stage has held since the start of the available window (at most 120 bars). 0 stage changes in the last 120 bars. Values: upper -1.5, middle -4, lower -2.5.'
         );
+    });
+});
+
+// ── MA alignment ────────────────────────────────────────────────────────────
+
+const barsOf = (closes: readonly number[]): Bar[] =>
+    closes.map((close, i) => ({
+        time: i * 86_400,
+        open: close,
+        high: close,
+        low: close,
+        close,
+        volume: 1,
+    }));
+/** 40 closes, then 15, then 5: enough to place MA5, MA20 and MA60 freely. */
+const blocks = (long: number, medium: number, short: number): Bar[] =>
+    barsOf([
+        ...Array<number>(40).fill(long),
+        ...Array<number>(15).fill(medium),
+        ...Array<number>(5).fill(short),
+    ]);
+
+describe('readMaAlignment', () => {
+    it.each([
+        [1, 'bullish', ['MA5', 'MA20', 'MA60'], blocks(10, 20, 30)],
+        [2, 'mixed', ['MA20', 'MA5', 'MA60'], blocks(10, 30, 20)],
+        [3, 'mixed', ['MA20', 'MA60', 'MA5'], blocks(10, 30, 1)],
+        [4, 'bearish', ['MA60', 'MA20', 'MA5'], blocks(30, 20, 10)],
+        [5, 'mixed', ['MA60', 'MA5', 'MA20'], blocks(30, 10, 20)],
+        [6, 'mixed', ['MA5', 'MA60', 'MA20'], blocks(20, 1, 30)],
+    ] as const)('reads stage %i as %s', (stage, alignment, order, bars) => {
+        expect(readMaAlignment(bars)).toEqual({ stage, order, alignment });
+    });
+
+    it('gives the stage and order of the MA cycle card on the same bars', () => {
+        const bars = barsOf(
+            Array.from({ length: 200 }, (_, i) => 100 + 20 * Math.sin(i / 17))
+        );
+        const ends = Array.from({ length: 141 }, (_, i) => 60 + i);
+        const stages = ends.map(end => {
+            const part = bars.slice(0, end);
+            const ma = Object.fromEntries(
+                [5, 20, 60].map(period => [period, calculateMA(part, period)])
+            );
+            const card = readCycle(
+                'ma_cycle',
+                { ...EMPTY_INDICATOR_RESULT, ma },
+                PRINT
+            );
+            const reading = readMaAlignment(part);
+            expect(reading?.stage).toBe(card?.stage);
+            return reading?.stage;
+        });
+        expect(new Set(stages).size).toBe(6);
+    });
+
+    it('is null with 59 bars and a reading with 60', () => {
+        const bars = blocks(10, 20, 30);
+        expect(readMaAlignment(bars.slice(1))).toBeNull();
+        expect(readMaAlignment(bars)).not.toBeNull();
+    });
+
+    it('is null without bars', () => {
+        expect(readMaAlignment([])).toBeNull();
+    });
+
+    it('is null when two averages are equal', () => {
+        expect(readMaAlignment(blocks(10, 10, 10))).toBeNull();
+    });
+
+    it('is null, like the card, when averages differ only by rounding noise', () => {
+        const bars = barsOf([
+            ...Array.from(
+                { length: 140 },
+                (_, i) => 100 + 20 * Math.sin(i / 7) + (i % 13) * 0.37
+            ),
+            ...Array<number>(60).fill(10.1),
+        ]);
+        const ma = Object.fromEntries(
+            [5, 20, 60].map(period => [period, calculateMA(bars, period)])
+        );
+        // The premise: the three averages of 10.1 are not the same number.
+        expect(
+            new Set([5, 20, 60].map(period => ma[period].at(-1))).size
+        ).toBeGreaterThan(1);
+        expect(readMaAlignment(bars)).toBeNull();
+        expect(
+            readCycle('ma_cycle', { ...EMPTY_INDICATOR_RESULT, ma }, PRINT)
+        ).toBeNull();
+    });
+
+    it('finds the tie after a price collapse whose running-sum noise hides it from the series', () => {
+        const bars = barsOf([
+            ...Array.from(
+                { length: 140 },
+                (_, i) => 3e8 * (1 + 0.2 * Math.sin(i / 7))
+            ),
+            ...Array<number>(60).fill(10.1),
+        ]);
+        const last = (period: number): number =>
+            calculateMA(bars, period).at(-1) ?? Number.NaN;
+        // The premise: the series' own averages miss the tie.
+        expect(maCycleStageOf(last(5), last(20), last(60))).not.toBeNull();
+        expect(readMaAlignment(bars)).toBeNull();
+    });
+
+    it('does not depend on a non-finite close older than the averages', () => {
+        const bars = [...barsOf([Number.NaN]), ...blocks(10, 20, 30)];
+        expect(readMaAlignment(bars)?.stage).toBe(1);
+    });
+
+    it('still tells averages apart just above the tie tolerance', () => {
+        expect(maCycleStageOf(100 + 2e-6, 100 + 1e-6, 100)?.stage).toBe(1);
+        expect(maCycleStageOf(100 + 2e-8, 100 + 1e-8, 100)).toBeNull();
+    });
+
+    it('is null when a close makes an average non-finite', () => {
+        const bars = blocks(10, 20, 30).map((bar, i) =>
+            i === 57 ? { ...bar, close: Number.NaN } : bar
+        );
+        expect(readMaAlignment(bars)).toBeNull();
     });
 });
