@@ -246,9 +246,11 @@ export function selectMarketEvents(
             )
             .map(entry => [entry, eventBarIndex(entry, chart)] as const)
     );
+    // Every lookup below is for an event of `placed`, which holds only keys of `barIndexOf`: the
+    // index is always there. An event the filter above left out is never looked up.
+    const placed = events.filter(entry => barIndexOf.has(entry));
     const isOnBar = (entry: MarketEvent): boolean =>
         barIndexOf.get(entry)! < bars.length;
-    const placed = events.filter(entry => barIndexOf.has(entry));
     return {
         onBars: topByPriority(placed.filter(isOnBar), MARKET_EVENT_LIMIT).map(
             event => ({ event, barIndex: barIndexOf.get(event)! })
