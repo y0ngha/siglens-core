@@ -177,14 +177,14 @@ describe('W1: the printed weekly rows', () => {
         const failuresOf = (edit: (s: string) => string) =>
             checkWeeklyRows(sample(midWeek, edit(section)), midWeek).failures;
         expect(
-            failuresOf(s => s.replace(/\((\d+) bars total\)/, '(9 bars total)'))
+            failuresOf(s => s.replace(/\((\d+) bars, ≈/, '(9 bars, ≈'))
         ).toEqual(['seriesLength']);
         expect(
-            failuresOf(s => s.replace(/Period High: \S+/, 'Period High: 1.00'))
+            failuresOf(s => s.replace(/Window High: \S+/, 'Window High: 1.00'))
         ).toEqual(['periodHigh']);
         expect(
             failuresOf(s =>
-                s.replace(/(Period Low: \S+ \()\d{4}-\d\d-\d\d/, '$12000-01-03')
+                s.replace(/(Window Low: \S+ \()\d{4}-\d\d-\d\d/, '$12000-01-03')
             )
         ).toEqual(['periodLow']);
         expect(
@@ -193,8 +193,8 @@ describe('W1: the printed weekly rows', () => {
             )
         ).toEqual(['periodReturn']);
         expect(
-            failuresOf(s => s.replace(/## Long-term Context[\s\S]*?\n\n/, ''))
-        ).toEqual(['longTermMissing']);
+            failuresOf(s => s.replace(/## Loaded Window[\s\S]*?\n\n/, ''))
+        ).toEqual(['loadedWindowMissing']);
     });
 });
 

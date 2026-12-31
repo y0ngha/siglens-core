@@ -17,6 +17,7 @@ import {
 } from '@/domain/signals/constants';
 import type {
     HigherTimeframeKind,
+    HourlyTimeframeReading,
     MarketBackdropChange,
     MarketBackdropReading,
     Trend,
@@ -64,6 +65,21 @@ const unmeasuredAgreementClaim = (kind: HigherTimeframeKind): string =>
  * the 838 daily replay cases, WP-19 core-2), so the clause is short.
  */
 const MIXED_MEANING = '(at least one of the two trends is neutral)';
+
+/**
+ * The hourly line of a chart of 30 minutes or shorter, printed ahead of the daily one. It names
+ * its own bars, because the block's heading names the daily ones. No alignment is claimed for it.
+ */
+function formatHourlyLine(hourly: HourlyTimeframeReading): string {
+    const { trend, slopeAtr, rsi14, bars } = hourly;
+    const trendText =
+        trend === null
+            ? `trend Not measurable: the rule needs at least ${ANALYSIS_TREND_MIN_BARS} hourly bars and a positive ATR(${ATR_DEFAULT_PERIOD}); received ${bars} bars`
+            : `trend ${trend} (EMA${TREND_EMA_PERIOD} moved ${formatSignedNumber(slopeAtr)} ATR(${ATR_DEFAULT_PERIOD}) over the last ${TREND_SLOPE_LOOKBACK} hourly bars)`;
+    const rsiText =
+        rsi14 === null ? '' : `, RSI(14) ${formatNullableNumber(rsi14, 1)}`;
+    return `Hourly (built from this chart's bars): ${trendText}${rsiText}. The last hourly bar can cover less than an hour.`;
+}
 
 /**
  * `### Higher Timeframe (computed, ...)`: the trend of the timeframe above the chart, by the
@@ -149,6 +165,9 @@ export function formatHigherTimeframeBlock(
 
     return [
         heading,
+        ...(reading.hourly === undefined
+            ? []
+            : [formatHourlyLine(reading.hourly)]),
         trendLine,
         ...(figures.length === 0 ? [] : [`${figures.join('; ')}.`]),
         ...(progressLine === null ? [] : [progressLine]),

@@ -1157,6 +1157,29 @@ export interface HigherTimeframeReading {
     readonly bars: number;
     /** Analysed chart's trend against the higher one; `null` when either is not measurable. */
     readonly alignment: TrendAlignment | null;
+    /**
+     * The hourly picture between the chart and the daily series, on `5Min`, `15Min` and `30Min`
+     * charts analysed with a session schedule. Absent on every other timeframe, without a
+     * schedule and on results stored before the field existed. It needs only the chart's own bars:
+     * when the daily fetch failed it is still present, on a reading whose `bars` is 0 and whose
+     * daily figures are `null`.
+     */
+    readonly hourly?: HourlyTimeframeReading;
+}
+
+/**
+ * The trend rule and RSI(14) on hourly bars built from the analysed chart's own bars, counted
+ * from each session's open. See {@link HigherTimeframeReading.hourly}.
+ */
+export interface HourlyTimeframeReading {
+    /** `null` = not measurable (too few hourly bars, no usable ATR), which is not `neutral`. */
+    readonly trend: Trend | null;
+    /** EMA20's move over 20 hourly bars in ATR(14), 2 dp; `null` with `trend`. */
+    readonly slopeAtr: number | null;
+    /** RSI(14) on the hourly closes, 1 dp; `null` when not computable. */
+    readonly rsi14: number | null;
+    /** Hourly bars the reading was computed on; the last one can cover less than an hour. */
+    readonly bars: number;
 }
 
 /** Sessions over which {@link MarketBackdropReading} compares the symbol with its benchmark. */
@@ -2743,7 +2766,8 @@ export interface TechnicalAssembledPrompt extends AssembledPrompt {
     trend: AnalysisTrendReading | null;
     /**
      * The reading this prompt printed in `### Higher Timeframe (computed)`, or `null` when no
-     * higher-timeframe series was supplied (the block is then absent). A reading with a `null`
+     * higher-timeframe series was supplied (the block is then absent, unless the chart has an
+     * hourly reading to carry: the daily half is then not measurable). A reading with a `null`
      * trend is the printed "Not measurable" form. Returned so the caller attaches the printed
      * values, from one computation.
      */

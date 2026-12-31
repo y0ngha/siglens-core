@@ -5,6 +5,7 @@ import {
 } from '@/domain/analysis/normalizeHigherTimeframe';
 import type {
     HigherTimeframeReading,
+    HourlyTimeframeReading,
     MarketBackdropReading,
 } from '@/domain/types';
 
@@ -110,6 +111,52 @@ describe('normalizeHigherTimeframeReading', () => {
                 slopeAtr: null,
             })
         ).toBeUndefined();
+    });
+
+    describe('the hourly reading', () => {
+        const hourly: HourlyTimeframeReading = {
+            trend: 'bearish',
+            slopeAtr: -1.2,
+            rsi14: 41.3,
+            bars: 49,
+        };
+
+        it('keeps a valid one, measurable or not', () => {
+            const unmeasurable = {
+                trend: null,
+                slopeAtr: null,
+                rsi14: null,
+                bars: 12,
+            };
+            [hourly, unmeasurable].forEach(value =>
+                expect(
+                    normalizeHigherTimeframeReading({
+                        ...reading,
+                        hourly: value,
+                    })
+                ).toEqual({ ...reading, hourly: value })
+            );
+        });
+
+        it('adds no key when the stored reading has none', () => {
+            expect(
+                'hourly' in (normalizeHigherTimeframeReading(reading) ?? {})
+            ).toBe(false);
+        });
+
+        it.each([
+            ['null', null],
+            ['an unknown trend', withMember(hourly, 'trend', 'sideways')],
+            ['a missing slope', withMember(hourly, 'slopeAtr', undefined)],
+            ['a string RSI', withMember(hourly, 'rsi14', '41.3')],
+            ['a missing bar count', withMember(hourly, 'bars', undefined)],
+            ['a negative bar count', withMember(hourly, 'bars', -1)],
+            ['a trend without a slope', withMember(hourly, 'slopeAtr', null)],
+        ])('drops the whole reading for %s', (_name, value) => {
+            expect(
+                normalizeHigherTimeframeReading({ ...reading, hourly: value })
+            ).toBeUndefined();
+        });
     });
 
     it('accepts a zero bar count (an empty series)', () => {

@@ -680,7 +680,7 @@ How the gates are built (TE-16):
   session total is unknown: this includes a short stored month), a prompt whose block cannot be
   found or has a line the readers do not know, a missing baseline row. It exits 2.
 - W1 checks the printed rows (the last 26 weeks) and the figures that depend on the whole weekly
-  series in `## Long-term Context`: the bar count, the period high and low with their bar dates and
+  series in `## Loaded Window`: the bar count, the window high and low with their bar dates and
   the first-to-last return. A Korean price must equal the instrument's own tick-rounded value
   exactly, not lie within a tick of it.
 - The prompt forms the readers expect are the design's registered text (WP-19 §3.4, §4.4;

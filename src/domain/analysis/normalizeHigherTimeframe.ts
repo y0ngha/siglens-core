@@ -7,6 +7,7 @@ import {
 import type {
     HigherTimeframeKind,
     HigherTimeframeReading,
+    HourlyTimeframeReading,
     MarketBackdropChange,
     MarketBackdropReading,
     Trend,
@@ -31,13 +32,38 @@ function trendOrNull(value: unknown): Trend | null | undefined {
     return value === null ? null : asOptionalEnum(value, TRENDS);
 }
 
+const isBarCount = (value: number | undefined): value is number =>
+    value !== undefined && Number.isInteger(value) && value >= 0;
+
+/** The stored hourly reading when it is whole (`trend` is `null` exactly when the slope is), else `undefined`. */
+function normalizeHourlyReading(
+    value: unknown
+): HourlyTimeframeReading | undefined {
+    const obj = asObject(value);
+    if (obj === null) return undefined;
+    const trend = trendOrNull(obj.trend);
+    const slopeAtr = numberOrNull(obj.slopeAtr);
+    const rsi14 = numberOrNull(obj.rsi14);
+    const bars = asNumber(obj.bars);
+    if (
+        trend === undefined ||
+        slopeAtr === undefined ||
+        rsi14 === undefined ||
+        !isBarCount(bars) ||
+        (trend === null) !== (slopeAtr === null)
+    ) {
+        return undefined;
+    }
+    return { trend, slopeAtr, rsi14, bars };
+}
+
 /**
  * @internal
  *
  * Keep a cached `higherTimeframe` only when every member is valid and the members agree: a
  * known kind, a `null` or known trend that is `null` exactly when the slope is, a `null`
  * alignment whenever the trend is `null`, a boolean progress flag and a non-negative integer
- * bar count. A reading that fails any check is dropped whole, never coerced: a half-formed
+ * bar count. The optional `hourly` reading is held to the same rule. A reading that fails any check is dropped whole, never coerced: a half-formed
  * reading would show a higher-timeframe picture the prompt never stated, while absence
  * already means "not computed" to a consumer.
  */
@@ -64,14 +90,14 @@ export function normalizeHigherTimeframeReading(
         closeVsMa50Pct === undefined ||
         alignment === undefined ||
         typeof obj.lastBarInProgress !== 'boolean' ||
-        bars === undefined ||
-        !Number.isInteger(bars) ||
-        bars < 0
+        !isBarCount(bars)
     ) {
         return undefined;
     }
     if ((trend === null) !== (slopeAtr === null)) return undefined;
     if (trend === null && alignment !== null) return undefined;
+    const hourly = normalizeHourlyReading(obj.hourly);
+    if (obj.hourly !== undefined && hourly === undefined) return undefined;
     return {
         kind,
         trend,
@@ -81,6 +107,7 @@ export function normalizeHigherTimeframeReading(
         lastBarInProgress: obj.lastBarInProgress,
         bars,
         alignment,
+        ...(hourly === undefined ? {} : { hourly }),
     };
 }
 
