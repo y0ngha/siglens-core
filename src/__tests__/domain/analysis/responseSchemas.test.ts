@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as responseSchemaExports from '@/domain/analysis/responseSchemas';
 import {
     NEWS_CARD_RESPONSE_SCHEMA,
+    NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA,
     NEWS_RESPONSE_SCHEMA,
     FUNDAMENTAL_RESPONSE_SCHEMA,
     OVERALL_RESPONSE_SCHEMA,
@@ -369,6 +370,24 @@ describe('NEWS_CARD_RESPONSE_SCHEMA drift guard', () => {
             type: readonly string[];
         };
         expect(prop.type.toSorted()).toEqual(['null', 'string']);
+    });
+});
+
+describe('NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA', () => {
+    it('is the full card schema without titleKo and bodyKo', () => {
+        const {
+            titleKo: _title,
+            bodyKo: _body,
+            ...properties
+        } = NEWS_CARD_RESPONSE_SCHEMA.properties;
+
+        expect(NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA).toEqual({
+            ...NEWS_CARD_RESPONSE_SCHEMA,
+            properties,
+            required: NEWS_CARD_RESPONSE_SCHEMA.required.filter(
+                key => key !== 'titleKo' && key !== 'bodyKo'
+            ),
+        });
     });
 });
 

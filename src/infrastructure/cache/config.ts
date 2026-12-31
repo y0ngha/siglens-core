@@ -2453,9 +2453,14 @@ export function buildInvestorFlowsCacheKey(
  * event citation also changes separator for ko and en: `(10월 15일, Reuters)` and
  * `(Oct 15, Reuters)` instead of `·` (ja keeps `・`, zh already used `，`).
  *
+ * **`p14`** — an article with a card summary no longer prints its body. One without a summary
+ * (a blank summary, or an article without a card) prints its first sentences only, tagged as an
+ * excerpt when that shortened it. A summary written from a truncated article carries the same
+ * tag, and the excerpt rule covers it.
+ *
  * @internal
  */
-export const NEWS_PROMPT_TEMPLATE_VERSION = 'p13' as const;
+export const NEWS_PROMPT_TEMPLATE_VERSION = 'p14' as const;
 
 /**
  * Prompt-template version for the market-news category digest
@@ -2466,9 +2471,13 @@ export const NEWS_PROMPT_TEMPLATE_VERSION = 'p13' as const;
  * **`p10`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
  * no middle dot or em dash in a sentence. Bytes change for every request.
  *
+ * **`p11`** — an article with a card summary no longer prints its body; one with a blank
+ * summary prints its first sentences only, tagged as an excerpt when the text is not the whole
+ * article, with a rule on reading that tag.
+ *
  * @internal
  */
-export const MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION = 'p10' as const;
+export const MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION = 'p11' as const;
 
 /**
  * Build the Redis key for a cached market-news category digest.

@@ -4481,8 +4481,8 @@ export interface NewsItem {
      * Original language of the article. Defaults to `'en'` when omitted, which
      * preserves the behaviour of every feed that existed before this field.
      *
-     * Set `'ko'` for domestic Korean feeds. The news-card prompt then skips the
-     * translation step and reuses the original text verbatim — asking a model to
+     * Set `'ko'` for domestic Korean feeds. For Korean output the news card then
+     * skips the translation step and code reuses the original text verbatim — asking a model to
      * "translate Korean to Korean" wastes tokens and, worse, invites it to
      * silently rewrite headlines that were already correct.
      */

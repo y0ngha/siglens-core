@@ -10,6 +10,7 @@ import {
     FUNDAMENTAL_RESPONSE_SCHEMA,
     INVESTOR_FLOWS_RESPONSE_SCHEMA,
     NEWS_CARD_RESPONSE_SCHEMA,
+    NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA,
     NEWS_RESPONSE_SCHEMA,
     OPTIONS_RESPONSE_SCHEMA,
     OVERALL_RESPONSE_SCHEMA,
@@ -355,6 +356,11 @@ describe('normalizeJsonResponse — real response schemas', () => {
     // a complete reply. Each one's normalizer reads absent as null.
     it.each([
         ['NEWS_CARD', NEWS_CARD_RESPONSE_SCHEMA, ['bodyKo', 'eventKey']],
+        [
+            'NEWS_CARD_SAME_LANGUAGE',
+            NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA,
+            ['eventKey'],
+        ],
         ['NEWS', NEWS_RESPONSE_SCHEMA, []],
         ['FUNDAMENTAL', FUNDAMENTAL_RESPONSE_SCHEMA, []],
         ['FINANCIALS', FINANCIALS_RESPONSE_SCHEMA, []],
@@ -571,6 +577,12 @@ describe('normalizeJsonResponse — defaultable keys of the real schemas', () =>
             'topic',
             'eventKey',
         ]);
+    });
+
+    it('exempts the same market-issue keys on a same-language news card', () => {
+        expect(
+            defaultableResponseKeys(NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA)
+        ).toEqual(defaultableResponseKeys(NEWS_CARD_RESPONSE_SCHEMA));
     });
 
     it('keeps every required key strict for a schema with no defaultable keys', () => {
