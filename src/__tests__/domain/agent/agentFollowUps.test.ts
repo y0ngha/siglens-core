@@ -93,6 +93,28 @@ describe('splitAgentFollowUps 함수는', () => {
         ).toEqual(['옵션은?', '실적은?']);
     });
 
+    it.each([
+        ['[[[[옵션은?]]]] | 실적은?', ['옵션은?', '실적은?']],
+        ['[[[[[[옵션은? | 실적은?]]]]]]', ['옵션은?', '실적은?']],
+        ['[[옵션은? | 실적은?', ['옵션은?', '실적은?']],
+        ['옵션은?]]]] | [[[[실적은?', ['옵션은?', '실적은?']],
+    ])(
+        '여러 겹으로 감쌌거나 닫지 않은 괄호도 질문을 잃지 않는다: %s',
+        (line, expected) => {
+            expect(
+                splitAgentFollowUps(`본문\n[[followups]] ${line}`).followUps
+            ).toEqual(expected);
+        }
+    );
+
+    it('겹겹이 감싼 괄호도 한 겹씩 줄어들어 끝난다', () => {
+        const nested = `${'[['.repeat(50)}옵션은?${']]'.repeat(50)}`;
+        expect(
+            splitAgentFollowUps(`본문\n[[followups]] ${nested} | 실적은?`)
+                .followUps
+        ).toEqual(['옵션은?', '실적은?']);
+    });
+
     it.each(['공시 [[8-K]] 내용은?', '공시 [[8-K]]', '[[8-K]]와 [[10-Q]]'])(
         '항목 안의 짝 맞는 대괄호는 남긴다: %s',
         item => {

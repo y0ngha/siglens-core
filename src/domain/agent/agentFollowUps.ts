@@ -51,11 +51,17 @@ const WHITESPACE_RUN = /\s+/g;
 const DOUBLE_OPEN = '[[';
 const DOUBLE_CLOSE = ']]';
 
+/** The run of `[` an item starts with (empty when it starts with something else). */
+const LEADING_BRACKETS = /^\[*/;
+
 /** Markers repeated or closed at the end of an item: `A [[/followups]]`, `A [[Follow-Ups]]`. */
 const TRAILING_MARKERS = /(?:\[\[[\s/]*follow[\s_-]?ups?\s*\]\]\s*)+$/i;
 
-/** The last `]]` of an item, alone or before sentence punctuation (`B]]?`). */
-const TRAILING_DOUBLE_CLOSE = /\]\](?=[\s.,!?…~。、，．！？]*$)/;
+/** The run of `]]` an item ends with, alone or before sentence punctuation (`B]]]]?`). */
+const TRAILING_DOUBLE_CLOSES = /(?:\]\])+(?=[\s.,!?…~。、，．！？]*$)/;
+
+/** Every `[[` and `]]` of a text, in order. */
+const DOUBLE_BRACKET_TOKENS = /\[\[|\]\]/g;
 
 /** Sentence punctuation and spaces at the end of an item, ignored when items are compared. */
 const TRAILING_PUNCTUATION = /[\s.,!?…~。、，．！？]+$/;
@@ -77,44 +83,68 @@ function followUpKey(item: string): string {
         .replace(TRAILING_PUNCTUATION, '');
 }
 
-/** Whether `text` holds a `[[` with no `]]` after it. */
-function hasOpenDoubleBracket(text: string): boolean {
-    const open = text.lastIndexOf(DOUBLE_OPEN);
-    return open !== -1 && !text.includes(DOUBLE_CLOSE, open);
+/**
+ * How many `[[` are still open at the end of `text`. Brackets nest, so this is a
+ * depth count; a `]]` that nothing opened does not take it below zero.
+ */
+function openDoubleBrackets(text: string): number {
+    return (text.match(DOUBLE_BRACKET_TOKENS) ?? []).reduce(
+        (depth, token) =>
+            token === DOUBLE_OPEN ? depth + 1 : Math.max(0, depth - 1),
+        0
+    );
 }
 
 /**
  * `item` without an unclosed `[[…` at its end (`B [[followups` → `B`). When the
- * item starts with it, only the brackets go unless a marker is being opened:
- * `[[A | B]]` wraps a whole list, and its first question must survive.
+ * unclosed brackets are the run the item starts with, only that run goes
+ * unless a marker is being opened: `[[A | B]]` and `[[[[A | B]]]]` wrap a whole
+ * list, and `[[A | B` forgot to close it; the first question must survive.
  */
 function dropUnclosedOpening(item: string): string {
-    if (!hasOpenDoubleBracket(item)) return item;
+    if (openDoubleBrackets(item) === 0) return item;
     const open = item.lastIndexOf(DOUBLE_OPEN);
-    if (open > 0) return item.slice(0, open);
-    return isMarkerOpening(item.replace('/', ''))
+    const lead = (LEADING_BRACKETS.exec(item)?.[0] ?? '').length;
+    if (open >= lead) return item.slice(0, open);
+    const rest = item.slice(lead);
+    return isMarkerOpening(`${DOUBLE_OPEN}${rest}`.replace('/', ''))
         ? ''
-        : item.slice(DOUBLE_OPEN.length);
+        : rest;
 }
 
-/** `item` without its last `]]` when no `[[` opens it (`B]]?` → `B?`). */
+/**
+ * `item` without the `]]` at its end that no `[[` opens (`B]]?` → `B?`,
+ * `[[A]]]]` → `[[A]]`). The whole trailing run is settled in one pass, so a
+ * very long run of brackets costs one scan, not one pass per bracket.
+ */
 function dropUnmatchedClosing(item: string): string {
-    const match = TRAILING_DOUBLE_CLOSE.exec(item);
+    const match = TRAILING_DOUBLE_CLOSES.exec(item);
     if (match === null) return item;
     const before = item.slice(0, match.index);
-    return hasOpenDoubleBracket(before)
-        ? item
-        : before + item.slice(match.index + DOUBLE_CLOSE.length);
+    const closes = match[0].length / DOUBLE_CLOSE.length;
+    const matched = Math.min(closes, openDoubleBrackets(before));
+    if (matched === closes) return item;
+    return (
+        before +
+        DOUBLE_CLOSE.repeat(matched) +
+        item.slice(match.index + match[0].length)
+    );
 }
 
-/** The text inside `[[ ]]` when the brackets wrap the whole item (`[[A?]]` → `A?`). */
+/**
+ * The text inside `[[ ]]` when the brackets wrap the whole item (`[[A?]]` →
+ * `A?`). One layer per call: a doubly wrapped item (`[[[[A?]]]]`) loses the
+ * outer pair here and the inner one on the next pass. Brackets that belong to
+ * the content stay (`[[8-K]]와 [[10-Q]]`).
+ */
 function unwrapDoubleBrackets(item: string): string {
     if (!item.startsWith(DOUBLE_OPEN) || !item.endsWith(DOUBLE_CLOSE))
         return item;
     const inner = item.slice(DOUBLE_OPEN.length, -DOUBLE_CLOSE.length);
-    return inner.includes(DOUBLE_OPEN) || inner.includes(DOUBLE_CLOSE)
-        ? item
-        : inner;
+    const plain = !inner.includes(DOUBLE_OPEN) && !inner.includes(DOUBLE_CLOSE);
+    const wrappedAgain =
+        inner.startsWith(DOUBLE_OPEN) && inner.endsWith(DOUBLE_CLOSE);
+    return plain || wrappedAgain ? inner : item;
 }
 
 /** One pass of item cleaning: edge decoration, then marker leftovers, then a full wrap. */
@@ -137,7 +167,10 @@ function cleanItemOnce(item: string): string {
 function cleanFollowUpItem(item: string): string {
     let current = item;
     let next = cleanItemOnce(current);
-    while (next !== current) {
+    // The loop ends by length, not by equality: a pass that fails to shorten the
+    // item stops it, so a later helper that rewrites without shortening cannot
+    // make it run forever.
+    while (next.length < current.length) {
         current = next;
         next = cleanItemOnce(current);
     }
