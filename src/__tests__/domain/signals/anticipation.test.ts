@@ -24,7 +24,12 @@ import { TIMEFRAMES, isIntraday } from '@/domain/constants/market';
 import { EMPTY_INDICATOR_RESULT } from '@/domain/indicators/constants';
 import { calculateIndicators } from '@/domain/indicators';
 import { computeStockSignalResult } from '@/domain/dashboard';
+import { calculateATR } from '@/domain/indicators/atr';
+import { mulberry32 } from '@/domain/outcomes/weekClusterBootstrap';
 import { detectSignals } from '@/domain/signals';
+import { detectNewConfirmedSignals } from '@/domain/signals/newSignals';
+import { confirmedSignalTimeline } from '@/domain/signals/timeline';
+import { randomWalkBars } from '@/__tests__/helpers/randomWalk';
 import {
     CONFLUENCE_MIN_BARS,
     evaluateConfluence,
@@ -1225,12 +1230,21 @@ describe('support / resistance proximity distance rule by timeframe', () => {
             const bullishOn = (timeframe: string): string[] | undefined =>
                 evaluateConfluence(bars, { timeframe })?.bullish;
             expect(bullishOn('1Day')).toContain('support_proximity_bullish');
-            expect(bullishOn('1Month')).toEqual(bullishOn('1Day'));
             expect(bullishOn('5Min')).toBeDefined();
             expect(bullishOn('5Min')).not.toContain(
                 'support_proximity_bullish'
             );
         });
+
+        it.each(['1Month', '5min', '5m', ''])(
+            'evaluateConfluence: the unknown label "%s" falls back to the daily rule and is stored',
+            label => {
+                const unknown = evaluateConfluence(bars, { timeframe: label });
+                const daily = evaluateConfluence(bars, { timeframe: '1Day' });
+                expect(unknown?.bullish).toContain('support_proximity_bullish');
+                expect(unknown).toEqual({ ...daily, timeframe: label });
+            }
+        );
 
         it('readSignalFreshness: the previous bar is read with the same rule', () => {
             const current = detectSignals(bars, calculateIndicators(bars), {
@@ -1246,5 +1260,89 @@ describe('support / resistance proximity distance rule by timeframe', () => {
                 readSignalFreshness(bars, current, '5Min').freshBullish
             ).toContain(proximity);
         });
+    });
+});
+
+describe('proximity signals on random walks', () => {
+    const SEED = 20261231;
+    const WALKS = 4_000;
+    // The last bar of an intraday chart with 0.2% per-bar volatility and room for MA200.
+    const BARS = 200;
+    const SIGMA = 0.002;
+    // A rate near 50% has a standard error of 0.8 points at this n, one near 9% of 0.45.
+    const TOLERANCE = 0.025;
+
+    it('fire on the documented share of last bars: 48.8% under 2%, 8.7% under half an ATR', () => {
+        const random = mulberry32(SEED);
+        const fired = Array.from({ length: WALKS }, () => {
+            const bars = randomWalkBars(random, BARS, SIGMA);
+            const indicators: IndicatorResult = {
+                ...EMPTY_INDICATOR_RESULT,
+                atr: calculateATR(bars),
+            };
+            const near = (timeframe: Timeframe): boolean =>
+                detectSupportProximityBullish(bars, indicators, timeframe) !==
+                    null ||
+                detectResistanceProximityBearish(
+                    bars,
+                    indicators,
+                    timeframe
+                ) !== null;
+            return { pct: near('1Day'), atr: near('5Min') };
+        });
+        const rate = (rule: 'pct' | 'atr'): number =>
+            fired.filter(f => f[rule]).length / WALKS;
+        expect(Math.abs(rate('pct') - 0.488)).toBeLessThan(TOLERANCE);
+        expect(Math.abs(rate('atr') - 0.087)).toBeLessThan(TOLERANCE);
+    });
+});
+
+describe('confirmed-only readers do not depend on the proximity rule', () => {
+    // detectNewConfirmedSignals and confirmedSignalTimeline take no timeframe. That is right
+    // only while the timeframe moves nothing but expected-phase signals: a confirmed detector
+    // that starts reading it fails here.
+    const random = mulberry32(7);
+    const series = Array.from({ length: 40 }, () =>
+        randomWalkBars(random, 120, 0.002)
+    );
+    const detect = (bars: Bar[], timeframe?: Timeframe) =>
+        detectSignals(bars, calculateIndicators(bars), { timeframe });
+    const confirmed = (bars: Bar[], timeframe?: Timeframe) =>
+        detect(bars, timeframe).filter(s => s.phase === 'confirmed');
+
+    it('the series reach both rules, so the comparison below is not vacuous', () => {
+        const differing = series.filter(
+            bars => detect(bars).length !== detect(bars, '5Min').length
+        );
+        expect(differing.length).toBeGreaterThan(5);
+        expect(
+            differing.filter(bars => confirmed(bars).length > 0).length
+        ).toBeGreaterThan(5);
+    });
+
+    it.each(TIMEFRAMES)('confirmed signals are the same on %s', timeframe => {
+        for (const bars of series) {
+            expect(confirmed(bars, timeframe)).toEqual(confirmed(bars));
+        }
+    });
+
+    it('detectNewConfirmedSignals equals the same rule read with an intraday timeframe', () => {
+        const expected = series.map(bars => {
+            const before = new Set(
+                confirmed(bars.slice(0, -1), '5Min').map(s => s.type)
+            );
+            return confirmed(bars, '5Min').filter(s => !before.has(s.type));
+        });
+        expect(series.map(detectNewConfirmedSignals)).toEqual(expected);
+        expect(expected.flat().length).toBeGreaterThan(0);
+    });
+
+    it('confirmedSignalTimeline equals the same rule read with an intraday timeframe', () => {
+        const last = series.map(
+            bars => confirmedSignalTimeline(bars, { days: 1 })[0].signals
+        );
+        const expected = series.map(bars => confirmed(bars, '5Min'));
+        expect(last).toEqual(expected);
+        expect(expected.flat().length).toBeGreaterThan(0);
     });
 });

@@ -3,6 +3,7 @@ import { calculateHurst } from '@/domain/indicators/hurst';
 import { calculateRegression } from '@/domain/indicators/regression';
 import { calculateVarianceRatio } from '@/domain/indicators/varianceRatio';
 import { mulberry32 } from '@/domain/outcomes/weekClusterBootstrap';
+import type { Bar } from '@/domain/types';
 
 /** Per-bar σ of the simulated log-returns. Hurst, VR and R² barely depend on it. */
 const RETURN_SIGMA = 0.01;
@@ -35,6 +36,44 @@ const closesFrom =
         }
         return closes;
     };
+
+/** Price steps inside one simulated bar: enough for a realistic high-low range. */
+const TICKS_PER_BAR = 10;
+const BAR_SECONDS = 300;
+
+/**
+ * `count` OHLC bars of a driftless geometric random walk whose close-to-close log-return has
+ * standard deviation `sigma`. Each bar is {@link TICKS_PER_BAR} Gaussian steps, so its range (and
+ * the ATR) follows from the same walk.
+ */
+export function randomWalkBars(
+    random: () => number,
+    count: number,
+    sigma: number
+): Bar[] {
+    const tickSigma = sigma / Math.sqrt(TICKS_PER_BAR);
+    const bars: Bar[] = [];
+    let price = START_PRICE;
+    for (let i = 0; i < count; i += 1) {
+        const open = price;
+        let high = open;
+        let low = open;
+        for (let tick = 0; tick < TICKS_PER_BAR; tick += 1) {
+            price *= Math.exp(tickSigma * gaussian(random));
+            high = Math.max(high, price);
+            low = Math.min(low, price);
+        }
+        bars.push({
+            time: i * BAR_SECONDS,
+            open,
+            high,
+            low,
+            close: price,
+            volume: 1000,
+        });
+    }
+    return bars;
+}
 
 /** A driftless geometric random walk with Gaussian log-returns: no regime at all. */
 export const randomWalkCloses = closesFrom(noise => noise);

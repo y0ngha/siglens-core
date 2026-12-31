@@ -280,7 +280,9 @@ export interface EvaluateConfluenceOptions {
     /**
      * Timeframe of `bars`, stored on the snapshot. An intraday `Timeframe` name also selects
      * the ATR distance rule of the support / resistance proximity signals
-     * ({@link detectSignals}); any other label is only stored.
+     * ({@link detectSignals}). Any other label is stored as given and those signals use the
+     * daily 2% rule, without an error: a misspelled intraday name (`'5min'`) reads the bars as
+     * daily.
      */
     timeframe: string;
     /**
