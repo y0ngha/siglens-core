@@ -6,6 +6,7 @@ import {
 } from '@/domain/constants/time';
 import {
     getSessionStatus,
+    isTradingDayAt,
     localSessionParts,
     nextRegularSessionBoundaryMs,
     previousRegularSessionBoundaryMs,
@@ -194,16 +195,6 @@ export interface MarketLineInput {
      * ET 09:30 → "22:30 KST" is the failure this prevents).
      */
     userTimeZone?: string;
-}
-
-/**
- * Whether the spec trades on the local calendar day containing `at`: not a
- * weekend day and not a full closure (`closeMinuteFor` returning `0`).
- */
-function isTradingDayAt(spec: ScheduledSpec, at: Date): boolean {
-    const { weekdayIndex } = localSessionParts(at, spec.timeZone);
-    if (spec.weekendDays.includes(weekdayIndex)) return false;
-    return (spec.closeMinuteFor?.(at) ?? spec.closeMinute) > 0;
 }
 
 /**
