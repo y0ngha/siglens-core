@@ -404,6 +404,7 @@ describe('client entrypoint export presence (API-1)', () => {
         'stripAgentFollowUpMarker',
         'visibleAgentAnswerLineLength',
         'formatAgentFollowUpLine',
+        'dropRepeatedFollowUps',
         'normalizeEconomicIndicatorSeries',
         'normalizeTreasuryRates',
         'computeYieldSpread',
