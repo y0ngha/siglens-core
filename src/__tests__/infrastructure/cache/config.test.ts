@@ -671,13 +671,14 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MARKET_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p5');
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
-        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p10');
+        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
         // The technical version (p38, wider structure) and the financials version (p11,
-        // missing data not scored) have moved on since; the other ten families still carry
-        // their p37-set versions.
+        // missing data not scored) have moved on since, and so have the two news versions
+        // (p14 / p11, summary instead of body); the other eight families still carry their
+        // p37-set versions.
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
         expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p14');
-        expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p13');
+        expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p14');
         expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p11');
         expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');
         expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
@@ -883,12 +884,12 @@ describe('buildMarketNewsDigestCacheKey 함수는', () => {
                 'abc123'
             )
         ).toBe(
-            `${CACHE_KEY_SCHEMA_VERSION}:analysis:market-news:crypto:gemini-3.5-flash-lite:p10:abc123`
+            `${CACHE_KEY_SCHEMA_VERSION}:analysis:market-news:crypto:gemini-3.5-flash-lite:p11:abc123`
         );
     });
 
     it('종목 뉴스 프롬프트 버전과 분리돼 있다 — 종목 뉴스만 바꾸면 다이제스트 키는 그대로', () => {
-        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p10');
+        expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).not.toBe(
             NEWS_PROMPT_TEMPLATE_VERSION
         );

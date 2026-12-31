@@ -449,9 +449,20 @@ const MA_CYCLE_LABEL = `- MA cycle (${(['short', 'medium', 'long'] as const)
     .join('/')})`;
 
 /**
+ * Largest gap, relative to the larger value, at which two MAs count as equal. `calculateMA` keeps
+ * a running sum, so averages of the same closes can differ in their last digits; this is far
+ * above that noise and far below any gap a printed price shows.
+ */
+const MA_TIE_RELATIVE_TOLERANCE = 1e-9;
+
+const isMaTie = (a: number, b: number): boolean =>
+    Math.abs(a - b) <=
+    MA_TIE_RELATIVE_TOLERANCE * Math.max(Math.abs(a), Math.abs(b));
+
+/**
  * @internal The MA-cycle stage of the three MA values (short, medium, long), the one table the
  * prompt line and the cycle card share. `null` on a missing value or a tie between two
- * neighbours (the line then reads `N/A`).
+ * neighbours, floating-point noise aside (the line then reads `N/A`).
  */
 export function maCycleStageOf(
     short: number | null,
@@ -466,7 +477,8 @@ export function maCycleStageOf(
             { role: 'long', v: long },
         ] as const
     ).toSorted((a, b) => b.v - a.v);
-    if (sorted[0].v === sorted[1].v || sorted[1].v === sorted[2].v) return null;
+    if (isMaTie(sorted[0].v, sorted[1].v) || isMaTie(sorted[1].v, sorted[2].v))
+        return null;
     const order = sorted.map(x => x.role);
     const key = order.join('>');
     return isMaCycleOrder(key) ? { stage: MA_CYCLE_STAGE[key], order } : null;
@@ -489,7 +501,7 @@ function maCycleLine(series: Record<number, (number | null)[]>): string {
     const cycle = maCycleStageOf(short, medium, long);
     if (cycle === null) {
         const sorted = [short, medium, long].toSorted((a, b) => b - a);
-        return sorted[0] === sorted[1] || sorted[1] === sorted[2]
+        return isMaTie(sorted[0], sorted[1]) || isMaTie(sorted[1], sorted[2])
             ? `${MA_CYCLE_LABEL}: N/A (two MAs equal)`
             : `${MA_CYCLE_LABEL}: N/A`;
     }

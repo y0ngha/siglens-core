@@ -355,6 +355,7 @@ describe('bodyTruncated propagation', () => {
     const TRUNCATED_ITEM: EnrichedNewsItem = {
         ...NEWS_ITEM_1,
         bodyTruncated: true,
+        card: { ...NEWS_ITEM_1.card, summaryKo: '' },
     };
 
     it('marks the excerpt inline next to the body it qualifies', () => {
@@ -390,7 +391,7 @@ describe('bodyTruncated propagation', () => {
     it('does not mark items whose body is complete', () => {
         const prompt = buildNewsAnalysisPrompt(
             TEST_SYMBOL,
-            [NEWS_ITEM_1],
+            [{ ...TRUNCATED_ITEM, bodyTruncated: false }],
             [UPCOMING_EARNINGS],
             [NEWS_SKILL_HIGH]
         );
@@ -408,6 +409,86 @@ describe('bodyTruncated propagation', () => {
         );
 
         expect(prompt.match(/\[EXCERPT — cut off\]/g)).toHaveLength(1);
+    });
+});
+
+describe('buildNewsAnalysisPrompt — article text', () => {
+    /** 40 characters with the space: ten of them are exactly 400 long, less the last space. */
+    const SENTENCE = `${'가'.repeat(37)}다. `;
+    const LONG_BODY = SENTENCE.repeat(12);
+    const build = (item: NewsPromptItem): string =>
+        buildNewsAnalysisPromptRaw(TEST_SYMBOL, [item], [], []).dynamic;
+    const withCard = (summaryKo: string, bodyKo: string | null) => ({
+        ...NEWS_ITEM_1,
+        card: { ...NEWS_ITEM_1.card, summaryKo, bodyKo },
+    });
+
+    it('prints no body for an article with a card summary, even a cut-off one', () => {
+        const dynamic = build({ ...NEWS_ITEM_1, bodyTruncated: true });
+
+        expect(dynamic).toContain(
+            `\n    Summary (KO) [EXCERPT — cut off]: ${NEWS_ITEM_1.card.summaryKo}\n`
+        );
+        expect(dynamic).not.toContain('Body (KO)');
+        expect(dynamic).not.toContain(NEWS_ITEM_1.card.bodyKo);
+    });
+
+    it('leaves the summary of a whole article untagged', () => {
+        expect(build(NEWS_ITEM_1)).toContain(
+            `\n    Summary (KO): ${NEWS_ITEM_1.card.summaryKo}\n`
+        );
+    });
+
+    it('extends the excerpt rule to a tagged summary', () => {
+        expect(build(NEWS_ITEM_1)).toContain(
+            "do not treat the fragment's opening framing as the article's conclusion. The same holds for a summary tagged as an EXCERPT: it was written from such a fragment.\n"
+        );
+    });
+
+    it('says there is only a headline when an article without a card has no text', () => {
+        const { card: _card, ...unlabelled } = NEWS_ITEM_1;
+
+        expect(build({ ...unlabelled, bodyEn: ' ' })).toContain(
+            '    NOT LABELLED\n    Text: none, headline only\n'
+        );
+        expect(
+            build({ ...unlabelled, bodyEn: null, bodyTruncated: true })
+        ).toContain('    Text [EXCERPT — cut off]: none, headline only\n');
+    });
+
+    it.each(['', '  '])(
+        'prints the first sentences, tagged as an excerpt, when the summary is blank (%j)',
+        summaryKo => {
+            const lead = SENTENCE.repeat(10).trimEnd();
+
+            expect(build(withCard(summaryKo, LONG_BODY))).toContain(
+                `    Body (KO) [EXCERPT — cut off]: ${lead}\n`
+            );
+        }
+    );
+
+    it.each([null, '', ' '])(
+        'prints no body line when there is neither a summary nor a body (%j)',
+        bodyKo => {
+            expect(build(withCard('', bodyKo))).not.toContain('Body (KO)');
+        }
+    );
+
+    it('shortens the original text of an article without a card and tags it', () => {
+        const { card: _card, ...unlabelled } = NEWS_ITEM_1;
+        const lead = SENTENCE.repeat(10).trimEnd();
+
+        expect(build({ ...unlabelled, bodyEn: LONG_BODY })).toContain(
+            `    NOT LABELLED\n    Text [EXCERPT — cut off]: ${lead}\n`
+        );
+    });
+
+    it('prints a short original text whole and untagged', () => {
+        const { card: _card, ...unlabelled } = NEWS_ITEM_1;
+
+        expect(build({ ...unlabelled, bodyEn: 'Orders rose.' })).toContain(
+            '    NOT LABELLED\n    Text: Orders rose.\n'
+        );
     });
 });
 
