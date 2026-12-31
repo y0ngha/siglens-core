@@ -5,6 +5,7 @@ import type {
     RsiDivergenceKind,
     RsiDivergencePair,
     Signal,
+    Timeframe,
 } from '@/domain/types';
 import {
     DIVERGENCE_FRESHNESS_BARS,
@@ -16,10 +17,12 @@ import {
     SQUEEZE_PERCENTILE,
     SR_APPROACH_LOOKBACK,
     SR_MA_PERIODS,
+    SR_PROXIMITY_INTRADAY_ATR,
     SR_PROXIMITY_PCT,
     TREND_EMA_PERIOD,
     TREND_SLOPE_LOOKBACK,
 } from '@/domain/signals/constants';
+import { isIntraday } from '@/domain/constants/market';
 import { calculateMA } from '@/domain/indicators/ma';
 
 function findPivots(
@@ -309,22 +312,45 @@ export function detectBollingerSqueezeBearish(
     };
 }
 
+/** The MA distance rule of the chart: ATR on intraday bars, a share of the MA otherwise. */
+function isNearMa(
+    close: number,
+    ma: number,
+    atr: number | null | undefined,
+    timeframe: Timeframe | undefined
+): boolean {
+    const distance = Math.abs(close - ma);
+    if (timeframe === undefined || !isIntraday(timeframe)) {
+        return distance / ma <= SR_PROXIMITY_PCT;
+    }
+    // Without an ATR an intraday distance has no scale, so nothing counts as near.
+    return (
+        typeof atr === 'number' && distance <= SR_PROXIMITY_INTRADAY_ATR * atr
+    );
+}
+
 function isWithinProximity(
     close: number,
     ma: number,
-    side: 'above' | 'below'
+    side: 'above' | 'below',
+    atr: number | null | undefined,
+    timeframe: Timeframe | undefined
 ): boolean {
     if (ma === 0) return false;
-    const distance = Math.abs(close - ma) / ma;
-    if (distance > SR_PROXIMITY_PCT) return false;
+    if (!isNearMa(close, ma, atr, timeframe)) return false;
     if (side === 'above') return close > ma;
     return close < ma;
 }
 
-/** @internal Detects price falling into support-MA proximity (bullish anticipation signal). */
+/**
+ * @internal Detects price falling into support-MA proximity (bullish anticipation signal).
+ * `timeframe` picks the distance rule: {@link SR_PROXIMITY_INTRADAY_ATR} on intraday bars,
+ * {@link SR_PROXIMITY_PCT} on daily and weekly bars or when omitted.
+ */
 export function detectSupportProximityBullish(
     bars: Bar[],
-    indicators: IndicatorResult
+    indicators: IndicatorResult,
+    timeframe?: Timeframe
 ): Signal | null {
     const barsLength = bars.length;
     if (barsLength < SR_APPROACH_LOOKBACK + 1) return null;
@@ -340,7 +366,8 @@ export function detectSupportProximityBullish(
         const ma = (indicators.ma[period] ?? calculateMA(bars, period))[
             lastIdx
         ]!;
-        if (isWithinProximity(closeLast, ma, 'above')) {
+        const atr = indicators.atr[lastIdx];
+        if (isWithinProximity(closeLast, ma, 'above', atr, timeframe)) {
             return {
                 type: 'support_proximity_bullish',
                 direction: 'bullish',
@@ -352,10 +379,14 @@ export function detectSupportProximityBullish(
     return null;
 }
 
-/** @internal Detects price rising into resistance-MA proximity (bearish anticipation signal). */
+/**
+ * @internal Detects price rising into resistance-MA proximity (bearish anticipation signal).
+ * `timeframe` picks the distance rule as in {@link detectSupportProximityBullish}.
+ */
 export function detectResistanceProximityBearish(
     bars: Bar[],
-    indicators: IndicatorResult
+    indicators: IndicatorResult,
+    timeframe?: Timeframe
 ): Signal | null {
     const barsLength = bars.length;
     if (barsLength < SR_APPROACH_LOOKBACK + 1) return null;
@@ -371,7 +402,8 @@ export function detectResistanceProximityBearish(
         const ma = (indicators.ma[period] ?? calculateMA(bars, period))[
             lastIdx
         ]!;
-        if (isWithinProximity(closeLast, ma, 'below')) {
+        const atr = indicators.atr[lastIdx];
+        if (isWithinProximity(closeLast, ma, 'below', atr, timeframe)) {
             return {
                 type: 'resistance_proximity_bearish',
                 direction: 'bearish',

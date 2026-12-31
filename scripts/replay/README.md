@@ -485,7 +485,9 @@ npx tsx scripts/replay/analysisFieldsEval.ts --mode output --set <set-dir> --ski
   the before run as their floor, else `--noise-pp`. A `--repeat` run whose `skillsSha256`
   differs from the before run is accepted only when every prompt hash matches. D7 reads the
   before run's per-card trends against the rule of the skill's kind (`computed_card` tag,
-  else the core-0 baseline names) on its stored prompt lines; a skill with at least 30
+  else the core-0 baseline names) on its stored prompt lines. The card readers refuse a prompt older
+  than template version `p40` (exit 2, nothing written): its regime, R² and Elder-Ray lines follow
+  other rules, so evaluate such a run from a checkout of the core version that made it. A skill with at least 30
   readings and more than 5% opposite maps to `neutral` before the live run (applied, in core
   and in the instrument's `NEUTRAL_AFTER_D7`, to stochastic, stoch_rsi, williams_r, bollinger,
   macd_v, elder_ray and chandelier after the member run `2026-11-22-wp15-c2-after2`). A tagged kind

@@ -248,11 +248,14 @@ export const HURST_MIN = 0;
 /** @internal Hurst exponent clamp upper bound. */
 export const HURST_MAX = 1;
 /**
- * @internal Hurst random-walk midpoint — H > 0.5 trending (persistent),
- * H < 0.5 mean-reverting (anti-persistent), H ≈ 0.5 random walk. Single
- * source of truth shared by the regime gate and the prompt regime classifier.
+ * @internal Centre of the rolling R/S Hurst estimate on a pure random walk. The
+ * theoretical exponent is 0.5, but the uncorrected estimate over
+ * {@link HURST_WINDOW} returns is biased upward: on simulated Gaussian random
+ * walks its mean is 0.549 and its standard deviation 0.161 (n = 20,000, seed
+ * 20261231, `simulateRegimeReads`). Above the centre leans trending, below
+ * it mean-reverting. Shared by the regime gate and the prompt regime line.
  */
-export const HURST_RANDOM_WALK = 0.5;
+export const HURST_RANDOM_WALK = 0.55;
 
 /** @internal Variance Ratio aggregation horizon (q-period returns). */
 export const VR_Q = 2;
@@ -260,21 +263,23 @@ export const VR_Q = 2;
 export const VR_WINDOW = 60;
 /**
  * @internal Variance-ratio random-walk center — VR > 1 trending, VR < 1
- * mean-reverting, VR ≈ 1 random walk. Shared by the regime gate and prompt.
+ * mean-reverting, VR ≈ 1 random walk (mean 0.983, standard deviation 0.128 over
+ * {@link VR_WINDOW} returns of simulated random walks; n = 20,000, seed 20261231).
+ * Shared by the regime gate and prompt.
  */
 export const VR_RANDOM_WALK = 1;
 
 /** @internal Linear-regression trailing window (bars). */
 export const REGRESSION_PERIOD = 20;
 /**
- * @internal Regression trend is "clean enough to flag" at r² ≥ this cutoff. A
- * fixed cutoff is a deliberate simplification of the window-scaled critical-R²
- * table (which tightens as the window shrinks); 0.3 is a conservative pick for
- * the default {@link REGRESSION_PERIOD} window (~20 bars, whose 95% critical-R²
- * ≈ 0.20). Shared by the skill-gating predicate and the prompt regime narrative.
- * See the research dossier (section 10) for the full table.
+ * @internal The last {@link REGRESSION_PERIOD} closes count as sitting close to a
+ * straight line at r² (two decimals, as printed) ≥ this cutoff. It describes the
+ * fit and is not a significance test: regressing price levels on time gives a high
+ * r² without any trend. On simulated random walks the mean r² is 0.44 and 15.7% of
+ * walks reach 0.8 (n = 20,000, seed 20261231). Shared by the
+ * skill-gating predicate and the prompt regime line.
  */
-export const REGRESSION_R2_SIGNIFICANT = 0.3;
+export const REGRESSION_R2_STRAIGHT_LINE = 0.8;
 
 /** @internal MACD-V oversold reset threshold (volatility-normalised MACD). */
 export const MACDV_OVERSOLD = -150;

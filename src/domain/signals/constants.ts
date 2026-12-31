@@ -34,8 +34,16 @@ export const SQUEEZE_PERCENTILE = 0.1;
 /** @internal %B threshold separating bullish vs bearish squeeze bias. */
 export const SQUEEZE_PCT_B_THRESHOLD = 0.5;
 
-/** @internal Max distance (fraction) from an MA to count as support/resistance proximity. */
+/**
+ * @internal Max distance (fraction of the MA) that counts as support/resistance proximity on
+ * `1Day` and `1Week` bars, and when the caller names no timeframe.
+ */
 export const SR_PROXIMITY_PCT = 0.02;
+/**
+ * @internal Max distance from an MA, in ATR(14), that counts as proximity on intraday bars, where
+ * a fixed 2% of price can span several bars' range.
+ */
+export const SR_PROXIMITY_INTRADAY_ATR = 0.5;
 /** @internal Lookback window (bars) for support/resistance approach direction. */
 export const SR_APPROACH_LOOKBACK = 5;
 

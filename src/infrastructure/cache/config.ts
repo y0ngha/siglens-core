@@ -1407,9 +1407,18 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * `p14` bump, which makes the overall keys cold anyway, so release the two together, outside U.S.
  * and Korean market hours.
  *
+ * `p40` — regime line and reliability notes (#514). `- Regime:` names a regime only when the
+ * Variance Ratio clears its random-walk noise margin and Hurst is on the same side of its
+ * random-walk centre; otherwise it prints `no clear regime (…)` with the reason and without the
+ * regime-lens instruction. R² is
+ * described as a fit, the %B note says a daily-bar study showed no edge, and a red Elder Impulse
+ * reads "no new longs". Which gated skills are injected moves too (Hurst, Variance Ratio, R²,
+ * Elder-Ray, EWMA, intraday %B), as do intraday support / resistance proximity signals. Every
+ * technical key (with its peek and overall keys) goes cold at once.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p39' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p40' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest
