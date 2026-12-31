@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     US_EQUITY_SESSION,
     CRYPTO_SESSION,
@@ -437,6 +437,65 @@ describe('localSessionParts', () => {
         expect(expected).toMatchObject({ day: 2, minutesOfDay: 570 });
         for (const spelling of [...spellings, ...spellings])
             expect(localSessionParts(at, spelling)).toEqual(expected);
+    });
+
+    it('gives the same answer whatever the formatter cache holds', async () => {
+        const zones = [
+            'America/New_York',
+            'Asia/Seoul',
+            'Europe/London',
+            'Asia/Kolkata',
+            'Australia/Lord_Howe',
+        ];
+        const instants = [
+            '2026-03-08T06:59:00Z',
+            '2026-03-08T07:00:00Z',
+            '2026-11-02T00:30:00Z',
+        ].map(iso => new Date(iso));
+        const cases = zones.flatMap(zone =>
+            instants.map(instant => ({ zone, instant }))
+        );
+        // Each module instance starts with its own cache of the prebuilt zones.
+        const freshModule = async () => {
+            vi.resetModules();
+            return import('@/domain/session');
+        };
+        const others = Intl.supportedValuesOf('timeZone').filter(
+            zone => !zones.includes(zone)
+        );
+        // More than the 64 zones the cache keeps.
+        expect(others.length).toBeGreaterThan(64);
+
+        const first = await freshModule();
+        const read = ({ zone, instant }: (typeof cases)[number]) =>
+            first.localSessionParts(instant, zone);
+        const forward = cases.map(read);
+        expect(forward[0]).toEqual({
+            year: 2026,
+            month: 3,
+            day: 8,
+            weekdayIndex: 0,
+            minutesOfDay: 119,
+        });
+        expect(cases.slice().reverse().map(read).reverse()).toEqual(forward);
+        others.forEach(zone => first.localSessionParts(instants[0], zone));
+        expect(cases.map(read)).toEqual(forward);
+
+        const reversed = await freshModule();
+        expect(
+            cases
+                .slice()
+                .reverse()
+                .map(c => reversed.localSessionParts(c.instant, c.zone))
+                .reverse()
+        ).toEqual(forward);
+
+        // Full before the zones under test are first read, so they stay uncached.
+        const full = await freshModule();
+        others.forEach(zone => full.localSessionParts(instants[0], zone));
+        expect(
+            cases.map(c => full.localSessionParts(c.instant, c.zone))
+        ).toEqual(forward);
     });
 
     it('throws RangeError on an unknown zone every time', () => {

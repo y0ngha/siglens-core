@@ -723,10 +723,10 @@ export type {
 } from './domain/agent/barStats';
 // Server entry only: the intraday session statistics run in the agent tool executor, never in a browser bundle.
 export {
+    SESSION_WINDOW_SESSIONS,
     computeSessionWindowStats,
     summarizeIntradaySessions,
 } from './domain/agent/intradaySessions';
-export { SESSION_WINDOW_SESSIONS } from './domain/agent/intradaySessions';
 export type {
     IntradaySessionSummary,
     IntradaySessionsOptions,

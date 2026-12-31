@@ -291,6 +291,9 @@ export function wallClockInstantMs(
     if (offsetAt(byNewClock) === after) return byNewClock;
     // Neither reading round-trips: the time was skipped, and the change lies
     // between the two. Halve the span down to the minute it happened in.
+    // A loop because each step narrows the bounds the last one left
+    // (CONVENTIONS.md#CP-5). It halves whole minutes, so it ends within 6 steps
+    // for a one-hour change and 11 for a skipped day.
     let low = byNewClock;
     let high = byOldClock;
     while (high - low > MS_PER_MINUTE) {
