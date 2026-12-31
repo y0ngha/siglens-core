@@ -1687,8 +1687,10 @@ const formatRegimeContextSection = (
 // ── Pro-indicator confluence panel ─────────────────────────────────────────
 const pctBLabel = (pctB: number | null): string => {
     if (pctB === null) return '';
-    if (pctB <= PCTB_OVERSOLD) return ' [oversold — lower-band tag]';
-    if (pctB >= PCTB_OVERBOUGHT) return ' [overbought — upper-band tag]';
+    if (pctB <= PCTB_OVERSOLD)
+        return ' [oversold — price near or below the lower band]';
+    if (pctB >= PCTB_OVERBOUGHT)
+        return ' [overbought — price near or above the upper band]';
     return '';
 };
 
@@ -1986,10 +1988,10 @@ const skillHeaderLabel = (skill: Skill, timeframe: Timeframe): string => {
  * @internal The marker put in front of every skill line that cites a book or website rate. The
  * reliability rule alone left the "Measured (Bulkowski, …): … 56%" lines quoted as this chart's
  * probability in 20 of 199 daily results of the real-LLM A/B (from 97 of 200), most of them
- * calling it "측정상": the word "Measured" on the line read as this engine's measurement. The
+ * calling it "측정상": the word "Measured" on the line read as SIGLENS's own measurement. The
  * marker and the rule name one thing, so the rule can point at it.
  */
-export const BOOK_FIGURE_MARKER = '[Book figure, not measured by this engine]';
+export const BOOK_FIGURE_MARKER = '[Book figure, not measured by SIGLENS]';
 
 const CITES_BOOK = /Bulkowski|thepatternsite/i;
 
@@ -2249,16 +2251,18 @@ const analysisGuidelines = (locale: AnalysisLocale): string =>
         // intended behavior, not a regression.
         '',
         '### Indicator Agreement Assessment',
-        '- Section names and engine labels in ## Deterministic Metrics (the tally, its Reliability line, Short-term sell-off check, any "x / 100" score) are internal. In every output field describe what they measure in plain trading language; never write the words "rule engine", "confluence", or "washout", and never quote an "x / 100" score.',
+        '- Section names and computed labels in ## Deterministic Metrics (the tally, its Reliability line, Short-term sell-off check, any "x / 100" score) are internal. In every output field describe what they measure in plain trading language; never write the words "engine" (엔진), "rule engine", "confluence", or "washout", and never quote an "x / 100" score.',
+        '- A line that says "Measured by SIGLENS on past charts" is SIGLENS\'s own measurement over many charts, not of this one: describe it that way (in Korean "시그렌즈가 과거 차트로 측정한 결과"), with how many symbols and which years it covers when the line gives them.',
         '- The indicator tally in ## Deterministic Metrics is computed, not judged by you. Do not recount it, restate it with a different number, or substitute your own category count.',
         '- Cite its signal list as the evidence in keyLevels reasoning and in the summary — name the signals, not just the score.',
-        '- The engine covers indicator crosses and flips only. Pattern detection, SMC structure, and support/resistance are yours to judge. When they agree with the engine, say the signal is corroborated beyond the indicators; when they disagree, treat it as a conflict and follow ### Conflicting Signals.',
+        '- The tally covers indicator crosses and flips only. Pattern detection, SMC structure, and support/resistance are yours to judge. When they agree with the tally, say the signal is corroborated beyond the indicators; when they disagree, treat it as a conflict and follow ### Conflicting Signals.',
         '- When ## Deterministic Metrics reports the tally as not measurable, judge the indicators yourself and say in the summary that the automatic indicator tally could not be measured and the read rests on your own judgment of the indicators.',
-        '- The tally is descriptive (read its Reliability line): cite it as how many indicator families agree, never as the reason for a verdict on its own.',
+        '- The tally is descriptive (read its Reliability line): cite it as how many indicator groups agree, never as the reason for a verdict on its own.',
+        '- In every output field give indicator group counts as whole numbers, as the "Agreeing indicator groups" line prints them; never write a fractional count. When that line lists groups with anticipated signals only, mention them separately, as signals that are anticipated, not completed. In Korean call a group "지표군".',
         // The 66-75% meaning is shared with the agent pullback rule and PULLBACK_BASE_RATES: PULLBACK_MEASURED_RATE_MEANING.
         "- When ## Deterministic Metrics shows a Short-term sell-off check reading other than none, state it next to the tally with its Measured line, describing it as a short-term sell-off that has run its course rather than naming the label, and say plainly that a bearish tally is that reading's normal state rather than evidence against it. When you cite its Measured line, say it is SIGLENS's backtest across many stocks since 2000, not this stock's own history, and state the exit condition with it: the " +
             PULLBACK_MEASURED_RATE_MEANING +
-            '. Never call it a win rate (승률) or a holding-period result; in Korean write it as "수익으로 끝난 비율" together with the MA5 exit condition. When the Measured line names the market its figures come from, name it too. When the check prints no Measured line, state the reading only and quote no rate for it.',
+            '. Never call it a win rate (승률) or a holding-period result; in Korean write it as "수익으로 끝난 비율" together with the MA5 exit condition. When the Measured line names the market its figures come from, name it too. When a reading other than none prints no Measured line, state the reading only and quote no rate for it. When the Reading line of the check is none, do not mention the check at all: no sentence saying that it found nothing. Only a strategy entry whose own format asks for the reading still gives it.',
         '',
         '### Indicator State',
         '- ## Indicator State is computed; do not re-derive these comparisons. Every line below already holds the answer — cite it, never recompute it, and never contradict it:',
@@ -2286,7 +2290,7 @@ const analysisGuidelines = (locale: AnalysisLocale): string =>
         '- When a level is broken, say the price moved past that level — not that it reached the next one (falling below the 38.2% retracement means the retracement is deeper than 38.2%, not 61.8%).',
         '',
         '### Conflicting Signals',
-        '- When indicators give conflicting signals (e.g. RSI overbought but MACD bullish cross), list each signal individually and then state which side has more independent indicator groups agreeing.',
+        '- When indicators give conflicting signals (e.g. RSI overbought but MACD bullish cross), list each signal individually and then state which side has more independent indicator groups agreeing. Compare the groups with a completed signal first; when those counts are equal, or the groups with anticipated signals only point the other way, state both facts instead of naming one side as ahead.',
         '- Weight signals by the number of confirming indicators and the strength of each signal.',
         '- Mention the conflict explicitly in the summary so the user understands the mixed picture.',
         '',
@@ -2307,14 +2311,14 @@ const analysisGuidelines = (locale: AnalysisLocale): string =>
         '1. STATE the overall trend direction and strength in plain language. When ## Deterministic Metrics gives a `### Trend (computed)` value, state that trend.',
         '2. SUMMARIZE key indicator findings — explain practical meaning, not raw values (e.g., "주가가 빠르게 올라 단기 조정 가능성이 있어요" not "RSI is 75").',
         '3. REPORT detected chart/candle patterns and what they typically predict.',
-        '4. INCLUDE strategy conclusions — for each strategy in strategyResults, state its finding (e.g., MACD/MA cycle stage, divergence detection result, mean reversion signal, breakout setup, Fibonacci level, Elliott wave position). If a strategy contradicts the dominant trend, explicitly state the conflict.',
+        '4. INCLUDE strategy conclusions — for each strategy in strategyResults that applies to this chart, state its finding (e.g., MACD/MA cycle stage, divergence detection result, mean reversion signal, breakout setup, Fibonacci level, Elliott wave position). If a strategy contradicts the dominant trend, explicitly state the conflict. Leave out of the summary a strategy whose own entry says it does not apply to this chart (its timeframe, market or data): write no sentence saying that it does not apply or why. Its strategyResults entry is still required.',
         '5. DESCRIBE the nearest support and the nearest resistance, and what a move past each one would change.',
         '6. ASSESS risk — warning signs and what could go wrong.',
         '7. CONCLUDE: "What is happening with this stock, and which price levels and conditions decide what comes next?"',
         '- Use \\n\\n between topic paragraphs. Never write a single long paragraph.',
         '- Prefer 3 to 5 short paragraphs. Each paragraph should cover one context: trend, signals, levels, risk, conclusion.',
         SUMMARY_NUMBERS_RULE,
-        '- If signals conflict, state the mixed picture and which side has more independent indicator groups agreeing.',
+        '- If signals conflict, state the mixed picture and which side has more independent indicator groups agreeing, compared as ### Conflicting Signals says.',
         '',
         ...PLAN_VOCABULARY_BOUNDARY,
         '',

@@ -17,7 +17,15 @@ export const FIFTY_TWO_WEEK_MIN_COVERAGE_DAYS = 358;
 export const GAP_MIN_ATR_MULT = 0.25;
 
 // Anticipation signal thresholds
-/** @internal Lookback window (bars) for divergence pivot search. */
+/**
+ * How many of the newest bars `findRsiDivergences` and the `rsi_bullish_divergence` /
+ * `rsi_bearish_divergence` signals of `detectSignals` search for the two swings. With fewer bars
+ * than this they find nothing, and a pair with a swing on a bar without RSI (warm-up) is never
+ * reported, so in both cases an empty result does not show that there is no divergence. A swing
+ * needs two bars on each side: the third bar of this window is the first that can be one, and a
+ * missing RSI on the two before it changes nothing. Asking for an RSI on the first bar of the
+ * window is therefore a deliberately conservative test that the whole window was judged.
+ */
 export const DIVERGENCE_LOOKBACK_BARS = 20;
 /** @internal Max bars since the latest pivot for a divergence to count as fresh. */
 export const DIVERGENCE_FRESHNESS_BARS = 5;

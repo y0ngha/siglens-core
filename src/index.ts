@@ -198,9 +198,11 @@ export type {
     IntradayTimeframe,
 } from './domain/constants/market';
 export { classifyTrend, detectSignals } from './domain/signals';
-// The two swings behind the `rsi_*_divergence` signals. Server entry only: the consumer is the
-// agent tool executor, no browser code reads it (docs/PUBLIC_API.md#API-1).
+// The two swings behind the `rsi_*_divergence` signals, and how many bars they are searched in.
+// Server entry only: the consumer is the agent tool executor, no browser code reads them
+// (docs/PUBLIC_API.md#API-1).
 export { findRsiDivergences } from './domain/signals/anticipation';
+export { DIVERGENCE_LOOKBACK_BARS } from './domain/signals/constants';
 export type {
     RsiDivergence,
     RsiDivergenceKind,

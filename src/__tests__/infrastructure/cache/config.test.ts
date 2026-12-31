@@ -673,7 +673,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
-        // The technical version (p41, skill order) and the financials version (p12,
+        // The technical version (p42, whole-number group counts) and the financials version (p12,
         // earnings quality of a loss-making company) have moved on since, and so have the two news versions
         // (p14 / p11, summary instead of body); the other eight families still carry their
         // p37-set versions.
@@ -1240,7 +1240,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 p41이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p42다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1306,7 +1306,9 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // p40 (#512): 마지막 봉 진행 중 표시, 세션 블록, 1시간 추세 줄, Loaded Window 머리말과 52주 줄.
         // p40 (#514, 같은 버전): 국면 줄은 Variance Ratio가 잡음 여유를 넘고 Hurst가 같은 쪽일 때만 국면을 말하고, 신뢰도 문구를 측정 표에 맞춘다.
         // p41 (#524): 같은 점수의 조건부 스킬을 이름순 대신 confidenceWeight 높은 순으로 싣는다.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p41');
+        // p42 (2027-01-01): 지표 합의 줄이 완성 신호 지표군과 예고 신호만 있는 지표군을 정수로 따로 찍고, %B 표기에서 "band tag"를 뺀다.
+        // 세는 단위를 group 하나로 부르고, 해당 없는 전략·없음으로 나온 급락 점검·"engine"을 본문에 쓰지 않게 한다.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p42');
     });
 });
 

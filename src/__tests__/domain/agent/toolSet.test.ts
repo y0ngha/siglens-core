@@ -79,6 +79,7 @@ describe('toAgentToolSpec / selectToolSetSpecs', () => {
     it('부가 필드를 떼고 나머지 키 순서를 그대로 둔다', () => {
         const def = definition('t', {
             perTurn: { max: 1 },
+            distinctSymbols: 'uncounted',
             meter: 'webSearch',
             dailyQuota: 'freshAnalysis',
             estimatedSeconds: () => 5,
@@ -91,6 +92,7 @@ describe('toAgentToolSpec / selectToolSetSpecs', () => {
             'inputSchema',
         ]);
         expect(JSON.stringify(spec)).not.toContain('perTurn');
+        expect(JSON.stringify(spec)).not.toContain('distinctSymbols');
         expect(JSON.stringify(spec)).not.toContain('dailyQuota');
     });
 

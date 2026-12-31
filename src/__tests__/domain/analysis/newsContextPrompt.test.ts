@@ -472,7 +472,7 @@ describe('guidelines', () => {
         expect(fund).toHaveLength(2);
         expect(fund[1]).toContain('### Wider Structure');
         expect(stable).toContain(
-            'When the check prints no Measured line, state the reading only and quote no rate for it.'
+            'When a reading other than none prints no Measured line, state the reading only and quote no rate for it.'
         );
     });
 });

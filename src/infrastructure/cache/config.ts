@@ -1468,9 +1468,24 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * once too although only the technical catalog has gated skills. The peek key holds no catalog
  * fingerprint, so this version is what moves it.
  *
+ * `p42` — whole-number group counts and prose leaks (2027-01-01). In `### Indicator Agreement` the
+ * `Agreeing indicator groups` line prints how many groups have a completed signal and, apart from
+ * them, how many have only anticipated ones, instead of one weighted sum that could be a fraction;
+ * on `1Day` and `1Week`, where an anticipated signal counts in full, the signal list no longer
+ * calls it "half weight". The block and its rules say "group" throughout ("family" before), and
+ * the entry and exit rule lines call their threshold a summed weight. The %B note says the price
+ * is near or beyond the band instead of "band tag". A chart pattern's base-rate line and the book
+ * marker name SIGLENS instead of "this engine". Rules (stable bytes of every technical prompt):
+ * whole group counts, completed groups compared first in a conflict, "engine" never written, a
+ * line measured by SIGLENS described as its own measurement over many charts (with the symbol
+ * count and years the line gives), no mention of a sell-off check that reads none, and no summary
+ * sentence about a strategy that does not apply to the chart. No calculation, rule result or response shape changes. Every exact and
+ * peek key of the technical analysis goes cold once (and the overall keys that read it): deploy
+ * outside U.S. and Korean market hours, as for any technical bump.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p41' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p42' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest

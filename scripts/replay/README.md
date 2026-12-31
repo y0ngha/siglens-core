@@ -689,7 +689,7 @@ How the gates are built (TE-16):
   `htfEvalPrompt.ts`). A core PR that words a block differently changes the reader in the same
   PR.
 - K1 registers the daily-only sentences in `htfEvalWeekly.ts` (`DAILY_ONLY_PATTERNS`), including
-  the WP-18 core-3 base-rate text: `- Measured on this engine (`, `[Measured: ...]`,
+  the WP-18 core-3 base-rate text: `- Measured by SIGLENS on past charts (`, `[Measured: ...]`,
   `[Measured over every ...]`, `[Not measured on intraday bars]`, `- Not measured on intraday bars.`,
   the two base-rate writing-rule sentences and the two level-hold framing sentences. Core-1 decided
   the weekly wording: one label (`unmeasuredBarsLabel`) makes the same sentences say `weekly` on a

@@ -67,7 +67,7 @@ export const DAILY_ONLY_PATTERNS: readonly { name: string; pattern: RegExp }[] =
         // WP-18 core-3: measured base rates, measured on daily bars only.
         {
             name: 'baseRateEngineLine',
-            pattern: /^- Measured on this engine \(/m,
+            pattern: /^- Measured by SIGLENS on past charts \(/m,
         },
         { name: 'baseRateLabel', pattern: /\[Measured: / },
         { name: 'baseRatePooledLabel', pattern: /\[Measured over every / },

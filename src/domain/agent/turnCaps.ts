@@ -37,6 +37,10 @@ export const AGENT_TURN_CAPS = {
      * drawn for nobody; the prompt asks for two at most, this is the hard stop.
      */
     maxCharts: 3,
+    /**
+     * Distinct symbols the calls of one turn may name in `symbol` and `symbols`.
+     * A tool whose definition sets `distinctSymbols: 'uncounted'` is left out.
+     */
     maxDistinctSymbols: 5,
     turnDeadlineMs: 600_000,
 } as const;

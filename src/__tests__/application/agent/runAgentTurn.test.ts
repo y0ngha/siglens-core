@@ -2667,6 +2667,166 @@ describe('runAgentTurn toolSet', () => {
     });
 });
 
+describe("runAgentTurn distinctSymbols: 'uncounted'", () => {
+    const SCAN_MAX = 2;
+    const listTool = (
+        name: string,
+        extra: Partial<AgentToolDefinition> = {}
+    ): AgentToolDefinition => ({
+        name,
+        description: `${name} description`,
+        costClass: 'free',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                symbols: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['symbols'],
+            additionalProperties: false,
+        },
+        ...extra,
+    });
+    const uncountedScan = listTool('scan_list', {
+        distinctSymbols: 'uncounted',
+    });
+    const cappedScan = listTool('capped_scan', {
+        distinctSymbols: 'uncounted',
+        perTurn: { max: SCAN_MAX },
+    });
+    const countedScan = listTool('counted_list');
+    const read: AgentToolDefinition = {
+        name: 'read_symbol',
+        description: 'Read one symbol.',
+        costClass: 'free',
+        inputSchema: {
+            type: 'object',
+            properties: { symbol: { type: 'string' } },
+            required: ['symbol'],
+            additionalProperties: false,
+        },
+    };
+    const tools = [uncountedScan, cappedScan, countedScan, read];
+    const SEVEN = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const EXECUTED = { ok: true };
+    const refused = (scope: string) => ({ error: 'quota', scope });
+    const scanCall = (name: string, symbols: readonly string[] = SEVEN) => ({
+        name,
+        args: { symbols: [...symbols] },
+    });
+    const readCall = (symbol: string) => ({
+        name: 'read_symbol',
+        args: { symbol },
+    });
+
+    /** Runs one turn with the given steps; returns every tool result in model order. */
+    const run = async (
+        ...steps: ReadonlyArray<
+            ReadonlyArray<{ name: string; args: Record<string, unknown> }>
+        >
+    ) => {
+        const p = scriptedProvider([
+            ...steps.map((calls, step) => ({
+                text: '',
+                toolCalls: calls.map((c, i) => ({ ...c, id: `s${step}c${i}` })),
+                stopReason: 'tool_use' as const,
+                usage: USAGE,
+            })),
+            { text: 'ok', toolCalls: [], stopReason: 'end', usage: USAGE },
+        ]);
+        const executeTool = vi.fn(async () => EXECUTED);
+        await runAgentTurn(
+            params({
+                toolSet: { ...TEST_AGENT_TOOL_SET, tools, routingRows: [] },
+                availableTools: new Set(tools.map(t => t.name)),
+            }),
+            deps(p, { executeTool })
+        );
+        return {
+            results: toolResults(required(p.calls.at(-1))),
+            executeTool,
+        };
+    };
+
+    it('runs one call that names more symbols than the cap', async () => {
+        expect(SEVEN.length).toBeGreaterThan(
+            AGENT_TURN_CAPS.maxDistinctSymbols
+        );
+        const { results, executeTool } = await run([scanCall('scan_list')]);
+        expect(results).toEqual([EXECUTED]);
+        expect(executeTool).toHaveBeenCalledExactlyOnceWith(
+            'scan_list',
+            { symbols: SEVEN },
+            expect.anything()
+        );
+    });
+
+    it('leaves later per-symbol calls the full allowance, and the sixth distinct symbol is refused', async () => {
+        const { results } = await run(
+            [scanCall('scan_list')],
+            // A, B and C were in the list; X, Y and Z were not.
+            ['A', 'B', 'X', 'C', 'Y', 'Z'].map(readCall)
+        );
+        expect(results).toEqual([
+            EXECUTED,
+            EXECUTED,
+            EXECUTED,
+            EXECUTED,
+            EXECUTED,
+            EXECUTED,
+            refused('per_turn_symbols'),
+        ]);
+    });
+
+    it('refuses the same list on a tool without the field', async () => {
+        const { results, executeTool } = await run([scanCall('counted_list')]);
+        expect(results).toEqual([refused('per_turn_symbols')]);
+        expect(executeTool).not.toHaveBeenCalled();
+    });
+
+    it('still applies the perTurn cap of the tool', async () => {
+        const { results } = await run([
+            scanCall('capped_scan'),
+            scanCall('capped_scan'),
+            scanCall('capped_scan'),
+        ]);
+        expect(results).toEqual([EXECUTED, EXECUTED, refused('per_turn')]);
+    });
+
+    it('still counts toward the global maxToolCalls', async () => {
+        const cap = AGENT_TURN_CAPS.maxToolCalls;
+        const { results, executeTool } = await run(
+            Array.from({ length: cap + 1 }, () => scanCall('scan_list'))
+        );
+        expect(results).toEqual([
+            ...Array.from({ length: cap }, () => EXECUTED),
+            refused('per_turn_tools'),
+        ]);
+        expect(executeTool).toHaveBeenCalledTimes(cap);
+    });
+
+    it('does not change which counted call of a mixed step is refused', async () => {
+        const { results } = await run([
+            readCall('A'),
+            readCall('B'),
+            scanCall('scan_list'),
+            scanCall('counted_list', ['C', 'D', 'E']),
+            readCall('F'),
+            // The turn is full: a list still runs, and so does a symbol already counted.
+            scanCall('scan_list', ['H', 'I', 'J', 'K', 'L', 'M']),
+            readCall('A'),
+        ]);
+        expect(results).toEqual([
+            EXECUTED,
+            EXECUTED,
+            EXECUTED,
+            EXECUTED,
+            refused('per_turn_symbols'),
+            EXECUTED,
+            EXECUTED,
+        ]);
+    });
+});
+
 describe('runAgentTurn per-tool caps of the test tool set (reference table)', () => {
     // Expected outcomes are written out by hand from AGENT_TURN_CAPS (web 4,
     // fresh 3, filing reads 2, X 3, charts 3, tool calls 30), not read back from

@@ -126,6 +126,12 @@ tally is descriptive only, and the verdict rules do not treat bullish confluence
 "enter" or bearish confluence as a reason for "avoid". Do not reintroduce authority without a
 forward-return-vs-baseline measurement.
 
+**The tally is printed in whole numbers.** The weighted sum decides the rules, but the
+`Agreeing indicator groups` line prints how many families have a completed signal and, apart from
+them, how many have only anticipated ones: a printed `1.5` comes back in the prose as "1.5
+groups" (DOM-11). The weight of an anticipated-only family is said once, from
+`params.expectedWeight`.
+
 `CONFLUENCE_PARAMS_BY_TIMEFRAME` is the one place the rule varies by chart. `1Day`
 restores the thresholds the original backtest used (3 families, `expected` at full
 weight); every intraday row runs 2.5 / 0.5. **Neither is the backtested rule** — that one

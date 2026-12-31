@@ -13,7 +13,6 @@ import { isSmallTalkMessage } from '@/domain/agent/smallTalk';
 import {
     selectToolSetSpecs,
     type AgentToolDefinition,
-    type AgentToolPerTurnCap,
 } from '@/domain/agent/toolSet';
 import {
     localizeTimestamps,
@@ -260,10 +259,10 @@ class TurnBudget {
 
     /** Returns a quota scope when the call must be refused, else null. */
     reserve(
-        name: string,
-        perTurn: AgentToolPerTurnCap | undefined,
+        tool: AgentToolDefinition,
         args: Record<string, unknown>
     ): string | null {
+        const { name, perTurn } = tool;
         if (this.toolCalls >= AGENT_TURN_CAPS.maxToolCalls)
             return 'per_turn_tools';
         const capCounted =
@@ -272,7 +271,8 @@ class TurnBudget {
         if (capCounted && (this.capped.get(name) ?? 0) >= perTurn.max)
             return 'per_turn';
         const next = new Set(this.symbols);
-        for (const s of symbolsOf(args)) next.add(s);
+        if (tool.distinctSymbols !== 'uncounted')
+            for (const s of symbolsOf(args)) next.add(s);
         if (next.size > AGENT_TURN_CAPS.maxDistinctSymbols)
             return 'per_turn_symbols';
         this.toolCalls += 1;
@@ -653,7 +653,7 @@ export async function runAgentTurn(
             });
         }
         // Synchronous up to here, so parallel calls reserve in model order.
-        const scope = budget.reserve(call.name, spec.perTurn, validated.value);
+        const scope = budget.reserve(spec, validated.value);
         if (scope !== null) return serialize({ error: 'quota', scope });
         const metered = spec.meter === 'webSearch';
         // A `sharedWebSearch` tool searches in some calls only: the gate

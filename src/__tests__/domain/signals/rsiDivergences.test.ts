@@ -91,6 +91,15 @@ describe('findRsiDivergences', () => {
         expect(findRsiDivergences(bars, rsi)).toEqual([BEARISH_DIVERGENCE]);
     });
 
+    it('still reports a pair after the warm-up when the first bars of the window have no RSI', () => {
+        const { bars, rsi } = chart(BULLISH_LOWS, BEARISH_HIGHS);
+        // The bullish pair starts at bar 5, the bearish one at bar 6: only the first is cut.
+        const warmingUp = rsi.map((value, i) => (i <= 5 ? null : value));
+        expect(findRsiDivergences(bars, warmingUp)).toEqual([
+            BEARISH_DIVERGENCE,
+        ]);
+    });
+
     it('is empty with fewer bars than the lookback', () => {
         const { bars, rsi } = chart(BULLISH_LOWS, []);
         // Dropping the oldest bar keeps both swings: only the bar count changes.
