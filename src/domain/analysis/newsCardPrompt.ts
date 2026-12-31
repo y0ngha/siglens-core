@@ -12,6 +12,20 @@ import {
 } from './outputLocale';
 import type { AssembledPrompt, NewsItem } from '@/domain/types';
 
+/**
+ * @internal Whether the article is already in the output language, so its title and body need no
+ * model: the prompt does not ask for them and `runNewsCardAnalysis` fills them from the source.
+ */
+export function isInOutputLanguage(
+    item: NewsItem,
+    locale: AnalysisLocale
+): boolean {
+    // Absent means English — every feed that predates `sourceLanguage` was English.
+    const sourceLocale: AnalysisLocale =
+        item.sourceLanguage === 'ko' ? 'ko' : 'en';
+    return sourceLocale === locale;
+}
+
 /** Body line of a Korean excerpt in which no sentence finishes. */
 const NO_FINISHED_SENTENCE = '(No finished sentence — use the title only.)';
 
@@ -56,16 +70,16 @@ function promptBody(item: NewsItem): string | null {
  * everything after it.
  *
  * Each {@link NewsItem} is processed individually: this prompt asks the model
- * to render the title and body in the requested output language, produce a
+ * to translate the title and body into the requested output language, produce a
  * one-line summary, assign a sentiment label, and categorise the news theme —
  * all returned as a single JSON object.
  *
  * When the article's own language already matches the requested output language
- * the translation step is dropped: the model is told the text is already in that
- * language and instructed to echo it into `titleKo`/`bodyKo` verbatim. Asking
- * for a same-language translation burns tokens and lets the model quietly reword
- * headlines that were already correct. Classification and `summaryKo` still run
- * — those are the parts that carry analytical value.
+ * ({@link isInOutputLanguage}) the schema and the field rules leave out
+ * `titleKo`/`bodyKo`, and `runNewsCardAnalysis` fills both from the source. Having
+ * the model copy them burns output tokens and lets it quietly reword headlines
+ * that were already correct. Classification and `summaryKo` still run — those
+ * are the parts that carry analytical value.
  *
  * The `Ko` field suffixes are schema names, not a language claim; their content
  * follows `locale`.
@@ -76,7 +90,8 @@ function promptBody(item: NewsItem): string | null {
  * + classification, not market interpretation.
  *
  * Keep the Output Schema and Allowed Values blocks below in sync with
- * NEWS_CARD_RESPONSE_SCHEMA and normalizeNewsCardAnalysis. Both the Gemini and
+ * NEWS_CARD_RESPONSE_SCHEMA, NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA and
+ * normalizeNewsCardAnalysis. Both the Gemini and
  * DeepSeek adapters enforce `responseSchema`, so these blocks are a second
  * line of defence for the field contract rather than the only one.
  *
@@ -95,9 +110,6 @@ export function buildNewsCardAnalysisPrompt(
             ? `Body${item.bodyTruncated ? ' (EXCERPT — cut off mid-article)' : ''}:\n${body}`
             : '(No article body available — analyse title only.)';
 
-    // Absent means English — every feed that predates `sourceLanguage` was English.
-    const sourceLocale: AnalysisLocale =
-        item.sourceLanguage === 'ko' ? 'ko' : 'en';
     /*
      * **번역 여부는 출력 언어와 원문 언어의 일치로 정해진다.** 예전에는
      * "원문이 한국어인가"만 봤는데, 출력 언어가 생기면서 그 판정이 틀렸다 —
@@ -105,7 +117,7 @@ export function buildNewsCardAnalysisPrompt(
      * "한국어로 번역하라"는 과업 지시가 그대로 나갔다. 언어 이름은
      * 필드명(`titleKo`)과 무관하다 — 필드명은 스키마이고 여기는 내용이다.
      */
-    const echoSource = sourceLocale === locale;
+    const echoSource = isInOutputLanguage(item, locale);
     const language = outputLanguageName(locale);
 
     const roleLine = echoSource
@@ -113,7 +125,7 @@ export function buildNewsCardAnalysisPrompt(
         : 'You are a financial news translator and classifier.';
 
     const titleRule = echoSource
-        ? `- titleKo: the article title is ALREADY in ${language} — copy it verbatim. Do not reword, shorten, or re-punctuate it.`
+        ? ''
         : `- titleKo: natural ${language} translation of the source title.`;
 
     /**
@@ -133,7 +145,7 @@ export function buildNewsCardAnalysisPrompt(
             : '';
 
     const bodyRule = echoSource
-        ? `- bodyKo: the article body is ALREADY in ${language} — copy it verbatim; null if no body was provided.`
+        ? ''
         : `- bodyKo: natural ${language} translation of the article body; null if no body was provided.`;
 
     /*
@@ -210,6 +222,19 @@ ${summaryFewShot}
   - Examples: "us-cpi-2026-11", "us-ppi-2026-10", "us-fomc-decision-2026-12", "us-tariff-china-2026-11", "crypto-selloff-2026-12", "us-government-shutdown-2026".
   - Do not put the article's own wording, a headline company name or a day in the key. Two articles about one event must not differ in the key by word order, "us" or a month name.`;
 
+    const sourceTextSchema = echoSource
+        ? ''
+        : `
+  "titleKo": "<title translated into ${language}>",
+  "bodyKo": "<body translated into ${language}; null when absent>",`;
+
+    // An uncut article in the output language has no field rule, and then no heading either.
+    const fieldRules = [titleRule, bodyRule, truncationRule, removedTextRule]
+        .filter(Boolean)
+        .join('\n');
+    const fieldRulesSection =
+        fieldRules === '' ? '' : `\n\nField rules:\n${fieldRules}`;
+
     // The article goes LAST: its bytes differ on every call, so nothing that
     // follows it could ever be served from a prefix cache.
     const dynamic = `${roleLine} Analyse the article below using ONLY the provided article metadata and content. Respond with a JSON object matching the exact schema provided. No markdown, no extra text — only valid JSON.
@@ -220,9 +245,7 @@ ${summaryFewShot}
 - Do not fabricate missing article body text, company facts, prices, volume, earnings figures, or market movement.
 
 ## Output Schema
-{
-  "titleKo": "${echoSource ? '<source title, verbatim>' : `<title translated into ${language}>`}",
-  "bodyKo": "${echoSource ? '<source body, verbatim; null when absent>' : `<body translated into ${language}; null when absent>`}",
+{${sourceTextSchema}
   "summaryKo": "<key summary in ${language}>",
   "sentiment": "neutral",
   "category": "other",
@@ -230,12 +253,7 @@ ${summaryFewShot}
   "scope": "single",
   "topic": "other",
   "eventKey": null
-}
-
-Field rules:
-${[titleRule, bodyRule, truncationRule, removedTextRule]
-    .filter(Boolean)
-    .join('\n')}
+}${fieldRulesSection}
 
 ## Article Metadata
 - Symbol: ${item.symbol}

@@ -389,7 +389,7 @@ export interface NewsHandoffOptions extends Pick<
 > {
     /**
      * Articles, in the order the prompt numbers them. One without a `card` is printed with
-     * its original text for the consumer's model to judge, so a consumer can hand over fresh
+     * the start of its original text for the consumer's model to judge, so a consumer can hand over fresh
      * articles without paying for the per-card labelling `runNewsAnalysis` needs.
      */
     news: ReadonlyArray<NewsPromptItem>;

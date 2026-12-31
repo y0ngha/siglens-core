@@ -25,9 +25,60 @@ const SENTIMENT_SCHEMA = {
     enum: ['bullish', 'neutral', 'bearish'],
 } as const;
 
+/** What the model decides about a news article, whatever its language. */
+const NEWS_CARD_JUDGMENT_PROPERTIES = {
+    summaryKo: { type: 'string' },
+    sentiment: SENTIMENT_SCHEMA,
+    category: {
+        type: 'string',
+        enum: [
+            'earnings',
+            'm_and_a',
+            'guidance',
+            'regulation',
+            'macro',
+            'product',
+            'other',
+        ],
+    },
+    priceImpact: {
+        type: 'string',
+        enum: ['high', 'medium', 'low', 'negligible'],
+    },
+    scope: { type: 'string', enum: ['market', 'sector', 'single'] },
+    topic: {
+        type: 'string',
+        enum: [
+            'monetary_policy',
+            'macro_surprise',
+            'fiscal',
+            'trade_sanctions',
+            'war_conflict',
+            'financial_system',
+            'market_structure',
+            'megacap',
+            'crypto',
+            'other',
+        ],
+    },
+    eventKey: { type: ['string', 'null'] },
+} as const;
+
+/** Every key of {@link NEWS_CARD_JUDGMENT_PROPERTIES}: strict structured output lists them all. */
+const NEWS_CARD_JUDGMENT_REQUIRED = [
+    'summaryKo',
+    'sentiment',
+    'category',
+    'priceImpact',
+    'scope',
+    'topic',
+    'eventKey',
+] as const;
+
 /**
  * @internal
- * Structured-output schema for {@link NewsCardAnalysis} (analysisType `newsCard`).
+ * Structured-output schema for {@link NewsCardAnalysis} (analysisType `newsCard`)
+ * when the article has to be translated.
  *
  * `bodyKo` is TS `string | null`, modelled as nullable. `eventKey` is
  * `string | null` too; `scope`, `topic` and `eventKey` are optional on the
@@ -39,53 +90,21 @@ export const NEWS_CARD_RESPONSE_SCHEMA = {
     properties: {
         titleKo: { type: 'string' },
         bodyKo: { type: ['string', 'null'] },
-        summaryKo: { type: 'string' },
-        sentiment: SENTIMENT_SCHEMA,
-        category: {
-            type: 'string',
-            enum: [
-                'earnings',
-                'm_and_a',
-                'guidance',
-                'regulation',
-                'macro',
-                'product',
-                'other',
-            ],
-        },
-        priceImpact: {
-            type: 'string',
-            enum: ['high', 'medium', 'low', 'negligible'],
-        },
-        scope: { type: 'string', enum: ['market', 'sector', 'single'] },
-        topic: {
-            type: 'string',
-            enum: [
-                'monetary_policy',
-                'macro_surprise',
-                'fiscal',
-                'trade_sanctions',
-                'war_conflict',
-                'financial_system',
-                'market_structure',
-                'megacap',
-                'crypto',
-                'other',
-            ],
-        },
-        eventKey: { type: ['string', 'null'] },
+        ...NEWS_CARD_JUDGMENT_PROPERTIES,
     },
-    required: [
-        'titleKo',
-        'bodyKo',
-        'summaryKo',
-        'sentiment',
-        'category',
-        'priceImpact',
-        'scope',
-        'topic',
-        'eventKey',
-    ],
+    required: ['titleKo', 'bodyKo', ...NEWS_CARD_JUDGMENT_REQUIRED],
+    additionalProperties: false,
+} as const satisfies ResponseJsonSchema;
+
+/**
+ * @internal
+ * {@link NEWS_CARD_RESPONSE_SCHEMA} without `titleKo` and `bodyKo`, for an article that is
+ * already in the output language: `runNewsCardAnalysis` fills both from the source.
+ */
+export const NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA = {
+    type: 'object',
+    properties: NEWS_CARD_JUDGMENT_PROPERTIES,
+    required: NEWS_CARD_JUDGMENT_REQUIRED,
     additionalProperties: false,
 } as const satisfies ResponseJsonSchema;
 
@@ -697,6 +716,7 @@ const DEFAULTABLE_KEYS: ReadonlyMap<object, readonly string[]> = new Map<
     readonly string[]
 >([
     [NEWS_CARD_RESPONSE_SCHEMA, ['scope', 'topic', 'eventKey']],
+    [NEWS_CARD_SAME_LANGUAGE_RESPONSE_SCHEMA, ['scope', 'topic', 'eventKey']],
     [
         NEWS_RESPONSE_SCHEMA,
         ['keyEventsKo', 'upcomingEventsKo', 'overallSentiment'],

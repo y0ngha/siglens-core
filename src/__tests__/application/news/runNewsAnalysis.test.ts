@@ -594,7 +594,7 @@ describe('runNewsAnalysis', () => {
 
         describe('marketContext', () => {
             const NO_CONTEXT_KEY =
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20';
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20';
             const fomc = (outcomes: string) => ({
                 events: [
                     {
@@ -657,7 +657,7 @@ describe('runNewsAnalysis', () => {
             await runNewsAnalysis(baseArgs());
 
             expect(mockCacheGet).toHaveBeenCalledWith(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
             );
         });
 
@@ -668,7 +668,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const keyOf = (tierPart: string) =>
-                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:${hashAnalysisInput(
+                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:${hashAnalysisInput(
                     `${tierPart}|news-001|2026-07-25|[]`
                 )}`;
 
@@ -691,13 +691,13 @@ describe('runNewsAnalysis', () => {
             };
             const estimated = await keyFor(false);
             expect(estimated).not.toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
             );
             expect(await keyFor(true)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
             );
             expect(await keyFor(undefined)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
             );
         });
 
@@ -724,7 +724,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const base =
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p13:3fc13d9bc9585d20';
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20';
             expect(await keyFor({ instrumentKind: 'company' })).toBe(base);
             expect(await keyFor({ instrumentKind: 'fund' })).not.toBe(base);
             expect(
