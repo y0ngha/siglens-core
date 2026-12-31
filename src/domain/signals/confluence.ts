@@ -3,8 +3,10 @@ import type {
     IndicatorResult,
     Signal,
     SignalType,
+    Timeframe,
     TrendState,
 } from '@/domain/types';
+import { isValidTimeframe } from '@/domain/constants/market';
 import { calculateIndicators } from '@/domain/indicators';
 import { calculateMA } from '@/domain/indicators/ma';
 import { classifyTrend } from '@/domain/signals/trend';
@@ -275,7 +277,13 @@ export interface ConfluenceSnapshot {
 
 /** Tunables for {@link evaluateConfluence}. Every field falls back to its module default. */
 export interface EvaluateConfluenceOptions {
-    /** Label stored on the snapshot; purely descriptive. */
+    /**
+     * Timeframe of `bars`, stored on the snapshot. An intraday `Timeframe` name also selects
+     * the ATR distance rule of the support / resistance proximity signals
+     * ({@link detectSignals}). Any other label is stored as given and those signals use the
+     * daily 2% rule, without an error: a misspelled intraday name (`'5min'`) reads the bars as
+     * daily.
+     */
     timeframe: string;
     /**
      * Higher-timeframe bars for the alignment gate, already fetched by the caller.
@@ -343,13 +351,18 @@ export interface SignalFreshness {
  * out of a single call — recomputing on the truncated bars is the only way to obtain it, and
  * the diff is what "newly lit" means. Callers apply the minimum-bars rule themselves (see
  * {@link CONFLUENCE_MIN_BARS}): below it the catalogue is incomplete and nothing is newly lit.
+ * `timeframe` must be the one `current` was detected with, or a changed distance rule would
+ * read as a newly lit signal.
  */
 export function readSignalFreshness(
     bars: readonly Bar[],
-    current: readonly Signal[]
+    current: readonly Signal[],
+    timeframe?: Timeframe
 ): SignalFreshness {
     const prevBars = bars.slice(0, -1);
-    const previous = detectSignals(prevBars, calculateIndicators(prevBars));
+    const previous = detectSignals(prevBars, calculateIndicators(prevBars), {
+        timeframe,
+    });
     const bullish = typesOf(current, 'bullish');
     const bearish = typesOf(current, 'bearish');
     const prevBullish = new Set(typesOf(previous, 'bullish'));
@@ -528,11 +541,15 @@ export function evaluateConfluence(
     if (!last || !Number.isFinite(last.close) || last.close <= 0) return null;
 
     const mutable = bars as Bar[];
+    const timeframe = isValidTimeframe(options.timeframe)
+        ? options.timeframe
+        : undefined;
     const { bullish, bearish, freshBullish, freshBearish } =
         options.freshness ??
         readSignalFreshness(
             mutable,
-            detectSignals(mutable, calculateIndicators(mutable))
+            detectSignals(mutable, calculateIndicators(mutable), { timeframe }),
+            timeframe
         );
 
     const ma = trailingMa(mutable, maPeriod);

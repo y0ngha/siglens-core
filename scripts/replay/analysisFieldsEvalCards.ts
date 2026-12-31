@@ -11,6 +11,7 @@
  * `partial`: the card's state must be one of them (a necessary condition, not a recomputation).
  */
 import { emaSeries } from './analysisFieldsEvalCompute';
+import { FailClosedError } from './failClosed';
 import { lineStarting, numbersOnLine } from './analysisFieldsEvalPrompt';
 import {
     FIELDS_EVAL_CONSTANTS as C,
@@ -420,14 +421,37 @@ function bounded(
 }
 
 /**
+ * Wording only prompts older than `p40` carry: the Elder Impulse note, which every technical
+ * prompt prints, and the old R² text. Their regime, Elder-Ray and R² lines follow other rules
+ * than the thresholds here.
+ */
+const PRE_P40_WORDING = /red = shorts only|significance scales with window/;
+
+/**
+ * Refuses a stored prompt this instrument would misread, instead of counting its lines as
+ * mismatches. Evaluate such a run from a checkout of the core version that made it.
+ *
+ * @throws {FailClosedError} when `prompt` was rendered before template version `p40`.
+ */
+function assertReadablePrompt(prompt: string): void {
+    if (!PRE_P40_WORDING.test(prompt)) return;
+    throw new FailClosedError(
+        'the stored prompt is older than template version p40: its regime, R² and Elder-Ray lines follow the old rules, so the card checks cannot read it. Evaluate that run from a checkout of the core version that made it.'
+    );
+}
+
+/**
  * A kind's reading from its own printed lines, or `null` when they are absent or `N/A` (or
  * the kind has no reader: see `hasReader`).
+ *
+ * @throws {FailClosedError} on a prompt older than `p40` (`assertReadablePrompt`).
  */
 export function printedKind(
     prompt: string,
     kind: string,
     context: ReadContext = {}
 ): PrintedReading | null {
+    assertReadablePrompt(prompt);
     if (kind === 'ma') return stackOf(prompt, 'MA');
     if (kind === 'ema') return stackOf(prompt, 'EMA');
     if (kind === 'adx') {
@@ -675,7 +699,8 @@ function printedStateKind(prompt: string, kind: string): PrintedReading | null {
         );
         if (found === null) return null;
         const [bull, bear] = found;
-        // The turn against the previous bar is not printed: only the signs are a necessary condition.
+        // Neither the turn against the previous bar nor the EMA direction is printed: only the
+        // signs are a necessary condition.
         const [bearTurn, bullTurn] = [
             bear !== null && bear < 0,
             bull !== null && bull > 0,
@@ -683,7 +708,6 @@ function printedStateKind(prompt: string, kind: string): PrintedReading | null {
         const states = [
             ...(bearTurn ? ['bear_power_rising'] : []),
             ...(bullTurn ? ['bull_power_falling'] : []),
-            ...(bearTurn && bullTurn ? ['both'] : []),
         ];
         return states.length === 0
             ? null
@@ -714,7 +738,7 @@ function printedStateKind(prompt: string, kind: string): PrintedReading | null {
         if (value === null || value === undefined) return null;
         const [centre, margin] =
             kind === 'hurst'
-                ? [0.5, C.cards.hurstMargin]
+                ? [C.cards.hurstCentre, C.cards.hurstMargin]
                 : [1, C.cards.varianceRatioMargin];
         const state =
             value - centre >= margin - 1e-9
@@ -726,7 +750,7 @@ function printedStateKind(prompt: string, kind: string): PrintedReading | null {
     }
     if (kind === 'regression') {
         const found = prompt.match(
-            /^- Regime: .*? R² (-?[\d.]+) (?:high|low) \([^)]*?slope (up|down|flat)/m
+            /^- Regime: .*? R² (-?[\d.]+) \([^)]*?slope (up|down|flat)/m
         );
         if (found === null || found[2] === 'flat') return null;
         const r2 = num(found[1]);

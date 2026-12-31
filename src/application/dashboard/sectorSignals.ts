@@ -72,7 +72,8 @@ async function fetchBarsAndQuotes(
 function combineResults(
     stockDefs: readonly SectorStock[],
     barsResults: PromiseSettledResult<Bar[]>[],
-    quoteResults: PromiseSettledResult<MarketQuote | null>[]
+    quoteResults: PromiseSettledResult<MarketQuote | null>[],
+    timeframe: DashboardTimeframe
 ): StockSignalResult[] {
     return stockDefs.flatMap((stockDef, i) => {
         const barsResult = barsResults[i];
@@ -85,7 +86,8 @@ function combineResults(
         const result = computeStockSignalResult(
             stockDef,
             barsResult.value,
-            quote
+            quote,
+            timeframe
         );
         return result === null ? [] : [result];
     });
@@ -151,7 +153,12 @@ export async function getSectorSignals(
         fromIso
     );
 
-    const stocks = combineResults(sectorStocks, barsResults, quoteResults);
+    const stocks = combineResults(
+        sectorStocks,
+        barsResults,
+        quoteResults,
+        timeframe
+    );
 
     const payload: SectorSignalsResult = {
         computedAt: now.toISOString(),

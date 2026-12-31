@@ -111,6 +111,7 @@ import {
     type ArmCase,
     type PatternSkill,
 } from './analysisFieldsEvalOutput';
+import { FailClosedError } from './failClosed';
 import {
     CLAIM_LANGUAGES,
     claimsGates,
@@ -2734,6 +2735,6 @@ if (require.main === module) {
             console.error(
                 error instanceof Error ? error.message : String(error)
             );
-            process.exitCode = 1;
+            process.exitCode = error instanceof FailClosedError ? 2 : 1;
         });
 }

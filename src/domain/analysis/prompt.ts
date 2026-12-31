@@ -37,11 +37,11 @@ import {
     CRSI_OVERBOUGHT,
     CRSI_OVERSOLD,
     DONCHIAN_DEFAULT_PERIOD,
+    ELDER_RAY_PERIOD,
     EMA_DEFAULT_PERIODS,
     EMA_SUPPORT_RESISTANCE_LONG_INDEX,
     EMA_SUPPORT_RESISTANCE_SHORT_INDEX,
     FORCE_INDEX_ZERO,
-    HURST_RANDOM_WALK,
     ICHIMOKU_BASE_PERIOD,
     ICHIMOKU_CONVERSION_PERIOD,
     ICHIMOKU_DISPLACEMENT,
@@ -55,7 +55,8 @@ import {
     MFI_DEFAULT_PERIOD,
     PCTB_OVERBOUGHT,
     PCTB_OVERSOLD,
-    REGRESSION_R2_SIGNIFICANT,
+    REGRESSION_PERIOD,
+    REGRESSION_R2_STRAIGHT_LINE,
     RSI_DEFAULT_PERIOD,
     SMC_SWING_PERIOD,
     SQUEEZE_MOMENTUM_BB_LENGTH,
@@ -70,9 +71,9 @@ import {
     STOCHASTIC_SMOOTHING,
     SUPERTREND_ATR_PERIOD,
     SUPERTREND_MULTIPLIER,
-    VR_RANDOM_WALK,
     WILLIAMS_R_DEFAULT_PERIOD,
 } from '@/domain/indicators/constants';
+import { calculateEMA } from '@/domain/indicators/ema';
 import { isSessionVwapMeaningful } from '@/domain/indicators/vwap';
 import { detectCandlePattern } from '@/domain/analysis/candle';
 import {
@@ -93,6 +94,10 @@ import {
     selectLastCandlePatternEntries,
 } from '@/domain/analysis/candle-detection';
 import { selectSkills } from '@/domain/analysis/selectSkills';
+import {
+    readRegimeAgreement,
+    type RegimeAgreement,
+} from '@/domain/analysis/skillGatingPredicates';
 import { isCycleCardKind } from '@/domain/analysis/computedCardKinds';
 import { buildIndicatorCards } from '@/domain/analysis/indicatorCards';
 import { buildCycleCards } from '@/domain/analysis/cycleReadings';
@@ -1537,9 +1542,10 @@ const formatMarketReferenceSection = (
 // Inline "신뢰도 가중치": each pro-indicator line carries one of these notes so the
 // model weights the read by our Phase 2 forward-edge study, NOT textbook
 // enthusiasm. The study (2y, look-ahead-safe, 10 large-caps pooled) found
-// standalone directional edges ≈ 0 for the advisory layer; Bollinger %B (daily,
-// short, with confirmation) is the single modest measured edge; the regime trio
+// standalone directional edges ≈ 0 for the advisory layer; the regime trio
 // conditions the directional reads; the volatility pair is risk/measurement.
+// Bollinger %B follows the larger daily measurement, MEASURED_SIGNAL_BASE_RATES:
+// both of its signals are `no_edge` at every horizon there.
 /**
  * @internal Measured-reliability annotation strings appended to each
  * pro-indicator / regime / volatility line. Exported so tests assert the exact
@@ -1547,81 +1553,28 @@ const formatMarketReferenceSection = (
  */
 export const PRO_RELIABILITY_NOTE = {
     bollingerPctB:
-        '{signal: daily short mean-reversion — modest measured edge; require confirmation}',
+        '{context only: in a daily-bar study of US and Korean stocks, %B band signals showed no edge over matched dates}',
     advisory:
         '{advisory: no standalone forward-edge measured — use as context only}',
     impulse:
-        '{permission gate: green = longs only, red = shorts only, blue = both allowed}',
+        '{permission gate: green = longs only, red = no new longs, blue = both allowed}',
     chandelier: '{risk context: trailing stop / trend regime — not an entry}',
     regime: '{regime lens: weight directional reads by this — trend-follow if trending, fade if mean-reverting}',
     volatility: '{risk context: normal swing width / breakout follow-through}',
 } as const;
 
-// Regime classification cut-points. Hurst and Variance Ratio pivot on their
-// random-walk centres (HURST_RANDOM_WALK / VR_RANDOM_WALK, shared with the
-// gating layer); a symmetric "decisive margin" keeps a read near the centre
-// labelled inconclusive instead of forcing a trend/revert call.
-/**
- * @internal |H − centre| below this → too close to random to classify.
- * Intentionally looser than `skillGatingPredicates.ts`'s `HURST_DECISIVE_MARGIN`
- * (0.1): prompt classification labels are more permissive than the skill-gating
- * threshold.
- */
-const HURST_REGIME_VERDICT_MARGIN = 0.05;
-/**
- * @internal |VR − 1| below this → too close to random to classify.
- * Intentionally looser than `skillGatingPredicates.ts`'s `VR_DECISIVE_MARGIN`
- * (0.2): prompt classification labels are more permissive than the skill-gating
- * threshold.
- */
-const VR_REGIME_VERDICT_MARGIN = 0.1;
-// Direction-blind R²: high → clean trend. The "visibly trending" floor uses the
-// shared REGRESSION_R2_SIGNIFICANT (domain/indicators/constants.ts) so the prompt
-// narrative and the skill gate never drift apart; see its JSDoc for the
-// window-scaled critical-R² rationale.
-
-type RegimeVerdict = 'trending' | 'mean-reverting' | 'random';
-
-const VERDICT_LABEL: Record<RegimeVerdict, string> = {
+const REGIME_LABEL: Record<NonNullable<RegimeAgreement['regime']>, string> = {
     trending: 'trending (favour trend-following; do not fade)',
-    'mean-reverting':
+    mean_reverting:
         'mean-reverting (favour fade/reversion; be wary of breakouts)',
-    random: 'near-random (low directional conviction; demand stronger independent confirmation)',
 };
 
-// Classify each regime tool into a vote, then combine: any decisive disagreement
-// or all-inconclusive → random; otherwise the agreed side. Direction-blind R²
-// does not vote on a side — high R² only reinforces an existing trend vote.
-const hurstVote = (h: number | null): RegimeVerdict | null => {
-    if (h === null) return null;
-    if (h - HURST_RANDOM_WALK >= HURST_REGIME_VERDICT_MARGIN) return 'trending';
-    if (HURST_RANDOM_WALK - h >= HURST_REGIME_VERDICT_MARGIN)
-        return 'mean-reverting';
-    return 'random';
-};
-
-const varianceRatioVote = (vr: number | null): RegimeVerdict | null => {
-    if (vr === null) return null;
-    if (vr - VR_RANDOM_WALK >= VR_REGIME_VERDICT_MARGIN) return 'trending';
-    if (VR_RANDOM_WALK - vr >= VR_REGIME_VERDICT_MARGIN)
-        return 'mean-reverting';
-    return 'random';
-};
-
-const combineRegimeVerdict = (
-    votes: (RegimeVerdict | null)[]
-): RegimeVerdict => {
-    const decided = votes.filter(
-        (v): v is RegimeVerdict => v !== null && v !== 'random'
-    );
-    if (decided.length === 0) return 'random';
-    const allTrending = decided.every(v => v === 'trending');
-    const allReverting = decided.every(v => v === 'mean-reverting');
-    if (allTrending) return 'trending';
-    if (allReverting) return 'mean-reverting';
-    // Decisive votes disagree → no coherent regime.
-    return 'random';
-};
+/** What the regime line says when it names no regime, by reason. */
+const NO_CLEAR_REGIME = {
+    variance_ratio_noise: 'no clear regime (variance ratio within noise)',
+    disagree: 'no clear regime (the two estimates disagree)',
+    single_estimate: 'no clear regime (only one estimate available)',
+} as const;
 
 /** @internal Section header — exported so tests reference the exact string (CONVENTIONS.md#TE-3). */
 export const REGIME_CONTEXT_SECTION_HEADER = '## Market Regime & Risk Context';
@@ -1634,18 +1587,31 @@ const REGIME_INSUFFICIENT_DATA_LINE =
     '- Regime: insufficient data (regime indicators still in warm-up)';
 
 /** @internal Directional suffix for the R² narrative from a regression slope. */
-const slopeDirLabel = (slope: number | null): string => {
-    if (slope === null) return '';
+const slopeDirLabel = (slope: number): string => {
     if (slope > 0) return ', slope up';
     if (slope < 0) return ', slope down';
     return ', slope flat';
 };
 
 /**
- * @internal Build the `- Regime: …` line from the latest regime reads. Pulled
- * out of {@link formatRegimeContextSection} (was an inline IIFE) so the
- * trend/mean-revert classification + R² narrative live in one named place.
- * Called only when at least one of Hurst / VR (the verdict voters) is non-null.
+ * R² as a description of the last closes, not a claim about significance. The cutoff is read
+ * on the printed figure, as the regression skill gate reads it (DOM-8).
+ */
+const linearFitNote = (r2: number | null, slope: number | null): string => {
+    if (slope === null || r2 === null) return '';
+    const printed = fmt(r2);
+    const fit =
+        Number(printed) >= REGRESSION_R2_STRAIGHT_LINE
+            ? 'sit close to a straight line'
+            : 'do not sit close to a straight line';
+    return ` — R² ${printed} (the last ${REGRESSION_PERIOD} closes ${fit}${slopeDirLabel(slope)})`;
+};
+
+/**
+ * @internal Build the `- Regime: …` line from the latest regime reads. The lens
+ * instruction ({@link PRO_RELIABILITY_NOTE}`.regime`) is appended only when a regime is
+ * named: without one there is nothing to weight the directional reads by.
+ * Called only when at least one of Hurst / VR is non-null.
  */
 const computeRegimeLine = (
     lastHurst: number | null,
@@ -1653,19 +1619,12 @@ const computeRegimeLine = (
     lastSlope: number | null,
     lastR2: number | null
 ): string => {
-    const verdict = combineRegimeVerdict([
-        hurstVote(lastHurst),
-        varianceRatioVote(lastVR),
-    ]);
-    const cleanTrend = lastR2 !== null && lastR2 >= REGRESSION_R2_SIGNIFICANT;
-    const slopeDir = slopeDirLabel(lastSlope);
-    const r2Note =
-        lastR2 === null
-            ? ''
-            : cleanTrend
-              ? ` — R² ${fmt(lastR2)} high (clean directional fit${slopeDir}; significance scales with window)`
-              : ` — R² ${fmt(lastR2)} low (choppy / weak linear fit${slopeDir}; significance scales with window)`;
-    return `- Regime: Hurst ${fmt(lastHurst)} / Variance Ratio ${fmt(lastVR)}${r2Note} → ${VERDICT_LABEL[verdict]} ${PRO_RELIABILITY_NOTE.regime}`;
+    const agreement = readRegimeAgreement(lastHurst, lastVR);
+    const conclusion =
+        agreement.regime === null
+            ? NO_CLEAR_REGIME[agreement.reason]
+            : `${REGIME_LABEL[agreement.regime]} ${PRO_RELIABILITY_NOTE.regime}`;
+    return `- Regime: Hurst ${fmt(lastHurst)} / Variance Ratio ${fmt(lastVR)}${linearFitNote(lastR2, lastSlope)} → ${conclusion}`;
 };
 
 const formatRegimeContextSection = (
@@ -1684,9 +1643,9 @@ const formatRegimeContextSection = (
 
     const header = REGIME_CONTEXT_SECTION_HEADER;
 
-    // Only Hurst + VR vote on the verdict; slope/R² merely annotate it. So when
-    // both voters are null, the verdict is undefined regardless of slope — render
-    // "insufficient data" instead of a spurious near-random call from slope alone.
+    // Only Hurst + VR decide the regime; slope/R² merely annotate it. So when
+    // both are null, the verdict is undefined regardless of slope — render
+    // "insufficient data" instead of a call about estimates that do not exist.
     const regimeAllNull = lastHurst === null && lastVR === null;
 
     const regimeLine = regimeAllNull
@@ -2808,6 +2767,17 @@ const withoutCappedOutPatterns = (
     );
 };
 
+/** Direction of the Elder-Ray EMA over the last bar, or `null` while it warms up. */
+const elderRayEmaDirection = (
+    bars: Bar[]
+): SkillSelectionContext['elderRayEmaDirection'] => {
+    const [prev, last] = calculateEMA(bars, ELDER_RAY_PERIOD).slice(-2);
+    // Both nullish cases: a warm-up null, and `undefined` with fewer than two bars.
+    if (prev == null || last == null) return null;
+    if (last === prev) return 'flat';
+    return last > prev ? 'rising' : 'falling';
+};
+
 /** Build the pure, read-only selection context from data already in scope. */
 const buildSkillSelectionContext = (
     bars: Bar[],
@@ -2833,6 +2803,7 @@ const buildSkillSelectionContext = (
                 ? undefined
                 : [...freshness.freshBullish, ...freshness.freshBearish],
         timeframe,
+        elderRayEmaDirection: elderRayEmaDirection(bars),
         detectedCandles: collectPrintedCandleNames(candleEntries),
         patternCandidates: patternIds,
         price,
@@ -3201,10 +3172,10 @@ export function buildAnalysisPrompt({
     // Detected once; the previous-bar pass that says which of them are newly lit is taken once
     // too (the confluence section's rule: more than CONFLUENCE_MIN_BARS bars) and feeds both
     // the printed `Newly lit on this bar` lines and the cards.
-    const detectedSignals = detectSignals(bars, indicators);
+    const detectedSignals = detectSignals(bars, indicators, { timeframe });
     const signalFreshness =
         bars.length > CONFLUENCE_MIN_BARS
-            ? readSignalFreshness(bars, detectedSignals)
+            ? readSignalFreshness(bars, detectedSignals, timeframe)
             : null;
     const selectionContext = buildSkillSelectionContext(
         bars,

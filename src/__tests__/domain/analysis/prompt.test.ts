@@ -35,6 +35,13 @@ import {
     CHART_OVERLAY_CANDIDATES_SECTION_INTRO,
 } from '@/domain/analysis/chartOverlayCandidatesSection';
 import { COMPUTED_SECTIONS_HEADING } from '@/domain/analysis/computedSectionsHeading';
+import {
+    HURST_DECISIVE_MARGIN,
+    readRegressionLevel,
+    VR_DECISIVE_MARGIN,
+} from '@/domain/analysis/skillGatingPredicates';
+import { priceQuoting } from '@/domain/analysis/promptFormat';
+import { MEASURED_SIGNAL_BASE_RATES } from '@/domain/signals/measuredSignalBaseRates';
 import { calculateIndicators } from '@/domain/indicators/index';
 import { calculateATR } from '@/domain/indicators/atr';
 import { CANDLE_PATTERN_DETECTION_BARS } from '@/domain/analysis/candle-detection';
@@ -55,6 +62,7 @@ import {
     EMPTY_INDICATOR_RESULT,
     EMPTY_SMC_RESULT,
     HIGH_CONFIDENCE_WEIGHT,
+    HURST_RANDOM_WALK,
     ICHIMOKU_BASE_PERIOD,
     ICHIMOKU_CONVERSION_PERIOD,
     ICHIMOKU_SPAN_B_PERIOD,
@@ -63,6 +71,7 @@ import {
     KELTNER_MULTIPLIER,
     MA_DEFAULT_PERIODS,
     MFI_DEFAULT_PERIOD,
+    REGRESSION_PERIOD,
     RSI_DEFAULT_PERIOD,
     STOCH_RSI_D_PERIOD,
     STOCH_RSI_K_PERIOD,
@@ -73,6 +82,7 @@ import {
     STOCHASTIC_SMOOTHING,
     SUPERTREND_ATR_PERIOD,
     SUPERTREND_MULTIPLIER,
+    VR_RANDOM_WALK,
     WILLIAMS_R_DEFAULT_PERIOD,
 } from '@/domain/indicators/constants';
 import {
@@ -6572,7 +6582,7 @@ describe('prompt', () => {
             );
         });
 
-        it('Bollinger %B 라인이 measured-edge signal 주석을 포함한다', () => {
+        it('Bollinger %B 라인이 측정 결과 주석을 포함한다', () => {
             const prompt = buildRealisticPrompt();
             const proSection = prompt.slice(prompt.indexOf(PRO_HEADER));
             const pctbLine = proSection
@@ -6622,127 +6632,229 @@ describe('prompt', () => {
             expect(impulseLine).toMatch(/green|red|blue/);
         });
 
-        it('regime lens가 weighting guidance를 포함한다', () => {
-            const prompt = buildRealisticPrompt();
-            const regimeSection = prompt.slice(
-                prompt.indexOf(REGIME_HEADER),
-                prompt.indexOf(INDICATOR_HEADER)
+        describe('- Regime: 줄', () => {
+            const NOISE_HURST =
+                HURST_RANDOM_WALK + HURST_DECISIVE_MARGIN - 0.01;
+            const TREND_VR = VR_RANDOM_WALK + VR_DECISIVE_MARGIN + 0.01;
+            const REVERT_VR = VR_RANDOM_WALK - VR_DECISIVE_MARGIN - 0.01;
+            const NOISE_VR = VR_RANDOM_WALK - VR_DECISIVE_MARGIN + 0.01;
+
+            const regimeLineOf = (
+                hurst: number | null,
+                varianceRatio: number | null,
+                regression: IndicatorResult['regression'] = []
+            ): string => {
+                const prompt = buildAnalysisPrompt({
+                    symbol: TEST_SYMBOL,
+                    companyName: TEST_COMPANY_NAME,
+                    bars: [],
+                    indicators: makeIndicators({
+                        hurst: [hurst],
+                        varianceRatio: [varianceRatio],
+                        regression,
+                    }),
+                    skills: [],
+                });
+                const lines = prompt
+                    .slice(
+                        prompt.indexOf(REGIME_HEADER),
+                        prompt.indexOf(INDICATOR_HEADER)
+                    )
+                    .split('\n')
+                    .filter(l => l.startsWith('- Regime:'));
+                expect(lines).toHaveLength(1);
+                return lines[0];
+            };
+
+            it('VR이 여유를 넘고 Hurst가 중심 위면 trending과 regime lens 지시를 렌더한다', () => {
+                expect(regimeLineOf(0.56, TREND_VR)).toBe(
+                    `- Regime: Hurst 0.56 / Variance Ratio 1.21 → trending (favour trend-following; do not fade) ${PRO_RELIABILITY_NOTE.regime}`
+                );
+            });
+
+            it('VR이 여유를 넘고 Hurst가 중심 아래면 mean-reverting과 regime lens 지시를 렌더한다', () => {
+                expect(regimeLineOf(0.54, REVERT_VR)).toBe(
+                    `- Regime: Hurst 0.54 / Variance Ratio 0.79 → mean-reverting (favour fade/reversion; be wary of breakouts) ${PRO_RELIABILITY_NOTE.regime}`
+                );
+            });
+
+            const WITHIN_NOISE =
+                'no clear regime (variance ratio within noise)';
+            const DISAGREE = 'no clear regime (the two estimates disagree)';
+            const ONE_ONLY = 'no clear regime (only one estimate available)';
+            it.each([
+                ['VR 잡음, Hurst 결정적 추세', 0.81, 1.19, WITHIN_NOISE],
+                ['VR 잡음, Hurst 결정적 되돌림', 0.29, 0.81, WITHIN_NOISE],
+                ['VR 추세, Hurst 중심 아래', 0.54, 1.21, DISAGREE],
+                ['VR 되돌림, Hurst 중심 위', 0.56, 0.79, DISAGREE],
+                ['VR 추세, Hurst 정확히 중심', 0.55, 1.21, DISAGREE],
+                ['VR 되돌림, Hurst 정확히 중심', 0.55, 0.79, DISAGREE],
+                ['VR 없음', 0.81, null, ONE_ONLY],
+                ['Hurst 없음', null, 0.79, ONE_ONLY],
+            ])(
+                '%s이면 이유를 적고 regime lens 지시를 뺀다',
+                (_, hurst, vr, text) => {
+                    const line = regimeLineOf(hurst, vr);
+                    expect(line.endsWith(` → ${text}`)).toBe(true);
+                    expect(line).not.toContain('regime lens');
+                }
             );
-            expect(regimeSection).toContain(PRO_RELIABILITY_NOTE.regime);
-            expect(regimeSection).toContain(PRO_RELIABILITY_NOTE.volatility);
+
+            it('Hurst/VR는 null이고 slope만 있으면 insufficient data를 렌더한다', () => {
+                const line = regimeLineOf(null, null, [
+                    { slope: 1.5, r2: 0.8 },
+                ]);
+                expect(line).toContain('insufficient data');
+                expect(line).not.toContain('no clear regime');
+            });
+
+            it.each([
+                [0.7951, 1, 'R² 0.80', 'sit close to', 'up'],
+                [0.7949, 1, 'R² 0.79', 'do not sit close to', 'up'],
+                [0.95, -1, 'R² 0.95', 'sit close to', 'down'],
+                [0.1, 0, 'R² 0.10', 'do not sit close to', 'flat'],
+            ])(
+                'R² %s (slope %s)는 유의성이 아니라 직선 적합으로 서술한다',
+                (r2, slope, printed, fit, direction) => {
+                    const line = regimeLineOf(NOISE_HURST, NOISE_VR, [
+                        { slope, r2 },
+                    ]);
+                    expect(line).toContain(
+                        ` — ${printed} (the last ${REGRESSION_PERIOD} closes ${fit} a straight line, slope ${direction}) → `
+                    );
+                    expect(line).not.toMatch(/significance|clean directional/);
+                }
+            );
+
+            it('평평한 창처럼 R²가 없으면 적합 서술을 뺀다', () => {
+                expect(
+                    regimeLineOf(NOISE_HURST, NOISE_VR, [
+                        { slope: 0, r2: null },
+                    ])
+                ).not.toContain('R²');
+            });
+
+            it('프롬프트의 직선 판정은 regression 스킬 게이트와 같은 출력값에서 갈린다', () => {
+                const gate = (r2: number) =>
+                    readRegressionLevel({
+                        indicators: makeIndicators({
+                            regression: [{ slope: 1, r2 }],
+                        }),
+                        signals: [],
+                        timeframe: '1Day',
+                        detectedCandles: [],
+                        patternCandidates: [],
+                        price: 100,
+                        atrPercent: 1,
+                        print: {
+                            quoting: priceQuoting(
+                                100,
+                                'USD',
+                                'equity',
+                                'share'
+                            ),
+                            differenceDp: 2,
+                        },
+                    }) !== null;
+                expect(gate(0.7951)).toBe(true);
+                expect(gate(0.7949)).toBe(false);
+            });
+
+            it('volatility 줄은 국면과 무관하게 주석을 단다', () => {
+                expect(buildRealisticPrompt()).toContain(
+                    PRO_RELIABILITY_NOTE.volatility
+                );
+            });
         });
 
-        it('Hurst와 Variance Ratio가 결정적으로 충돌하면 random verdict를 렌더한다', () => {
-            // Hurst 0.65 → trending (0.65 - 0.5 = 0.15 ≥ prompt margin 0.05),
-            // Variance Ratio 0.75 → mean-reverting (1 - 0.75 = 0.25 ≥ margin 0.1).
-            // Decisive disagreement collapses to the 'random' (low-conviction) verdict.
-            const indicators = makeIndicators({
-                hurst: [0.65],
-                varianceRatio: [0.75],
+        describe('신뢰도 문구', () => {
+            it('%B 문구는 측정 표처럼 일봉에서 측정된 우위가 없다고 말한다', () => {
+                const verdicts = (
+                    [
+                        'bollinger_percentb_oversold',
+                        'bollinger_percentb_overbought',
+                    ] as const
+                ).flatMap(type =>
+                    MEASURED_SIGNAL_BASE_RATES[type].horizons.map(
+                        h => h.verdict
+                    )
+                );
+                expect(verdicts).toHaveLength(8);
+                expect(new Set(verdicts)).toEqual(new Set(['no_edge']));
+                expect(PRO_RELIABILITY_NOTE.bollingerPctB).toContain(
+                    'daily-bar study of US and Korean stocks'
+                );
+                expect(PRO_RELIABILITY_NOTE.bollingerPctB).toContain(
+                    'no edge over matched dates'
+                );
+                expect(PRO_RELIABILITY_NOTE.bollingerPctB).not.toMatch(
+                    /modest/
+                );
             });
-            const prompt = buildAnalysisPrompt({
-                symbol: TEST_SYMBOL,
-                companyName: TEST_COMPANY_NAME,
-                bars: [],
-                indicators,
-                skills: [],
+
+            it('빨간 Elder Impulse는 신규 매수 금지이지 공매도 지시가 아니다', () => {
+                expect(PRO_RELIABILITY_NOTE.impulse).toContain(
+                    'red = no new longs'
+                );
+                expect(PRO_RELIABILITY_NOTE.impulse).not.toMatch(/short/i);
             });
-            const regimeSection = prompt.slice(
-                prompt.indexOf(REGIME_HEADER),
-                prompt.indexOf(INDICATOR_HEADER)
-            );
-            const regimeLine = regimeSection
-                .split('\n')
-                .find(l => l.startsWith('- Regime:'));
-            expect(regimeLine).toBeDefined();
-            expect(regimeLine).toContain(
-                'near-random (low directional conviction; demand stronger independent confirmation)'
-            );
-            // 출력 금지 라벨(confluence/washout/rule engine)이 지시문에 다시 섞이지 않게 한다.
-            expect(regimeLine).not.toMatch(/confluence|washout|rule engine/i);
         });
 
-        it('Hurst와 Variance Ratio가 모두 mean-reverting이면 mean-reverting verdict를 렌더한다', () => {
-            // Hurst 0.35 → mean-reverting (0.5 - 0.35 = 0.15 ≥ prompt margin 0.05),
-            // Variance Ratio 0.75 → mean-reverting (1 - 0.75 = 0.25 ≥ margin 0.1).
-            // Both voters agree → 'mean-reverting' verdict.
-            const indicators = makeIndicators({
-                hurst: [0.35],
-                varianceRatio: [0.75],
-            });
-            const prompt = buildAnalysisPrompt({
-                symbol: TEST_SYMBOL,
-                companyName: TEST_COMPANY_NAME,
-                bars: [],
-                indicators,
-                skills: [],
-            });
-            const regimeSection = prompt.slice(
-                prompt.indexOf(REGIME_HEADER),
-                prompt.indexOf(INDICATOR_HEADER)
-            );
-            const regimeLine = regimeSection
-                .split('\n')
-                .find(l => l.startsWith('- Regime:'));
-            expect(regimeLine).toBeDefined();
-            expect(regimeLine).toContain(
-                'mean-reverting (favour fade/reversion; be wary of breakouts)'
-            );
-        });
+        describe('Elder-Ray 스킬 게이트의 EMA 방향', () => {
+            const elderSkill: Skill = {
+                name: 'Elder-Ray guide',
+                description: 'd',
+                type: 'indicator_guide',
+                category: 'neutral',
+                indicators: [],
+                confidenceWeight: 0.8,
+                content: 'ELDER-RAY-DIGEST',
+                gating: {
+                    tier: 'gated',
+                    signalKind: 'state',
+                    state: { feature: 'elderRay', predicate: 'level' },
+                },
+            };
+            /** Bear power negative and rising on the last bar, whatever the bars do. */
+            const injectedOn = (bars: Bar[]): boolean =>
+                buildAnalysisPrompt({
+                    symbol: TEST_SYMBOL,
+                    companyName: TEST_COMPANY_NAME,
+                    bars,
+                    indicators: {
+                        ...calculateIndicators(bars),
+                        elderRay: [
+                            { bullPower: 1, bearPower: -3 },
+                            { bullPower: 1, bearPower: -2 },
+                        ],
+                    },
+                    skills: [elderSkill],
+                }).includes('ELDER-RAY-DIGEST');
+            const barsWithStep = (step: number, count = 60): Bar[] =>
+                Array.from({ length: count }, (_, i) => {
+                    const close = 200 + i * step;
+                    return {
+                        time: TEST_BAR_BASE_TIME + i * TEST_BAR_INTERVAL,
+                        open: close,
+                        high: close + 1,
+                        low: close - 1,
+                        close,
+                        volume: TEST_BAR_BASE_VOLUME,
+                    };
+                });
 
-        it('Hurst/VR는 null이고 slope만 있으면 near-random이 아닌 insufficient data를 렌더한다', () => {
-            // Only Hurst + VR vote on the verdict; slope merely annotates it. With
-            // both voters null, slope alone must not force a near-random verdict.
-            const indicators = makeIndicators({
-                hurst: [null],
-                varianceRatio: [null],
-                regression: [{ slope: 1.5, r2: 0.8 }],
+            it('EMA13이 오르는 중이면 매수 셋업 가이드를 주입한다', () => {
+                expect(injectedOn(barsWithStep(1))).toBe(true);
             });
-            const prompt = buildAnalysisPrompt({
-                symbol: TEST_SYMBOL,
-                companyName: TEST_COMPANY_NAME,
-                bars: [],
-                indicators,
-                skills: [],
-            });
-            const regimeSection = prompt.slice(
-                prompt.indexOf(REGIME_HEADER),
-                prompt.indexOf(INDICATOR_HEADER)
-            );
-            const regimeLine = regimeSection
-                .split('\n')
-                .find(l => l.startsWith('- Regime:'));
-            expect(regimeLine).toBeDefined();
-            expect(regimeLine).toContain('insufficient data');
-            expect(regimeLine).not.toContain('near-random');
-        });
 
-        it('한쪽 voter만 유효하면(Hurst trending, VR null) 그 voter의 verdict를 따른다', () => {
-            // combineRegimeVerdict ignores null votes; with only Hurst voting
-            // 'trending' (0.65 − 0.5 = 0.15 ≥ 0.05) and VR null, the agreed side
-            // is 'trending' — a single decisive voter is not collapsed to random.
-            const indicators = makeIndicators({
-                hurst: [0.65],
-                varianceRatio: [null],
+            it.each([
+                ['내리는 중', barsWithStep(-1)],
+                ['평평', barsWithStep(0)],
+                ['워밍업 중', barsWithStep(1, 10)],
+                ['봉 없음', []],
+            ])('EMA13이 %s이면 주입하지 않는다', (_, bars) => {
+                expect(injectedOn(bars)).toBe(false);
             });
-            const prompt = buildAnalysisPrompt({
-                symbol: TEST_SYMBOL,
-                companyName: TEST_COMPANY_NAME,
-                bars: [],
-                indicators,
-                skills: [],
-            });
-            const regimeSection = prompt.slice(
-                prompt.indexOf(REGIME_HEADER),
-                prompt.indexOf(INDICATOR_HEADER)
-            );
-            const regimeLine = regimeSection
-                .split('\n')
-                .find(l => l.startsWith('- Regime:'));
-            expect(regimeLine).toBeDefined();
-            expect(regimeLine).toContain(
-                'trending (favour trend-following; do not fade)'
-            );
         });
 
         it('Elder Impulse가 null을 건너뛰고 직전 유색 봉과 비교해 flip note를 렌더한다', () => {

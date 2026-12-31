@@ -19,7 +19,10 @@ import {
     type ObservedCycleCard,
     type ObservedIndicatorCard,
 } from '../../../../scripts/replay/analysisFieldsEvalCards';
+import { FailClosedError } from '../../../../scripts/replay/failClosed';
 import { COMPUTED_CARD_KINDS } from '@/domain/analysis/computedCardKinds';
+import { buildAnalysisPrompt } from '@/domain/analysis/prompt';
+import { EMPTY_INDICATOR_RESULT } from '@/domain/indicators/constants';
 import { FIELDS_EVAL_CONSTANTS as C } from '../../../../scripts/replay/analysisFieldsEvalTypes';
 
 const PROMPT = [
@@ -1069,14 +1072,14 @@ describe('the event and state readers', () => {
             'between'
         );
         const regime = (h: string, vr: string) =>
-            `- Regime: Hurst ${h} / Variance Ratio ${vr} — R² 0.45 high (clean directional fit, slope up; significance scales with window) → x`;
-        expect(printedKind(regime('0.61', '1.00'), 'hurst')?.state).toBe(
+            `- Regime: Hurst ${h} / Variance Ratio ${vr} — R² 0.85 (the last 20 closes sit close to a straight line, slope up) → x`;
+        expect(printedKind(regime('0.80', '1.00'), 'hurst')?.state).toBe(
             'trending'
         );
-        expect(printedKind(regime('0.39', '1.00'), 'hurst')?.state).toBe(
+        expect(printedKind(regime('0.30', '1.00'), 'hurst')?.state).toBe(
             'mean_reverting'
         );
-        expect(printedKind(regime('0.59', '1.00'), 'hurst')?.state).toBe(
+        expect(printedKind(regime('0.79', '1.00'), 'hurst')?.state).toBe(
             'between'
         );
         expect(
@@ -1091,7 +1094,7 @@ describe('the event and state readers', () => {
         expect(printedKind(regime('0.50', '1.00'), 'regression')).toMatchObject(
             {
                 state: 'strong_fit_up',
-                numbers: [0.45],
+                numbers: [0.85],
                 trend: 'bullish',
             }
         );
@@ -1103,7 +1106,10 @@ describe('the event and state readers', () => {
         ).toBe('strong_fit_down');
         expect(
             printedKind(
-                regime('0.50', '1.00').replace('0.45 high', '0.29 low'),
+                regime('0.50', '1.00').replace(
+                    '0.85 (the last 20 closes sit',
+                    '0.79 (the last 20 closes do not sit'
+                ),
                 'regression'
             )?.state
         ).toBe('between');
@@ -1145,7 +1151,7 @@ describe('the event and state readers', () => {
             )
         ).toMatchObject({
             state: 'bear_power_rising',
-            alsoStates: ['bull_power_falling', 'both'],
+            alsoStates: ['bull_power_falling'],
             trend: 'neutral',
         });
         expect(
@@ -1379,5 +1385,51 @@ describe('event card trend rule (the shipped card rules, D7)', () => {
                 )
             ).toBe('bullish');
         });
+    });
+});
+
+describe('stored prompts older than p40', () => {
+    const RSI = '- RSI(14): 25 [falling]';
+    const OLD_IMPULSE =
+        '- Elder Impulse: green (no flip) {permission gate: green = longs only, red = shorts only, blue = both allowed}';
+    const OLD_R2 =
+        '- Regime: Hurst 0.61 / Variance Ratio 1.00 — R² 0.45 high (clean directional fit, slope up; significance scales with window) → x';
+
+    it.each([
+        ['the old Elder Impulse note', OLD_IMPULSE],
+        ['the old R² text', OLD_R2],
+    ])('are refused by %s, whatever kind is read', (_, line) => {
+        const prompt = `${RSI}\n${line}`;
+        const reads = [
+            () => printedKind(prompt, 'hurst'),
+            () => ruleTrendOfKind('adx', prompt),
+            () =>
+                checkIndicatorCards({
+                    prompt,
+                    injected: [{ name: 'Guide', computedCard: 'regression' }],
+                    cards: [],
+                }),
+        ];
+        for (const read of reads) {
+            expect(read).toThrow(FailClosedError);
+            expect(read).toThrow('older than template version p40');
+        }
+    });
+
+    it('a current technical prompt is read', () => {
+        const prompt = buildAnalysisPrompt({
+            symbol: 'TEST',
+            companyName: 'Test',
+            bars: [],
+            indicators: {
+                ...EMPTY_INDICATOR_RESULT,
+                hurst: [0.81],
+                varianceRatio: [1.3],
+                regression: [{ slope: 1, r2: 0.85 }],
+            },
+            skills: [],
+        }).dynamic;
+        expect(printedKind(prompt, 'hurst')?.state).toBe('trending');
+        expect(printedKind(prompt, 'regression')?.state).toBe('strong_fit_up');
     });
 });

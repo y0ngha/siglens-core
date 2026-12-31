@@ -140,9 +140,11 @@ export const FIELDS_EVAL_CONSTANTS = {
         donchianNearFraction: 0.05,
         /** A price this many ATR from VWAP is notable (intraday only). */
         vwapAtr: 1,
-        hurstMargin: 0.1,
+        /** Centre of the engine's Hurst estimate on a random walk. */
+        hurstCentre: 0.55,
+        hurstMargin: 0.25,
         varianceRatioMargin: 0.2,
-        regressionR2: 0.3,
+        regressionR2: 0.8,
         /** Bars of stage history a cycle reading looks back over. */
         cycleLookbackBars: 120,
         maCyclePeriods: [5, 20, 60],

@@ -4,6 +4,7 @@ import {
     selectSkills,
 } from '@/domain/analysis/selectSkills';
 import type { PromptSkillContext } from '@/domain/analysis/skillWhitelist';
+import { TIMEFRAMES } from '@/domain/constants/market';
 import { EMPTY_INDICATOR_RESULT } from '@/domain/indicators/constants';
 import type {
     ChartPatternId,
@@ -624,5 +625,109 @@ describe('selectSkills — gatedPerGroupCap', () => {
         selectSkills(input, ctx, 'technical', { gatedPerGroupCap: 2 });
 
         expect(input).toEqual(catalog);
+    });
+});
+
+describe('selectSkills — gating.timeframes', () => {
+    const DAILY_UP: readonly Timeframe[] = ['1Day', '1Week'];
+    /** One skill per gating variant, all of which fire on `firingCtx`. */
+    const catalog = (timeframes?: readonly Timeframe[]): Skill[] => {
+        const scope = timeframes === undefined ? {} : { timeframes };
+        return [
+            baseSkill('always', { tier: 'always_on', ...scope }),
+            baseSkill('event', {
+                tier: 'gated',
+                signalKind: 'event',
+                triggers: ['rsi_oversold'],
+                ...scope,
+            }),
+            baseSkill('state', {
+                tier: 'gated',
+                signalKind: 'state',
+                state: { feature: 'bollinger', predicate: 'pctB' },
+                ...scope,
+            }),
+        ];
+    };
+    const firingCtx = (timeframe: Timeframe): SkillSelectionContext => ({
+        ...overboughtBollingerCtx(0.99),
+        signals: [signalOf('rsi_oversold')],
+        timeframe,
+    });
+
+    it.each(DAILY_UP)('keeps every variant on a listed timeframe (%s)', tf => {
+        expect(namesOf(allOf(catalog(DAILY_UP), firingCtx(tf)))).toEqual([
+            'always',
+            'event',
+            'state',
+        ]);
+    });
+
+    it.each(TIMEFRAMES.filter(tf => !DAILY_UP.includes(tf)))(
+        'drops always_on and gated skills alike on %s',
+        tf => {
+            expect(allOf(catalog(DAILY_UP), firingCtx(tf))).toEqual([]);
+        }
+    );
+
+    it.each(TIMEFRAMES)(
+        'a catalog without the field selects as before on %s',
+        tf => {
+            const { core, selected } = selectSkills(
+                catalog(),
+                firingCtx(tf),
+                'technical'
+            );
+            expect(namesOf(core)).toEqual(['always']);
+            expect(namesOf(selected)).toEqual(['event', 'state']);
+        }
+    );
+
+    it.each(['fundamental', 'news', 'congress'] as const)(
+        'a chartless %s prompt ignores the field, a chart prompt does not',
+        category => {
+            const gating = {
+                tier: 'always_on',
+                timeframes: ['5Min'],
+            } as const;
+            const chartless = baseSkill('chartless', gating, {
+                type: undefined,
+                category,
+            });
+            expect(
+                namesOf(
+                    selectSkills(
+                        [chartless],
+                        NO_CHART_SELECTION_CONTEXT,
+                        category
+                    ).core
+                )
+            ).toEqual(['chartless']);
+            expect(
+                selectSkills(
+                    [baseSkill('chart', gating)],
+                    makeCtx({ timeframe: '1Day' }),
+                    'technical'
+                ).core
+            ).toEqual([]);
+        }
+    );
+
+    it('an excluded skill does not use up the tier cap', () => {
+        const { selected } = selectSkills(
+            [
+                baseSkill('a-intraday', {
+                    tier: 'gated',
+                    signalKind: 'event',
+                    triggers: ['rsi_oversold'],
+                    timeframes: ['5Min'],
+                }),
+                eventSkill('b-any', ['rsi_oversold']),
+            ],
+            firingCtx('1Day'),
+            'technical',
+            { gatedPerGroupCap: 1 }
+        );
+        expect(namesOf(selected)).toEqual(['b-any']);
     });
 });

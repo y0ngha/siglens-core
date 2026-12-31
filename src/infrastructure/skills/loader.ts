@@ -14,11 +14,13 @@ import type {
     SkillUsageRole,
     SignalKind,
     StrategyOverlayKind,
+    Timeframe,
 } from '@/domain/types';
 import type { SkillsProvider } from '@/domain/ports/skillsProvider';
 import { parseComputedCardKind } from '@/domain/analysis/computedCardKinds';
 import { USAGE_ROLE_ORDER } from '@/domain/analysis/confidenceLevel';
 import { STRATEGY_OVERLAY_KINDS } from '@/domain/overlays/constants';
+import { TIMEFRAMES } from '@/domain/constants/market';
 import type { LoadSkillsCachedResult } from './types';
 
 const SKILLS_DIR = join(process.cwd(), 'skills');
@@ -277,6 +279,23 @@ const parseStatePredicate = (raw: unknown): SkillStatePredicate | undefined => {
 };
 
 /**
+ * Parse `gating.timeframes`, the allowlist of timeframes a skill applies to.
+ * Returned in canonical order without duplicates, so the authored order does not
+ * move the catalog fingerprint; `undefined` when the key is absent.
+ *
+ * An unusable value (not an inline list, empty, or naming an unknown timeframe)
+ * also reads as absent, like every other malformed optional field here: the skill
+ * keeps the rest of its gating and applies to every timeframe. The siglens catalog
+ * validator rejects such a value at build time.
+ */
+const parseTimeframes = (raw: unknown): readonly Timeframe[] | undefined => {
+    if (!Array.isArray(raw) || raw.length === 0) return undefined;
+    const known: ReadonlySet<unknown> = new Set(TIMEFRAMES);
+    if (!raw.every(name => known.has(name))) return undefined;
+    return TIMEFRAMES.filter(timeframe => raw.includes(timeframe));
+};
+
+/**
  * Validate and normalize a `gating` frontmatter block.
  *
  * Frontmatter keys are snake_case (repo convention, matching `confidence_weight`):
@@ -294,6 +313,7 @@ const parseStatePredicate = (raw: unknown): SkillStatePredicate | undefined => {
  *
  * A downstream validation step rejects unreachable gated skills at build time;
  * here we simply fail safe so a bad block never crashes the loader.
+ * A bad `timeframes` drops only that field ({@link parseTimeframes}).
  */
 const parseGating = (raw: unknown): SkillGating | undefined => {
     if (typeof raw !== 'object' || raw === null) return undefined;
@@ -302,6 +322,8 @@ const parseGating = (raw: unknown): SkillGating | undefined => {
     // Record<string, unknown> (the most permissive key-value shape), which TS cannot
     // narrow from `unknown` on its own.
     const obj = raw as YamlNode;
+    const timeframes = parseTimeframes(obj.timeframes);
+    const scope = timeframes === undefined ? {} : { timeframes };
     const tier = obj.tier;
     // (a) Widen the readonly literal tuple to `readonly string[]` so `.includes`
     // accepts an arbitrary string argument (a tuple's `.includes` is typed to its
@@ -314,7 +336,7 @@ const parseGating = (raw: unknown): SkillGating | undefined => {
     ) {
         return undefined;
     }
-    if (tier === 'always_on') return { tier: 'always_on' };
+    if (tier === 'always_on') return { tier: 'always_on', ...scope };
 
     // tier === 'gated' → a signal_kind path is required.
     // Frontmatter key is snake_case (`signal_kind`); map → camelCase `signalKind`.
@@ -343,13 +365,14 @@ const parseGating = (raw: unknown): SkillGating | undefined => {
             // sound. TS cannot narrow `unknown[]` → `string[]` through an `every`
             // type-guard callback on its own, hence the explicit cast.
             triggers: triggers as string[],
+            ...scope,
         };
     }
 
     // signalKind === 'state'
     const state = parseStatePredicate(obj.state);
     if (state === undefined) return undefined;
-    return { tier: 'gated', signalKind: 'state', state };
+    return { tier: 'gated', signalKind: 'state', state, ...scope };
 };
 
 /**
