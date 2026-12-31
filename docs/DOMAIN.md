@@ -988,6 +988,25 @@ detectCandlePatternEntries(bars: Bar[], options?: { atr?: readonly (number | nul
 
 `getSinglePatternTrend`는 정적 표 그대로이며, 이제 구성상 맞다(`hammer`는 늘 하락 뒤).
 
+### 다봉 > 기하 조건 (정의가 헷갈리기 쉬운 패턴)
+
+- **적삼병·흑삼병**: 장대 양봉(음봉) 세 개가 각각 직전 봉 몸통 안에서 시작하고, 종가가 직전 봉 종가보다
+  엄격히 높다(낮다). 종가가 한 번이라도 같거나 되돌아가면 아니다.
+- **`upside_gap_two_crows`**: 장대 양봉 뒤 첫 음봉의 몸통이 갭 상승하고, 둘째 음봉이 첫 음봉의 시가보다
+  위에서 시작해 종가보다 아래로 마감한다(몸통이 첫째를 엄격히 감싼다). 둘째 종가는 양봉 종가보다 위다.
+  `downside_gap_two_rabbits`는 대칭이다(둘째 양봉이 첫 양봉을 감싸고 음봉 종가보다 아래로 마감).
+  첫 양봉은 몸통이 있어야 한다(시가와 종가가 같으면 아니다).
+- **족집게·온넥 허용 오차**: 족집게는 두 저가(고가)의 차이가, `on_neck`은 둘째 종가와 첫 봉 저가의 차이가 `min(가격의 0.2%, 0.1 × ATR)` 이하여야 한다. ATR은 패턴 첫 봉
+  앞 봉의 값(`atr[s − 1]`)이고, 없거나 비유한·0 이하이면 0.2%만 본다. 다만 그때는 직전 움직임도 잴 수 없어
+  아래 맥락 규칙이 패턴을 거부한다. 반격선의 종가 근접 판정은 0.2% 그대로다.
+- **`in_neck`**: 온넥이 아니면서 종가가 첫 봉 저가보다 높고, 첫 봉 종가에서 몸통의 25% 이내로만 올라와야 한다
+  (`prev.close + 0.25 × |prev.open − prev.close|`, 경계 포함, 전일 종가 5% 상한도 유지). 25%는 "몸통 안으로
+  살짝"이라는 교과서 모양을 옮긴 값이고 측정값이 아니다. 둘 다 아니면 넥 패턴이 아니며 뒤의 stomach 판정으로 간다.
+- **`advance_block`**: 세 양봉의 종가가 엄격히 오르면서 몸통은 줄고 위꼬리는 길어진다. 종가가 같거나 내리면 아니다.
+- **버려진 아기**: 샛별·석별형보다 먼저 판정한다. 도지의 고가·저가까지 양쪽으로 갭이 있으면 셋째 봉이 첫 봉
+  중간값을 넘어 마감해도 `*_abandoned_baby`다. 꼬리가 겹치면 버려진 아기가 아니며, 별형 조건(도지 몸통의
+  갭, 셋째 종가의 첫 봉 중간값 돌파)을 만족할 때만 `*_doji_star`다.
+
 ### 다봉 > 맥락 규칙
 
 다봉 패턴은 기하 조건에 더해 아래 규칙을 모두 통과해야 감지된다. 규칙은 패턴 이름 전부를 덮는
@@ -1046,7 +1065,9 @@ SPINNING_TOP_BODY_RATIO = 0.4 — 몸통 40% 이하이면 팽이
 LONG_DAY_BODY_RATIO = 0.6   — 몸통 60% 이상이면 장대봉
 BELT_HOLD_TAIL_RATIO = 0.1  — 벨트홀드 꼬리 허용 비율
 NEAR_PRICE_TOLERANCE = 0.002 — 가격 근접 판정 허용오차 (0.2%)
+PRICE_LEVEL_MATCH_ATR = 0.1 — 족집게·온넥 허용오차의 ATR 상한 (0.2%와 비교해 작은 쪽)
 IN_NECK_RATIO = 0.05        — 인넥 허용 비율
+IN_NECK_MAX_BODY_SHARE = 0.25 — 인넥 종가가 첫 봉 몸통 안으로 올라올 수 있는 비율
 CANDLE_PRIOR_TREND_BARS = 10      — 직전 움직임을 재는 봉 수 (candle-context.ts)
 CANDLE_PRIOR_TREND_MIN_ATR = 1.0  — 직전 움직임 문턱 (ATR 단위, 경계 포함)
 CANDLE_MIN_SETUP_BODY_ATR = 0.25  — 2·3봉 반전 첫 봉의 몸통 하한 (ATR 단위)
@@ -1136,6 +1157,12 @@ CANDLE_MIN_SETUP_BODY_ATR = 0.25  — 2·3봉 반전 첫 봉의 몸통 하한 (A
 
 ---
 
+### 봉 주기 제한 (`gating.timeframes`)
+
+스킬은 `gating.timeframes: [1Day, 1Week]` 같은 허용 목록으로 적용할 봉 주기를 제한할 수 있다. `selectSkills`가 목록에 없는 봉 주기에서 그 스킬을 `always_on`·`gated` 구분 없이 뺀다. 필드가 없으면 모든 봉 주기에 적용된다. 차트가 없는 프롬프트(뉴스·펀더멘털·의회)는 이 필드를 무시한다. 빈 목록이나 없는 봉 주기 이름이면 로더가 이 필드만 버리므로(모든 봉 주기에 적용), 오타는 소비자의 스킬 검증기가 빌드 때 잡는다. 카탈로그 지문(`hashSkillCatalog`)이 `gating` 전체를 담으므로 필드를 고치면 분석 캐시 키가 바뀐다.
+
+---
+
 ## 전략 Skills (Strategy Skills)
 
 투자 전략 분석은 **AI + Skills 파일** 기반으로 수행한다.
@@ -1192,6 +1219,14 @@ function buildAnalysisPrompt(options: BuildAnalysisPromptOptions): TechnicalAsse
 11. 분석 가이드라인 (지지/저항 판단 기준, 가격 목표 산출 기준)
 12. 분석 요청 및 JSON 응답 형식 지시
 ```
+
+### 국면 줄 (`- Regime:`)
+
+`## Market Regime & Risk Context`의 `- Regime:` 줄은 Variance Ratio(q=2, 60개 수익률)가 잡음 여유를 넘고 Hurst(100개 수익률의 R/S)가 무작위 보행 중심(0.55)의 같은 쪽일 때만 `trending`/`mean-reverting`과 `{regime lens: …}` 지시를 찍는다(`readRegimeAgreement`). 그 밖에는 지시 없이 이유를 적는다: `no clear regime (variance ratio within noise)`, `no clear regime (the two estimates disagree)`(Variance Ratio는 여유를 넘었지만 Hurst가 반대쪽이거나 정확히 중심), `no clear regime (only one estimate available)`. 두 추정치가 모두 없으면 `insufficient data`다.
+
+- Variance Ratio 기준은 스킬 게이트와 같다(중심 1·여유 0.2). Hurst는 이 줄에서 쪽만 확인하고, Hurst 스킬 게이트는 여유 0.25(0.80 이상 또는 0.30 이하)를 따로 요구한다. 그래서 게이트가 켜져도 줄은 국면을 말하지 않을 수 있고, 두 지표의 카드 문구는 `this estimate alone leans …`로 그 추정치 하나만 서술한다. 보정 없는 R/S 추정은 무작위 보행에서 평균 0.549(표준편차 0.161)라 중심이 0.5가 아니다.
+- 시드 고정 무작위 보행 20,000개(seed 20261231)에서 Hurst 게이트 12.3%, Variance Ratio 게이트 12.2%, R² 게이트 15.7%, 국면이 이름 붙는 줄 6.5%다. 같은 조건에서 AR(1) 0.5 수익률은 68.6%가 `trending`, OU 0.5 로그가격은 66.8%가 `mean-reverting`으로 읽힌다. `regimeNullCalibration.test.ts`가 지킨다.
+- R²(최근 20봉 종가)는 유의성이 아니라 적합 서술이다: 0.80 이상이면 "the last 20 closes sit close to a straight line, slope up/down", 아니면 "do not sit close to …". 무작위 보행의 평균 R²가 0.44라 높은 값도 추세의 증거가 아니다.
 
 ### 마켓 레퍼런스 레이어
 
@@ -2013,7 +2048,7 @@ em dash(—)를 쓰지 않는다(`outputLocale.ts`의 `KOREAN_PROSE_STYLE`, 모�
 - `trend.ts` — `classifyTrend(bars, indicators): TrendState` using EMA20 slope over 20 bars (±3% threshold)
 - `confirmed.ts` — 34 detectors: bullish/bearish pairs over RSI, golden/death cross (SMA50 vs SMA200, needs 201 bars), short-term MA cross `short_ma_bullish_cross`/`short_ma_bearish_cross` (SMA20 vs SMA50, the pre-C11e `golden_cross` rule, needs 51 bars; family `ma` in the confluence tally), MACD, Bollinger (band touch, %B; `bollinger_upper_breakout` is a state that fires on every bar the close stays above the upper band, unlike the Keltner and Ichimoku breakouts, which fire only on the crossing bar), Supertrend, Parabolic SAR, Ichimoku, CCI, DMI, CMF, MFI, Keltner, squeeze momentum, plus the price-structure pairs `new_52w_high`/`new_52w_low` (close past every high/low in `[last − 365d, last)`, only when the window's first bar is ≥ 358 days old) and `gap_up`/`gap_down` (last bar's range clears the previous bar's by ≥ 0.25 × ATR(14), or by any amount when ATR is unavailable). The four price-structure types and the 50/200 `golden_cross`/`death_cross` are excluded from the `evaluateConfluence` tally (not measured as votes; the 20/50 rule the tally was measured on is `short_ma_*`, so the tally is unchanged).
 - `anticipation.ts` — 8 detectors: RSI regular divergence (bullish/bearish), MACD histogram convergence (bullish/bearish), Bollinger squeeze (bullish/bearish), Support/Resistance proximity (bullish/bearish)
-- `index.ts` — `detectSignals(bars, indicators)` aggregator
+- `index.ts` — `detectSignals(bars, indicators, { timeframe }?)` aggregator. `timeframe` only selects the support / resistance proximity distance rule; the prompt and `evaluateConfluence` pass theirs
 - `newSignals.ts` — `detectNewConfirmedSignals(bars)`: confirmed signals that begin on the last bar (confirmed in `detectSignals` on `bars` and of a `type` not confirmed on `bars.slice(0, -1)`). The episode-start rule a once-per-session recorder applies, from the bars alone. A cross still inside `CROSS_LOOKBACK_BARS` since an earlier bar, a state signal that keeps holding and any `expected`-phase signal are not returned; one that ended and restarted on the last bar is. Fewer than 2 bars → `[]`.
 - `timeline.ts` — `confirmedSignalTimeline(bars, { days, lookbackDays? })`: for each of the last `days` bars, the `phase === 'confirmed'` signals of `detectSignals(window, calculateIndicators(window))`, where `window` is the bars within `lookbackDays` (default `SIGNAL_SCAN_DAILY_LOOKBACK_DAYS` = the `'1Day'` dashboard lookback, 400) up to that bar. Each day equals the dashboard scanner run on that prefix (no look-ahead) and inherits every detector in `detectSignals`. Returns `ConfirmedSignalDay { time, close, changePercent, signals: Signal[] | null }[]`; `signals` is `[]` when the window was evaluated and nothing was confirmed, and `null` when it could not be evaluated (fewer than 2 bars, a non-finite close in the window, or `bars` not strictly increasing in time, which nulls every day). A `lookbackDays` that is not finite and above 0 falls back to the default. One indicator suite per day, so callers chunk long ranges.
 
@@ -2025,7 +2060,7 @@ em dash(—)를 쓰지 않는다(`outputLocale.ts`의 `KOREAN_PROSE_STYLE`, 모�
 - `HISTOGRAM_CONVERGENCE_BARS = 5`
 - `SQUEEZE_LOOKBACK_BARS = 120`, `SQUEEZE_PERCENTILE = 0.1`, `SQUEEZE_PCT_B_THRESHOLD = 0.5`
 - `TREND_SLOPE_LOOKBACK = 20`, `TREND_SLOPE_THRESHOLD = 0.03`; `TREND_EMA_PERIOD = 20` — the EMA period shared by `computeAnalysisTrend`, `classifyTrend` and the other EMA20 readers (anticipation, confluence/higher-timeframe sections); bars of the analyzed timeframe (public, server entrypoint only)
-- `SR_PROXIMITY_PCT = 0.02`, `SR_APPROACH_LOOKBACK = 5`
+- `SR_PROXIMITY_PCT = 0.02` (`1Day`·`1Week` and when no timeframe is given: distance as a share of the MA), `SR_PROXIMITY_INTRADAY_ATR = 0.5` (intraday: distance in ATR(14); no ATR, no signal), `SR_APPROACH_LOOKBACK = 5`
 - `FIFTY_TWO_WEEK_LOOKBACK_DAYS = 365`, `FIFTY_TWO_WEEK_MIN_COVERAGE_DAYS = 358`, `GAP_MIN_ATR_MULT = 0.25`
 
 ### Trend Gate (Strict Mode)

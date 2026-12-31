@@ -990,17 +990,31 @@ export interface SkillStatePredicate {
  *   present in the detected signals/candles.
  * - `tier: 'gated'`, `signalKind: 'state'` — injected when `state` evaluates
  *   notable for the current chart.
+ *
+ * Every variant may carry `timeframes`, an allowlist of the analyzed bars'
+ * timeframe: on any other timeframe the skill is not injected, `always_on`
+ * included. Absent means every timeframe. Prompts without a chart (news,
+ * fundamental, congress) ignore it. The loader drops the field when its value is
+ * empty or names an unknown timeframe.
  */
 export type SkillGating =
-    | { readonly tier: 'always_on' }
+    | {
+          readonly tier: 'always_on';
+          /** Timeframes the skill applies to; absent = all. */
+          readonly timeframes?: readonly Timeframe[];
+      }
     | {
           readonly tier: 'gated';
+          /** Timeframes the skill applies to; absent = all. */
+          readonly timeframes?: readonly Timeframe[];
           readonly signalKind: 'event';
           /** Event path: `detectSignals` signal names that load this skill. */
           readonly triggers: readonly string[];
       }
     | {
           readonly tier: 'gated';
+          /** Timeframes the skill applies to; absent = all. */
+          readonly timeframes?: readonly Timeframe[];
           readonly signalKind: 'state';
           /** State path: textbook predicate that loads this skill when notable. */
           readonly state: SkillStatePredicate;
@@ -1025,8 +1039,15 @@ export interface SkillSelectionContext {
      * newly lit and a card keeps detection order.
      */
     newSignalTypes?: readonly string[];
-    /** Timeframe of the analyzed bars; drives TF-aware thresholds. */
+    /** Timeframe of the analyzed bars; drives TF-aware thresholds and `gating.timeframes`. */
     timeframe: Timeframe;
+    /**
+     * Direction of the Elder-Ray EMA (`ELDER_RAY_PERIOD`) from the previous bar to the last
+     * one: the trend Elder's setups require. `IndicatorResult` carries only the two powers, so
+     * the builder reads it from the bars. Omitted or `null` (fewer bars than the EMA needs, a
+     * chartless context), no Elder-Ray setup is recognised.
+     */
+    elderRayEmaDirection?: 'rising' | 'falling' | 'flat' | null;
     /**
      * Candle pattern names the prompt prints under `## Detected Candle Patterns
      * (computed)` (the latest multi-bar and latest single-bar entry), not every
@@ -1477,6 +1498,7 @@ export interface IndicatorCardStates {
     buy_sell_volume: 'buy_dominant' | 'sell_dominant';
     macd_v: 'high_positive' | 'high_negative';
     force_index: 'turned_positive' | 'turned_negative';
+    /** `both` is only on stored cards: a setup now needs its own EMA direction, so two cannot hold at once. */
     elder_ray: 'bear_power_rising' | 'bull_power_falling' | 'both';
     elder_impulse: 'green' | 'red' | 'blue';
     chandelier: 'flipped_long' | 'flipped_short';

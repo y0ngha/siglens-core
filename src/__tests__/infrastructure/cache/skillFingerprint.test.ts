@@ -8,7 +8,7 @@ import {
     CACHE_KEY_SCHEMA_VERSION,
 } from '@/infrastructure/cache/config';
 import { hashSkillCatalog } from '@/infrastructure/hash/analysisInput';
-import type { Skill } from '@/domain/types';
+import type { Skill, Timeframe } from '@/domain/types';
 
 const skill = (overrides: Partial<Skill>): Skill => ({
     name: 'Skill',
@@ -57,6 +57,24 @@ describe('hashSkillCatalog', () => {
         expect(hashSkillCatalog(CATALOG_A)).not.toBe(
             hashSkillCatalog(CATALOG_B)
         );
+    });
+
+    it('differs when gating.timeframes is added or changed', () => {
+        const scoped = (timeframes: readonly Timeframe[]) =>
+            CATALOG_A.map(s =>
+                s.name === 'Head and Shoulders'
+                    ? {
+                          ...s,
+                          gating: { tier: 'always_on' as const, timeframes },
+                      }
+                    : s
+            );
+        const hashes = [
+            CATALOG_A,
+            scoped(['1Day']),
+            scoped(['1Day', '1Week']),
+        ].map(hashSkillCatalog);
+        expect(new Set(hashes).size).toBe(3);
     });
 
     it('differs when tokenCost changes — the digest auto-invalidation contract', () => {

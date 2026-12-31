@@ -25,7 +25,9 @@ function confirmedTypes(bars: Bar[]): ReadonlySet<SignalType> {
  * restarted on the last bar is.
  *
  * The caller owns session freshness: this judges the last bar of `bars`
- * whatever its date. Expected-phase signals are never returned. Descriptive
+ * whatever its date. Expected-phase signals are never returned, so the timeframe
+ * `detectSignals` takes for its proximity signals (all expected-phase) cannot
+ * change the result and is not a parameter here. Descriptive
  * only — a fact about the last bar, not a forecast.
  *
  * @param bars - OHLCV bars sorted oldest-first.

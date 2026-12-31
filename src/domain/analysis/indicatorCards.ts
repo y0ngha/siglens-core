@@ -268,6 +268,19 @@ const describeValues = (reading: IndicatorReading): string => {
 };
 
 /**
+ * The state as the canonical line words it. Hurst and the Variance Ratio each lean to a side on
+ * their own margin, while the prompt's `- Regime:` line needs both, so their state is worded as
+ * one estimate's reading and never as the chart's regime.
+ */
+const describeState = (reading: IndicatorReading): string => {
+    if (reading.kind !== 'hurst' && reading.kind !== 'variance_ratio') {
+        return reading.state;
+    }
+    const side = reading.state === 'trending' ? 'trending' : 'mean-reverting';
+    return `this estimate alone leans ${side}`;
+};
+
+/**
  * @internal The English canonical line of an indicator card (`AnalysisSignal.description`):
  * the guide's name, the state and the printed values, nothing else. The agent, the legacy chat
  * prompt and API users read this line; the UI renders `reading` in the reader's language.
@@ -280,7 +293,7 @@ export function describeIndicatorReading(
         reading.kind === 'elder_impulse' && reading.flippedFrom !== null
             ? ` (flipped from ${reading.flippedFrom})`
             : '';
-    return `${indicatorName}: ${reading.state}${flipped}.${describeSignals(reading)}${describeValues(reading)}`;
+    return `${indicatorName}: ${describeState(reading)}${flipped}.${describeSignals(reading)}${describeValues(reading)}`;
 }
 
 // ─── Cards ────────────────────────────────────────────────────────────────────

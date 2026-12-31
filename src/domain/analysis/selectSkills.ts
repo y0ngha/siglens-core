@@ -126,9 +126,15 @@ export interface SelectSkillsOptions {
  *    unreachable for shipped catalogs; throwing (rather than the previous
  *    fail-open include) makes the contract explicit and surfaces a migration
  *    gap loudly instead of silently re-inflating the prompt.
- * 3. **Split & order** — `always_on` → `core` (name-sorted, stable);
+ * 3. **Timeframe** — in the `technical` context, a skill whose
+ *    `gating.timeframes` does not list `ctx.timeframe` is dropped, `always_on`
+ *    and gated alike. Without the field a skill applies to every timeframe. The
+ *    other contexts have no chart (the timeframe of
+ *    {@link NO_CHART_SELECTION_CONTEXT} is a placeholder), so they ignore the
+ *    field.
+ * 4. **Split & order** — `always_on` → `core` (name-sorted, stable);
  *    fired gated skills → `selected` (relevance desc, name-asc tie-break).
- * 4. **Tier cap** — with `options.gatedPerGroupCap` set, `selected` keeps at
+ * 5. **Tier cap** — with `options.gatedPerGroupCap` set, `selected` keeps at
  *    most that many skills per injection group, from the front of the
  *    relevance order. `core` is never capped.
  *
@@ -160,6 +166,13 @@ export function selectSkills(
                     `selection is fail-closed (tag the skill's frontmatter with a ` +
                     `gating block that sets its tier)`
             );
+        }
+
+        if (
+            promptContext === 'technical' &&
+            gating.timeframes?.includes(ctx.timeframe) === false
+        ) {
+            continue;
         }
 
         if (gating.tier === 'always_on') {
