@@ -156,6 +156,7 @@ export type {
 // UI strips `[[followups]]` lines from the streamed answer with them.
 export {
     AGENT_FOLLOW_UP_MARKER,
+    dropRepeatedFollowUps,
     formatAgentFollowUpLine,
     splitAgentFollowUps,
     stripAgentFollowUpMarker,

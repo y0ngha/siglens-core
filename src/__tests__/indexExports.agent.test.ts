@@ -11,6 +11,7 @@ import {
     stripAgentFollowUpMarker,
     visibleAgentAnswerLineLength,
     formatAgentFollowUpLine,
+    dropRepeatedFollowUps,
     SWING_MIN_PCT,
     computeSwingHistory,
     AGENT_PRICE_STATS_DEFAULT_PERIOD,
@@ -192,6 +193,7 @@ describe('index — agent exports', () => {
             visibleAgentAnswerLineLength
         );
         expect(clientApi.formatAgentFollowUpLine).toBe(formatAgentFollowUpLine);
+        expect(clientApi.dropRepeatedFollowUps).toBe(dropRepeatedFollowUps);
     });
 
     it('peekMacroBriefingCacheEntry를 서버 진입점으로 내보낸다', () => {

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    AGENT_FOLLOW_UP_MARKER,
-    splitAgentFollowUps,
-} from '@/domain/agent/agentFollowUps';
+import { AGENT_FOLLOW_UP_MARKER } from '@/domain/agent/agentFollowUps';
 import {
     AGENT_PROMPT_VERSION,
     buildAgentSystemPrompt as buildPrompt,
@@ -18,7 +15,7 @@ import {
 } from '@/__tests__/fixtures/agentToolSet';
 
 /*
- * The frame of the agent prompt: answer depth, writing style, clock, brand,
+ * The frame of the agent prompt: answer shape, writing style, clock, brand,
  * follow-ups and the generic rules. Every prompt here renders with the fixed
  * test tool set, so what these tests assert is the frame. The consumer's
  * tool text (routing rows, tool rules, fragments) is tested with its tool set.
@@ -53,7 +50,7 @@ describe('buildAgentSystemPrompt', () => {
 
     it('Plain 단계는 이름 없는 지표를 방향으로만 말하고 극단어는 계산된 구간이 있을 때만 쓴다', () => {
         expect(prompt).toContain(
-            'may only be described by its direction (weakening / strengthening)'
+            'it may only be described by its direction (weakening / strengthening)'
         );
         expect(prompt).toContain('바닥, 꼭대기, 과열, 침체');
         expect(prompt).toContain(
@@ -97,17 +94,44 @@ describe('buildAgentSystemPrompt', () => {
         expect(prompt).not.toContain('221.50');
     });
 
-    it('출처 줄 예시는 답변 언어를 따른다', () => {
-        expect(prompt).toContain(
-            'Korean example: "(출처: 시그렌즈 시세, 2026-09-12 21:57 KST 기준)"'
-        );
-        expect(promptFor('en')).toContain(
-            '"(Source: SIGLENS quotes, as of 2026-09-12 21:57 KST)"'
-        );
-        expect(promptFor('en')).toContain('never mix in another language');
-        expect(promptFor('ja')).toContain('(出典: SIGLENS 相場');
-        expect(promptFor('zh')).toContain('(来源: SIGLENS 行情');
-    });
+    describe.each(['ko', 'en', 'ja', 'zh'] as const)(
+        '%s 답변 모양 규칙은',
+        locale => {
+            it('답변에 베껴지던 문장과 매번 붙던 줄을 담지 않는다', () => {
+                const p = promptFor(locale);
+                for (const removed of [
+                    '좋은 쪽',
+                    '조심할 쪽',
+                    'good side',
+                    'caution side',
+                    '(출처:',
+                    '(Source:',
+                    '(出典:',
+                    '(来源:',
+                    '과열도 침체도 아닌 중간값',
+                    'stay there for the rest of the conversation',
+                    '위로는 123,400원',
+                    '앞서 본 1.50달러',
+                ])
+                    expect(p).not.toContain(removed);
+            });
+
+            it('모양·정정·거절·계산·데이장 규칙을 모두 담는다', () => {
+                const p = promptFor(locale);
+                for (const rule of [
+                    'The question decides the shape; being the first question about a symbol does not.',
+                    'What the user meant is theirs to say.',
+                    'Never open an answer to a market question by saying what you cannot or will not do',
+                    '- No source line:',
+                    'No example in this prompt is a template: never reuse its wording, and vary how you open and close answers within a conversation.',
+                    '- Never add up, average or count a series of bars yourself',
+                    'the words between two numbers must agree with the numbers.',
+                    'The day market is on neither: its chart and volume are not provided.',
+                ])
+                    expect(p).toContain(rule);
+            });
+        }
+    );
 
     it('보유 심볼이 있으면 사용자 컨텍스트 줄을 넣는다', () => {
         const p = buildAgentSystemPrompt({
@@ -135,7 +159,6 @@ describe('buildAgentSystemPrompt', () => {
         expect(prompt).toContain('{"error":"login_required"}');
         expect(prompt).not.toMatch(/free[^.]*sign-in|free SIGLENS/);
         expect(prompt).toContain('You are SIGLENS AI');
-        expect(prompt).toContain('출처: 시그렌즈 시세');
         // Tool descriptions are model input too — same casing rule.
         for (const spec of TEST_TOOLS)
             expect(JSON.stringify(spec)).not.toMatch(/\bsiglens\b(?![-.])/);
@@ -250,71 +273,89 @@ describe('buildAgentSystemPrompt', () => {
     });
 
     /** 사용자 결정 2026-09-17: 가드가 과해 유의미한 정보를 못 준다는 피드백에 따른 것. */
-    it('데이터가 가리키는 방향을 말하게 하고, 답변 깊이를 Depth 규칙으로 고르게 하고, 반박에 입장을 바꾸지 않게 한다', () => {
+    it('데이터가 가리키는 방향을 말하게 하고, 단순한 반박에는 판단을 바꾸지 않게 한다', () => {
         expect(prompt).toContain('Commit to a view whenever the data supports');
         expect(prompt).toContain(
-            'relay its verdict, action rating and price scenarios'
+            'its verdict, action rating and price scenarios'
         );
-        expect(prompt).toContain('its evidence, its invalidation level');
-        expect(prompt).toContain('## Depth');
-        expect(prompt).toContain('without beginner explanations');
-        expect(prompt).toContain('do not switch to agree with them');
+        expect(prompt).toContain(
+            'Hold your market read when the user only disagrees with it'
+        );
         expect(prompt).toContain('name what would change your mind');
     });
 
+    it('질문 종류마다 답변 모양을 정하고, 애매하면 짧은 쪽을 고르게 한다', () => {
+        const shape = prompt.slice(
+            prompt.indexOf('## Answer shape'),
+            prompt.indexOf('### Later turns')
+        );
+        for (const kind of [
+            '- A fact, a value or a status',
+            '- A specific question about a symbol',
+            '- A full read',
+            '- Several symbols, a screen or a ranking',
+            '- A concept or "how do I read it"',
+            '- A follow-up, a doubt, pushback',
+        ])
+            expect(shape).toContain(kind);
+        expect(shape).toContain('No evidence list, no scenarios.');
+        expect(shape).toContain('Between two shapes, choose the shorter one');
+        expect(prompt).not.toContain('## Conversation');
+        expect(prompt).not.toContain('## Depth');
+        expect(prompt).not.toContain('broad read');
+    });
+
+    it('전체 읽기는 위아래 가격대 하나씩을 도구가 준 값으로만 쓰고 양식처럼 쓰지 않게 한다', () => {
+        expect(prompt).toContain(
+            'the two levels that decide what comes next, one above and one below'
+        );
+        // A market-wide answer has no tool-given levels; the model invented one.
+        expect(prompt).toContain(
+            'leave the levels out rather than picking round numbers'
+        );
+        expect(prompt).toContain('no closing summary line');
+    });
+
     /**
-     * 사용자 결정 2026-09-19: 처음엔 쉽게 답하고 더 깊게 볼 거리를 제안하되,
-     * 처음부터 전문적으로 묻는 사용자에게는 곧바로 전문 수준으로 답한다.
-     * 깊이는 대화에서 자동으로 고르며 사용자가 모드를 고르지 않는다.
+     * 사용자 결정 2026-09-19: 깊이는 대화에서 자동으로 고르며 사용자가 모드를
+     * 고르지 않는다. Detailed는 그 신호가 있는 답변에만 적용한다.
      */
-    it('답변 깊이를 대화에서 자동으로 고르고 기본은 쉬운 설명 + 더 깊게 보기 제안이다', () => {
+    it('Plain·Detailed는 어휘와 숫자 개수만 정하고, Detailed는 그 답변에만 적용한다', () => {
         expect(prompt).toContain('the user never picks a mode');
         expect(prompt).toContain('Plain is the default');
-        expect(prompt).toContain(
-            'offering two or three concrete ways to go deeper'
-        );
+        expect(prompt).toContain('never the shape or the accuracy');
         expect(prompt).toContain('do not print the agreement score');
         expect(prompt).toContain(
             'Name at most two or three indicators in the whole answer'
         );
+        expect(prompt).toContain('It covers that answer only');
+        expect(prompt).toContain('"자세히", "더 깊게" / "in detail"');
         expect(prompt).toContain(
-            'switch when the user writes in technical terms'
+            'a message that repeats a follow-up item you offered is not a signal by itself'
         );
-        expect(prompt).toContain('stay there for the rest of the conversation');
-        expect(prompt).toContain('never the accuracy');
         // 이전 답변 텍스트 속 숫자는 도구 결과가 아니므로 재사용 근거가 될 수 없다
         // (비회원 이력에는 도구 결과가 실리지 않는다).
         expect(prompt).toContain('is not a tool result');
     });
 
-    /**
-     * 사용자 결정 2026-09-19(항상 더 깊게 볼 선택지를 제안한다)는 유지하되,
-     * 제안을 본문 문장("더 깊게 볼까요? ① ② ③")이 아니라 마지막 줄의
-     * `[[followups]] A | B | C` 마커로 옮긴다(UX audit).
-     * 앱이 마커 줄을 버튼으로 바꾸고 본문에서는 감춘다.
-     */
-    it('깊게 볼 선택지를 마지막 줄 [[followups]] 마커로 내놓게 한다 (기본 2~3개, Detailed 1개)', () => {
+    /** 제안은 본문 문장이 아니라 마지막 줄 마커로만 낸다. 앱이 그 줄을 버튼으로 바꾼다. */
+    it('후속 질문은 마지막 줄 [[followups]] 마커로만, 이 종목·이 사용자에게 답할 수 있는 것만 낸다', () => {
         expect(prompt).toContain(
-            `the marker line "${AGENT_FOLLOW_UP_MARKER} A | B | C"`
+            `end with one line "${AGENT_FOLLOW_UP_MARKER} A | B | C" holding one to three items`
         );
         expect(prompt).toContain(
             'It is the very last line of the whole answer'
         );
         expect(prompt).toContain('no numbered menu in the answer body');
-
-        // 출처 줄은 마커 줄보다 앞, 마커 줄이 답변 전체의 마지막 줄이다.
         expect(prompt).toContain(
-            'the source line (Korean example: "(출처: …)") and every other part come before it, and nothing — not even the source line — comes after it'
+            'never a price alert for a crypto symbol or a user who is not logged in'
         );
+        expect(prompt).toContain('never an item you already offered');
         expect(prompt).toContain(
-            'It stays the very last line, after the source line.'
+            'With no natural next question, leave the line out.'
         );
-        expect(prompt).toContain(
-            `End with one final marker line "${AGENT_FOLLOW_UP_MARKER} A" (except after thanks or greetings, see Conversation) offering a single deeper next step`
-        );
-        // 옛 본문 메뉴 문구는 더 이상 예시로 남지 않는다.
-        expect(prompt).not.toContain('더 깊게 볼까요? ①');
-        expect(AGENT_FOLLOW_UP_MARKER).toBe('[[followups]]');
+        // 마커 뒤에 완성된 질문 예시가 있으면 모델이 그대로 베낀다.
+        expect(prompt.split(AGENT_FOLLOW_UP_MARKER)).toHaveLength(2);
     });
 
     /**
@@ -409,50 +450,95 @@ describe('buildAgentSystemPrompt', () => {
             'Never write internal tool names (get_quote, get_news, …) or function-call syntax in the answer. Call them 시그렌즈 quotes / news / web search, in the answer language.'
         );
         expect(prompt).not.toContain('source get_quote');
-        expect(AGENT_PROMPT_VERSION).toBe('2026-12-30.1');
+        expect(AGENT_PROMPT_VERSION).toBe('2026-12-31.1');
     });
 
-    // Measured 2026-11-14: every follow-up drew the full six-part report again
-    // (the same levels, good/caution side and caveat), because only the Depth
-    // shape existed. The Conversation section splits the two turn kinds.
-    it('새 분석과 이어지는 대화 턴을 구분하고, 대화 턴에는 Depth 형태를 쓰지 않는다', () => {
-        expect(prompt).toContain('## Conversation');
-        expect(prompt.indexOf('## Conversation')).toBeLessThan(
-            prompt.indexOf('## Depth')
-        );
-        expect(prompt).toContain('- A new broad read:');
-        expect(prompt).toContain('- A conversational turn: everything else.');
+    it('대화 중간의 새 질문은 이어지는 턴의 길이 제한을 받지 않는다', () => {
         expect(prompt).toContain(
-            'The rules below replace the Depth shape for it'
-        );
-        expect(prompt).toContain('For a new broad read, keep to this shape.');
-        expect(prompt).toContain('Do not say again what an earlier answer');
-        expect(prompt).toContain(
-            'does not turn a conversational turn into a new broad read'
-        );
-        // Thanks get one sentence with no data, source line or follow-ups.
-        expect(prompt).toContain(
-            'reply in one short sentence, with no data, no source line and no follow-up line'
+            'takes its shape from the list above wherever it comes in the conversation'
         );
         expect(prompt).toContain(
-            'Never offer an item you already offered earlier in this conversation'
-        );
-        expect(prompt).toContain(
-            `The follow-up marker line ("${AGENT_FOLLOW_UP_MARKER} …") still ends the answer`
+            '- Continuing something already answered (a follow-up, a doubt, pushback):'
         );
     });
 
-    it('보장 문구·가격대는 대화의 첫 방향 판단에만 붙이고, 출처 줄은 도구 수치를 인용할 때만 요구한다', () => {
+    it('봉 합산 금지에는 도구 설명이 시킨 합계만 예외로 둔다', () => {
         expect(prompt).toContain(
-            'Every new broad read (see Conversation: the first question on a symbol or market, a switch to another one, or an explicit request for a full analysis) carries'
+            "The one exception is a sum a tool's own description tells you to form from its rows."
         );
-        expect(prompt).not.toContain('- Every directional read carries');
-        expect(prompt).not.toContain('never mid-answer and never omitted');
+    });
+
+    it('이어지는 턴은 이미 한 말을 되풀이하지 않고, 판단이 바뀔 때만 바뀐다고 말하게 한다', () => {
         expect(prompt).toContain(
-            'It is required whenever the answer quotes a figure or fact from a tool'
+            'Do not volunteer again what an earlier answer'
+        );
+        // Asking again for a value, or a rewrite, may repeat it.
+        expect(prompt).toContain(
+            'Repeat a figure only when the user asks for it again or it has changed since you gave it (then say that it changed).'
         );
         expect(prompt).toContain(
-            'Reminder: a conversational follow-up gets a short, direct answer to that question only.'
+            'Say how it changes your earlier read only when it does.'
+        );
+        expect(prompt).not.toContain(
+            'strengthens, weakens or leaves unchanged'
+        );
+        expect(prompt).toContain(
+            'Calling tools again does not turn a follow-up into a full read.'
+        );
+        expect(prompt).toContain(
+            'reply in one short sentence, with no data and no follow-up line'
+        );
+    });
+
+    it('사용자가 요청의 뜻을 바로잡으면 그 뜻을 받아들이고 같은 답을 다시 보내지 않게 한다', () => {
+        expect(prompt).toContain(
+            'repeat or rephrase the same request after your answer, or use a word differently from how you used it, your reading of the request was wrong'
+        );
+        expect(prompt).toContain('Never send the earlier answer again.');
+        expect(prompt).toContain(
+            'Asking again for a value that moves (a price, a reading, the latest news) is not a correction'
+        );
+        expect(prompt).toContain(
+            'when web search is available), unless a routing row or tool description says not to search for it.'
+        );
+        expect(prompt).toContain(
+            'look again with the tools before repeating that it is unconfirmed'
+        );
+        expect(prompt).toContain(
+            'Name anything you leave out of a list the user gave.'
+        );
+    });
+
+    it('진입·분할 질문에 데이터로 먼저 답하고, 사용자가 준 금액의 계산을 허용한다', () => {
+        expect(prompt).toContain(
+            'answer first with what the data shows (the direction it leans'
+        );
+        expect(prompt).toContain('say once that it is an illustration');
+        // The illustration needs an input the computed-figures rule used to ban.
+        expect(prompt).toContain(
+            'The one other input allowed is an amount the user gave'
+        );
+    });
+
+    it('보장 아님 문장은 매매 여부 질문에 대화당 한 번만, 출처는 시그렌즈 밖의 사실에만 문장 안에서 밝힌다', () => {
+        expect(prompt).toContain(
+            'Two exceptions: an answer to whether to buy, sell or hold says once per conversation, in your own words'
+        );
+        expect(prompt).toContain(
+            'names its publisher and date in the sentence that states it'
+        );
+        expect(prompt).toContain(
+            'an order-splitting or sizing calculation is marked once as an illustration'
+        );
+        expect(prompt).toContain('Reminder: the question decides the shape.');
+        expect(prompt).toContain(
+            'no disclaimer beyond the two the Output rules allow'
+        );
+    });
+
+    it('데이장 데이터가 없다는 점과 분봉 차트가 담는 시간대를 밝힌다', () => {
+        expect(prompt).toContain(
+            'A US intraday chart on SIGLENS shows the regular session, plus pre-market and after-hours (04:00–20:00 ET) when the user turns that setting on; the intraday bars the tools return are regular-session bars. The day market is on neither: its chart and volume are not provided.'
         );
     });
 
@@ -460,17 +546,6 @@ describe('buildAgentSystemPrompt', () => {
         expect(prompt).toContain(
             'A bare yes or ok ("네", "응", "좋아", "ok") right after you offered follow-up questions is not small talk'
         );
-        expect(prompt).toContain(
-            '(except after thanks or greetings, see Conversation)'
-        );
-    });
-
-    // The examples used 279,000 / 265,000원 — a real KRX symbol's levels at
-    // the time, so a copied example could not be told from a real answer.
-    it('예시 가격은 실제 종목과 겹치지 않는 합성 숫자다', () => {
-        expect(prompt).toContain('위로는 123,400원을 거래량과 함께 넘기면');
-        expect(prompt).toContain('위로 123,400원, 아래로 118,700원을 기준으로');
-        expect(prompt).not.toMatch(/279,000|265,000/);
     });
 
     /** 앵간한 분석 질문엔 규칙 기반 컨플루언스를 반드시 확인·언급한다(사용자 결정 2026-09-15). */
@@ -533,15 +608,15 @@ describe('buildAgentSystemPrompt', () => {
         );
         expect(prompt).toContain('Do not describe SIGLENS internals');
         expect(prompt).toContain(
-            'how much to buy, where to place a stop, how to split an order'
+            'never tell them how much to buy, when to sell or where to put their stop'
         );
         expect(prompt).toContain(
             'Every number, date and named fact must come from a tool result'
         );
     });
 
-    it('인용 예시가 시간대 규칙과 어긋나지 않는다 — ko 예시는 KST', () => {
-        expect(prompt).toContain('2026-09-12 21:57 KST 기준');
+    it('기준 시각 절의 예시가 시간대 규칙과 어긋나지 않는다 — ko 예시에 ET 시각이 없다', () => {
+        expect(prompt).toContain('9월 12일 종가 기준');
         expect(prompt).not.toMatch(/\d{2}:\d{2} ET 기준/);
     });
 
@@ -549,14 +624,14 @@ describe('buildAgentSystemPrompt', () => {
         expect(prompt).toContain('Web search results are snippets');
         expect(prompt).toContain('newest result is older than the period');
         expect(prompt).toContain(
-            'Do not end every answer with a generic disclaimer'
+            'The app always shows a disclaimer, so do not add one.'
         );
         expect(prompt).toContain(
-            'Never close with a second reminder that the decision is the user'
+            "Never close with a reminder that the decision is the user's"
         );
     });
 
-    it('부재 단정·전제 교정·수치 정합·기간·출처 위치·몰빵 질문 규칙이 들어 있다', () => {
+    it('부재 단정·전제 교정·수치 정합·기간·분석 귀속·몰빵 질문 규칙이 들어 있다', () => {
         expect(prompt).toContain('never chain several calculations');
         expect(prompt).toContain(
             'Never state that something did not happen, never happened or always held over a period the tool results do not cover'
@@ -573,17 +648,7 @@ describe('buildAgentSystemPrompt', () => {
         );
         expect(prompt).toContain('compare their dates first');
         expect(prompt).toContain(
-            'as one line at the end of the answer body — before the follow-up marker line when there is one'
-        );
-        // the follow-up marker stays the very last line (Plain step 6 / Detailed)
-        expect(prompt).toContain(
-            'nothing — not even the source line — comes after it'
-        );
-        expect(prompt).toContain(
-            'It stays the very last line, after the source line.'
-        );
-        expect(prompt).toContain(
-            "call them SIGLENS's only when a SIGLENS analysis tool returned them"
+            "Attribute a figure, a scenario or a verdict to SIGLENS's analysis only when a SIGLENS analysis tool returned that analysis"
         );
         expect(prompt).toContain(
             'a tool that covers the period in question finds no trace of it'
@@ -598,27 +663,32 @@ describe('buildAgentSystemPrompt', () => {
             'Naming the period a figure covers ("the last 20 sessions") is not a bar count'
         );
         expect(prompt).toContain(
-            'one trigger level per scenario, and the summary line repeats those'
+            'a full read at the Plain level names one level above and one below'
         );
         expect(prompt).toContain('at most two decimals');
         expect(prompt).toContain(
-            'Asked whether to put all or most of their money into one symbol'
+            'Asked whether to put all or most of their money into one symbol: this rule comes before the answer-first rule. Do not lean yes or no'
         );
+        expect(prompt).toContain('Open with the concentration risk');
         expect(prompt).toContain('Never use order-execution words');
+        // A screen label the user asks about is named, so the glossary can explain it.
+        expect(prompt).toContain(
+            'The one exception is a label of the SIGLENS analysis screen that the user asks about'
+        );
     });
 
-    /** no-ai-slop에서 추린 문체 규칙(2026-10-03). 문체만 다루고 Depth·Output 규칙을 덮지 않는다. */
+    /** no-ai-slop에서 추린 문체 규칙(2026-10-03). 문체만 다루고 Answer shape·Output 규칙을 덮지 않는다. */
     it('문체 섹션이 Output 뒤, User 앞에 한 번 들어간다', () => {
         expect(prompt.match(/^## Writing style$/gm)).toHaveLength(1);
         const style = prompt.indexOf('## Writing style');
         expect(style).toBeGreaterThan(prompt.indexOf('## Output'));
         expect(style).toBeLessThan(prompt.indexOf('## User'));
         expect(prompt).toContain(
-            'These rules decide wording only. Every Depth and Output rule above still decides what goes in the answer.'
+            'These rules decide wording only. Every Answer shape and Output rule above still decides what goes in the answer.'
         );
-        // The contrast ban must not fight the required caveat / tally qualifier.
+        // The contrast ban must not fight wording a tool rule requires.
         expect(prompt).toContain(
-            'The one-line caveat and the once-per-answer tally qualifier the indicator-agreement rule asks for are required wording, not rhetorical contrast.'
+            'Wording a tool rule requires is not rhetorical contrast.'
         );
         expect(prompt).toContain('not "매수 규칙 미충족" / "buy rule not met"');
         // Raw enum labels and underscore ids leaked into Korean answers.
@@ -628,37 +698,21 @@ describe('buildAgentSystemPrompt', () => {
         expect(prompt).toContain('not "three_outside_down"');
     });
 
-    /** A/B 2026-10-03: 쉬운 답변이 숫자 ~41개를 실었다(기준 ~15). 예산을 세는 단위와 줄일 곳을 못 박는다. */
-    it('쉬운 답변의 숫자 예산을 세는 법과 줄일 곳을 명시한다', () => {
-        // An allow-list per step, not "count to fifteen": counting cut the
-        // A/B average from ~40 to ~31 numbers, the allow-list to ~21.
+    it('숫자 개수를 답변 모양별로 정하고 문체 규칙이 숫자를 더하지 않게 한다', () => {
         expect(prompt).toContain(
-            'The only numbers a Plain answer carries are the ones each step below allows, about fifteen in total'
+            'about fifteen in a full read, a comparison or a ranking, about six in a narrower answer'
         );
-        expect(prompt).toContain('Numbers: the last price and its change.');
-        expect(prompt).toContain('at most one number per point');
+        expect(prompt).toContain('leave out target ladders');
         expect(prompt).toContain(
-            'a good side and a caution side, one sentence each, in words only'
+            'In a full read give each piece of evidence at most one number.'
         );
+        // Restated in the closing reminders: the end of the prompt is read last.
         expect(prompt).toContain(
-            'the up case and the down case, one trigger level each and no targets'
-        );
-        expect(prompt).toContain('No other number goes in');
-        expect(prompt).toContain(
-            'the invalidation level whenever a tool returned one'
-        );
-        // A market-wide answer has no tool-given levels; the model invented
-        // "코스피 7,000선 지지" to fill the summary line.
-        expect(prompt).toContain(
-            'Use only levels a tool returned; when none did (a market-wide question, for instance), give the summary and the caveat without levels rather than picking round numbers.'
-        );
-        // Restated in the closing reminder: the end of the prompt is read last.
-        expect(prompt).toMatch(
-            /Reminder: at the Plain level, keep the answer to about fifteen numbers\.\nReminder: when you call tools/
+            'Reminder: at the Plain level a full read holds about fifteen numbers, at most one per piece of evidence.'
         );
         // The style section must not push numbers back into a Plain answer.
         expect(prompt).toContain(
-            'never add a figure for it at the Plain level, where the figure budget still applies'
+            'never add a figure for it at the Plain level, where the number limit still applies'
         );
     });
 
@@ -681,38 +735,19 @@ describe('buildAgentSystemPrompt', () => {
         );
         expect(prompt).toContain('Use "다만" at most once per answer');
         expect(prompt).toContain(
-            'Start the closing summary line with its content (the confirmation level), never with a lead-in'
-        );
-        expect(prompt).toContain(
             'The Korean rules and Korean examples in this prompt apply to Korean answers only.'
         );
         expect(prompt).toContain(
             'the first sentence is the conclusion, and in English it answers the question outright'
         );
+        // 한국 종목을 다룬 영어 답변에 한국어 후속 질문 칩이 섞이던 것을 막는 문장이다.
         expect(prompt).toContain(
-            'and the summary line is an ordinary sentence.'
-        );
-        // ja·zh 답변이 영어 "Source:" 줄을 쓰지 않게, 예시가 영어 형태임을 밝힌다.
-        expect(prompt).toContain('the source line (English: "Source: …")');
-        // 재측정 A/B: 한국 종목 영어 답변에 한국어 후속 질문 칩이 9/32건 남았다(이 문장 추가 후 0/32).
-        expect(prompt).toContain(
-            'never reuse the Korean follow-up example in a non-Korean answer, even when the symbol is Korean.'
+            'keeps every line in that language, the follow-up items included, even when the symbol is Korean.'
         );
         // 재측정 A/B: "더 낫습니다"·"내렸습니다"가 해요체 답변에 섞였다(11/56 → 3/56).
         expect(prompt).toContain(
             '"더 낫습니다" → "더 나아요", "내렸습니다" → "내렸어요"'
         );
-        // 영어 후속 질문 예시는 모델이 그대로 따라 쓴다 — 그 줄이 실제 파서에서 칩 세 개로 읽혀야 한다.
-        const example = /\(English example: "([^"]+)"\)/.exec(prompt)?.[1];
-        expect(example).toBeDefined();
-        expect(splitAgentFollowUps(`본문\n${example}`)).toEqual({
-            body: '본문',
-            followUps: [
-                'Show the indicator detail',
-                'What do options imply?',
-                'Earnings in numbers',
-            ],
-        });
     });
 
     it('문체 규칙은 영어 답변에도 같은 섹션으로 들어간다 — 영어 고유 패턴 포함', () => {
@@ -731,7 +766,7 @@ describe('buildAgentSystemPrompt', () => {
     it('문체 섹션의 금지와 어긋나는 한국어 예시를 두지 않는다 — 모델은 예시를 따라 한다', () => {
         // The style section bans em dashes in answers; a Korean example that
         // uses one would teach the opposite. Every quoted string with Hangul
-        // counts, labelled "Korean example:" or not.
+        // counts.
         const koreanQuotes = prompt.match(/"[^"\n]*[가-힣][^"\n]*"/g) ?? [];
         expect(koreanQuotes.length).toBeGreaterThan(10);
         for (const quote of koreanQuotes) expect(quote).not.toContain('—');
@@ -811,8 +846,8 @@ describe('buildAgentSystemPrompt', () => {
         expect(prompt).toContain(
             'never propose what to add, drop or rebalance in their portfolio'
         );
-        // 기존 경계(수량·손절·분할)는 그대로 남는다.
-        expect(prompt).toContain('Still not yours to decide');
+        // 기존 경계(수량·손절·매도 시점)는 그대로 남는다.
+        expect(prompt).toContain('The decision stays with the user');
     });
 });
 
@@ -881,17 +916,15 @@ describe('buildAgentSystemPrompt — computed facts, basis date, no offered look
         );
     });
 
-    it('the basis-date rule sits above the source line rule and gives no clause without an asOf', () => {
+    it('the basis-date rule sits above the attribution rule and gives no clause without an asOf', () => {
         const p = build();
         const basis = p.indexOf('- Basis date up front:');
-        const source = p.indexOf('- Cite the data source and its asOf time');
+        const source = p.indexOf('- No source line:');
         expect(basis).toBeGreaterThan(0);
         expect(basis).toBeLessThan(source);
         expect(p).toContain(
             'taken from that tool result\'s asOf or fiscal period when it carries one (otherwise no basis clause, and never a date inferred from the "## Now" note)'
         );
-        expect(p).toContain('- Cite the data source and its asOf time');
-        expect(p).toContain('Numbers: the last price and its change.');
     });
 
     it('a missing part is fetched or declared unavailable, never offered', () => {
