@@ -1,5 +1,20 @@
 # Changelog
 
+# [3.27.0](https://github.com/y0ngha/siglens-core/compare/v3.26.7...v3.27.0) (2026-12-31)
+
+### Bug Fixes
+
+* 캔들 판정 결함 수정과 캔들 기준율 표 재생성 ([#522](https://github.com/y0ngha/siglens-core/issues/522)) ([a59ab09](https://github.com/y0ngha/siglens-core/commit/a59ab096b0a2a0a61604f55ad4545c69fd17e4b7))
+
+### Features
+
+* 기술적 분석 타임프레임 정합성: 진행 중 봉 표시, 분봉 세션 블록, 중간 상위 주기 ([#520](https://github.com/y0ngha/siglens-core/issues/520)) ([563eea8](https://github.com/y0ngha/siglens-core/commit/563eea8a43c63b2feac0991e792b9cfb026db6b7))
+* 기술적 분석에 뉴스·일정 맥락과 상품 특성 입력 추가 ([#523](https://github.com/y0ngha/siglens-core/issues/523)) ([0a9bd94](https://github.com/y0ngha/siglens-core/commit/0a9bd94702240c930e380b1b04cfc9ef39dae5c1))
+* 뉴스 계열 프롬프트 토큰 절감: 복사 출력 제거, 본문 대신 요약 ([#518](https://github.com/y0ngha/siglens-core/issues/518)) ([cb3a1ea](https://github.com/y0ngha/siglens-core/commit/cb3a1eae78d5d8ef9da19bd62145a9d28c82b519))
+* 스킬 봉 주기 제한(gating.timeframes)과 게이트·국면 판정 보정 ([#521](https://github.com/y0ngha/siglens-core/issues/521)) ([3717db1](https://github.com/y0ngha/siglens-core/commit/3717db1a7b015b8ecda9a0e2f94e8bbeff3edc47))
+* 에이전트 답변 모양 규칙 재작성: 질문이 모양을 정하고 반복 문장을 없앤다 ([#517](https://github.com/y0ngha/siglens-core/issues/517)) ([dd90ac6](https://github.com/y0ngha/siglens-core/commit/dd90ac6eeac046f91481349dae72680af899a48d)), closes [#509](https://github.com/y0ngha/siglens-core/issues/509)
+* 에이전트 도구용 계산 추가: 시간 구간 통계, 세션 요약, 이동평균 배열, 테마 바스켓 ([#519](https://github.com/y0ngha/siglens-core/issues/519)) ([d296eb9](https://github.com/y0ngha/siglens-core/commit/d296eb95216435b649526fdb3a1d1bb523b3eff3))
+
 ## [3.26.7](https://github.com/y0ngha/siglens-core/compare/v3.26.6...v3.26.7) (2026-12-30)
 
 ### Bug Fixes
