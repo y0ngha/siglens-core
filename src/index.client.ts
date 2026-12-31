@@ -386,6 +386,8 @@ export {
 } from './domain/analysis/keyLevels';
 export { computeMarketReference } from './domain/analysis/marketReference';
 export type { MarketReferenceClock } from './domain/analysis/marketReference';
+// The product notice a consumer shows before or beside an analysis (same rule as `instrumentNotice`).
+export { instrumentNoticeOf } from './domain/analysis/instrumentContext';
 export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';

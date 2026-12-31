@@ -740,13 +740,13 @@ describe('isStateNotable — elderImpulse level (permission)', () => {
 });
 
 describe('isStateNotable — chandelier level (trend flip)', () => {
-    it('fires when the trend flipped within the lookback window', () => {
+    it('fires when the trend flipped on the last bar', () => {
         const ctx = ctxWithIndicators({
             chandelierExit: [chandelier('long'), chandelier('short')],
         });
         expect(isStateNotable(P('chandelier', 'level'), ctx)).toBe(true);
     });
-    it('skips a null trend bar inside the window to find the prior side', () => {
+    it('skips a bar without a value to find the prior side', () => {
         const ctx = ctxWithIndicators({
             chandelierExit: [
                 chandelier('long'),
@@ -766,7 +766,33 @@ describe('isStateNotable — chandelier level (trend flip)', () => {
         });
         expect(isStateNotable(P('chandelier', 'level'), ctx)).toBe(false);
     });
-    it('does NOT fire when the flip is older than the lookback window', () => {
+    it('does NOT fire when the flip was one bar before the last', () => {
+        const ctx = ctxWithIndicators({
+            chandelierExit: [
+                chandelier('short'),
+                chandelier('long'),
+                chandelier('long'),
+            ],
+        });
+        expect(isStateNotable(P('chandelier', 'level'), ctx)).toBe(false);
+    });
+    it.each([
+        [2, true],
+        [3, false],
+    ])(
+        'with %i bars without a value between the two sides → %s',
+        (gap, fires) => {
+            const ctx = ctxWithIndicators({
+                chandelierExit: [
+                    chandelier('long'),
+                    ...Array.from({ length: gap }, () => chandelier(null)),
+                    chandelier('short'),
+                ],
+            });
+            expect(isStateNotable(P('chandelier', 'level'), ctx)).toBe(fires);
+        }
+    );
+    it('does NOT fire when the flip was several bars before the last', () => {
         const ctx = ctxWithIndicators({
             chandelierExit: [
                 chandelier('short'),

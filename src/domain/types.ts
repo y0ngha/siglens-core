@@ -844,6 +844,13 @@ export interface Skill {
     category?: SkillCategory;
     pattern?: string;
     indicators: string[];
+    /**
+     * How much to trust the skill's interpretation (0 to 1). The technical prompt prints it as a
+     * Low / Medium / High label in the skill's header, except for pattern and candlestick skills,
+     * whose header carries the measured base-rate label instead. Between gated skills of any type
+     * with the same trigger score, the higher weight comes first (so a tier cap keeps it). It never
+     * excludes a skill by itself.
+     */
     confidenceWeight: number;
     content: string;
     display?: SkillDisplay;
@@ -2848,8 +2855,8 @@ export interface TechnicalAssembledPrompt extends AssembledPrompt {
      * @internal
      * The indicator cards core builds for this prompt: one per injected `indicator_guide` skill
      * that carries a `computed_card` tag (and whose source line is not `N/A`), in the prompt's
-     * order (always-on name-sorted, then fired by relevance). The caller hands them to
-     * `postProcessRawAnalysis` as `computedIndicatorResults`; the model does not write them.
+     * order (always-on name-sorted, then fired as `selectSkills` orders them). The caller
+     * hands them to `postProcessRawAnalysis` as `computedIndicatorResults`; the model does not write them.
      */
     indicatorCards: readonly IndicatorGuideResult[];
     /**
@@ -5161,7 +5168,7 @@ export type FinancialSignalType =
     | 'operating_leverage'
     | 'growth_decline'
     | 'operating_income_growth'
-    // Quality axis
+    // Quality axis (the first two are read only when net income is positive)
     | 'earnings_quality_good'
     | 'accrual_warning'
     | 'margin_expansion'
@@ -5203,6 +5210,7 @@ export type ScoreMetricId =
     | 'operatingIncomeGrowth'
     | 'netMargin'
     | 'operatingMargin'
+    /** Operating cash flow ÷ net income; `null` unless net income is positive. */
     | 'accrualRatio'
     | 'currentRatio'
     | 'debtRatio'

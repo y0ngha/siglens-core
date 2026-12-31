@@ -164,6 +164,13 @@ describe('public API exports', () => {
         expect(scoreToLabel(10)).toBe('EXTREME_FEAR');
     });
 
+    it('exports the instrument notice rule (API-1: both entrypoints)', () => {
+        expect(coreApi.instrumentNoticeOf({ kind: 'etn', leverage: 3 })).toBe(
+            'leveraged_etf'
+        );
+        expect(coreApi.instrumentNoticeOf({ kind: 'stock' })).toBeNull();
+    });
+
     it('exports the MA-stack classifier from package entrypoint', () => {
         // siglens' get_bars_indicators derived.maStack reads this instead of a local copy.
         expect(typeof coreApi.classifyMaStack).toBe('function');
@@ -725,6 +732,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'computeMarketReference',
         'computeRelativeVolume',
         'computeIndicatorStateRuns',
+        'instrumentNoticeOf',
         'krxTickSize',
         'roundToKrxTick',
         'bucketizePosition',

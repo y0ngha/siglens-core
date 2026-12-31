@@ -110,12 +110,21 @@ describe('hashSkillCatalog', () => {
         expect(hashSkillCatalog(recosted)).not.toBe(hashSkillCatalog(catalog));
     });
 
+    it('confidenceWeight 변경은 fingerprint를 바꾼다 (같은 점수의 스킬 순서와 상한에 남는 스킬을 정한다)', () => {
+        const reweighted = [
+            makeSkill('RSI Guide', { confidenceWeight: 0.1 }),
+            catalog[1],
+        ];
+        expect(hashSkillCatalog(reweighted)).not.toBe(
+            hashSkillCatalog(catalog)
+        );
+    });
+
     it('본문·설명 변경은 fingerprint를 바꾸지 않는다 (과잉 무효화 방지)', () => {
         const edited = [
             makeSkill('RSI Guide', {
                 content: 'rewritten body',
                 description: 'rewritten description',
-                confidenceWeight: 0.1,
             }),
             catalog[1],
         ];
@@ -134,6 +143,7 @@ describe('hashSkillCatalog', () => {
                         gating: null,
                         tokenCost: null,
                         computedCard: null,
+                        confidenceWeight: 0.8,
                     },
                 ])
             )

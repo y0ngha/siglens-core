@@ -456,6 +456,8 @@ export type { MarketReferenceClock } from './domain/analysis/marketReference';
 export { isCompanyEarningsEvent } from './domain/analysis/earningsEvents';
 export { pullbackEventCaveat } from './domain/analysis/confluenceSection';
 export type { PullbackEventCaveatInput } from './domain/types';
+// The product notice a consumer shows before or beside an analysis (same rule as `instrumentNotice`).
+export { instrumentNoticeOf } from './domain/analysis/instrumentContext';
 export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';

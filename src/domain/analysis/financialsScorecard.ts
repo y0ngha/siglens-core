@@ -63,8 +63,8 @@ const CAPEX_HEAVY_DELTA = -10;
 // ─── Signal trigger thresholds ───────────────────────────────────────────────
 //
 // Conditions (on growth fractions / ratios) that switch a qualitative signal on.
-const ACCRUAL_GOOD_THRESHOLD = 1.0; // OCF/NI ≥ this ⇒ earnings quality good
-const ACCRUAL_WARNING_THRESHOLD = 0.8; // OCF/NI < this ⇒ accrual warning
+const ACCRUAL_GOOD_THRESHOLD = 1.0; // OCF/NI ≥ this ⇒ earnings quality good (NI > 0 only)
+const ACCRUAL_WARNING_THRESHOLD = 0.8; // OCF/NI < this ⇒ accrual warning (NI > 0 only)
 const OPERATING_INCOME_GROWTH_THRESHOLD = 0.1; // YoY operating-income growth
 const DEBT_RISING_THRESHOLD = 0.1; // YoY debt growth
 const CAPEX_HEAVY_THRESHOLD = 0.15; // capex / revenue
@@ -246,6 +246,19 @@ const ratio = (
 ): number | null =>
     num == null || den == null || den === 0 ? null : num / den;
 
+/**
+ * Operating cash flow ÷ net income, read only against a profit. With net income at or below zero
+ * the ratio says nothing about earnings quality (a loss flips its sign), so it is `null` like a
+ * missing input: no signal, no score change.
+ */
+const accrualRatio = (
+    operatingCashFlow: number | null | undefined,
+    netIncome: number | null | undefined
+): number | null =>
+    netIncome != null && netIncome > 0
+        ? ratio(operatingCashFlow, netIncome)
+        : null;
+
 /** value를 퍼센트(×100)로 환산. null 통과. */
 const toPct = (g: number | null | undefined): number | null =>
     g == null ? null : g * PERCENT_SCALE;
@@ -402,7 +415,7 @@ function scoreQuality(s: FinancialsSnapshot): AxisScore {
     const prev = s.income[1];
     const cf = s.cashFlow[0];
 
-    const acc = ratio(cf?.operatingCashFlow, inc?.netIncome);
+    const acc = accrualRatio(cf?.operatingCashFlow, inc?.netIncome);
 
     const metrics: ScoreMetric[] = [
         {

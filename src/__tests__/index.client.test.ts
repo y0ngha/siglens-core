@@ -256,6 +256,13 @@ describe('browser public API exports', () => {
         expect(skillType).toBe('indicator_guide');
     });
 
+    it('exports the instrument notice rule (API-1: both entrypoints)', () => {
+        expect(clientApi.instrumentNoticeOf({ kind: 'etn', leverage: 3 })).toBe(
+            'leveraged_etf'
+        );
+        expect(clientApi.instrumentNoticeOf({ kind: 'stock' })).toBeNull();
+    });
+
     it('exports fundamental / news / overall domain symbols for browser consumers', () => {
         // Runtime exports must be callable on the browser entry.
         expect(typeof AI_SYSTEM_PROMPT).toBe('string');
@@ -369,6 +376,7 @@ describe('client entrypoint export presence (API-1)', () => {
     const exportsByName = clientApi as Record<string, unknown>;
 
     const FUNCTION_EXPORTS: readonly string[] = [
+        'instrumentNoticeOf',
         'isDailyOrLonger',
         'isIntraday',
         'calculateIchimokuFutureCloud',

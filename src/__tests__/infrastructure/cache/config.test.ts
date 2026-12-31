@@ -673,14 +673,14 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
-        // The technical version (p38, wider structure) and the financials version (p11,
-        // missing data not scored) have moved on since, and so have the two news versions
+        // The technical version (p41, skill order) and the financials version (p12,
+        // earnings quality of a loss-making company) have moved on since, and so have the two news versions
         // (p14 / p11, summary instead of body); the other eight families still carry their
         // p37-set versions.
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
         expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p14');
         expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p14');
-        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p11');
+        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p12');
         expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');
         expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(OPTIONS_PROMPT_TEMPLATE_VERSION).toBe('p6');
@@ -689,7 +689,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
     it('financials and options keys carry the bumped version', () => {
         expect(
             buildFinancialsCacheKey('AAPL', 'gemini-3.5-flash-lite', 'annual')
-        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p11');
+        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p12');
         expect(
             buildOptionsCacheKey(
                 'AAPL',
@@ -1240,7 +1240,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 p38이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p41이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1305,7 +1305,8 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // p39 (2026-12-22): 요약에 적는 가격을 가까운 지지선·저항선·분석 시점 가격으로, 비율을 하나로 줄인다.
         // p40 (#512): 마지막 봉 진행 중 표시, 세션 블록, 1시간 추세 줄, Loaded Window 머리말과 52주 줄.
         // p40 (#514, 같은 버전): 국면 줄은 Variance Ratio가 잡음 여유를 넘고 Hurst가 같은 쪽일 때만 국면을 말하고, 신뢰도 문구를 측정 표에 맞춘다.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p40');
+        // p41 (#524): 같은 점수의 조건부 스킬을 이름순 대신 confidenceWeight 높은 순으로 싣는다.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p41');
     });
 });
 

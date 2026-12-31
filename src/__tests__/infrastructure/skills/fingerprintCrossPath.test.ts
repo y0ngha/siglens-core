@@ -26,7 +26,7 @@ const makeDirent = (name: string, isDir = false): Dirent =>
 
 // A realistic mixed catalog: an always_on pattern, an event-gated indicator
 // guide (with token_cost), and a state-gated indicator guide. These are exactly
-// the fields hashSkillCatalog projects (name / gating / tokenCost).
+// the fields hashSkillCatalog projects (name / gating / tokenCost / computedCard / confidenceWeight).
 const ALWAYS_ON = `---
 name: Head and Shoulders
 description: Reversal pattern

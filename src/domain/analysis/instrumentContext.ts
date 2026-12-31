@@ -65,8 +65,6 @@ function dailyResetOf({
 }
 
 /**
- * @internal
- *
  * The notice a screen shows for the instrument, decided from the caller's input and never by the
  * model:
  *
@@ -74,7 +72,21 @@ function dailyResetOf({
  * - any other kind with a `leverage` other than 1: `'inverse_etf'` for a negative multiple,
  *   `'leveraged_etf'` for a positive one.
  * - `etf` and `etn` without one: `'etf'`.
- * - `stock`, `crypto` and no instrument: `null`.
+ * - `stock` and `crypto` without one, and no instrument: `null`.
+ *
+ * A `leverage` of 0 or a non-finite one counts as not supplied.
+ *
+ * `runAnalysis` stores the same value on a fresh result as `instrumentNotice`. A cached analysis
+ * keeps the notice it was written with, so prefer that field when it is present.
+ *
+ * @param instrument - The analysed product, or `undefined` when it is not known.
+ * @returns The notice to show, or `null` when the product needs none.
+ *
+ * @example
+ * ```ts
+ * instrumentNoticeOf({ kind: 'etn', leverage: 3 }); // 'leveraged_etf'
+ * instrumentNoticeOf({ kind: 'stock' }); // null
+ * ```
  */
 export function instrumentNoticeOf(
     instrument: AnalysisInstrument | undefined

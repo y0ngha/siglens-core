@@ -1112,14 +1112,14 @@ CANDLE_MIN_SETUP_BODY_ATR = 0.25  — 2·3봉 반전 첫 봉의 몸통 하한 (A
 
 ### 지표 카드는 코드가 만든다
 
-`indicatorResults`는 모델이 쓰지 않는다(응답 스키마에 없고, 프롬프트는 카드를 쓰라고 하지 않는다. 모델이 쓴 `indicatorResults`는 후처리에서 버린다). 모델의 일은 가이드로 수치를 해석해 `summary`·계획에 쓰는 것이다. 코어는 프롬프트에 주입된 `indicator_guide` 스킬 가운데 frontmatter에 `computed_card: <kind>` 태그가 있는 것마다 카드 하나를 `buildIndicatorCards`로 만든다(순서는 프롬프트의 스킬 순서: 상시 스킬 이름순, 이어서 발화한 스킬 관련도순). 태그가 없는 가이드(`smart-money-concepts.md`, 참조 문서 `_core/*`)는 카드가 없다.
+`indicatorResults`는 모델이 쓰지 않는다(응답 스키마에 없고, 프롬프트는 카드를 쓰라고 하지 않는다. 모델이 쓴 `indicatorResults`는 후처리에서 버린다). 모델의 일은 가이드로 수치를 해석해 `summary`·계획에 쓰는 것이다. 코어는 프롬프트에 주입된 `indicator_guide` 스킬 가운데 frontmatter에 `computed_card: <kind>` 태그가 있는 것마다 카드 하나를 `buildIndicatorCards`로 만든다(순서는 프롬프트의 스킬 순서: 상시 스킬 이름순, 이어서 발화한 스킬 관련도순, 관련도가 같으면 `confidence_weight`가 높은 순, 그다음 이름순). 태그가 없는 가이드(`smart-money-concepts.md`, 참조 문서 `_core/*`)는 카드가 없다.
 
 - **종류**: `IndicatorCardKind` 36종 — 상시(`ma`, `ema`, `adx`, `atr`, `obv`, `volume_profile`), 이벤트(`rsi`, `macd`, `cci`, `cmf`, `dmi`, `ichimoku`, `mfi`, `parabolic_sar`, `squeeze_momentum`, `supertrend`, `bollinger_percent_b`), 상태(그 외 19종). 한 카드는 `signals[0]` 하나에 `reading`(`kind`, `basis`, `state`, `values`, `signals`), 영어 정본 `description`, 규칙 `trend`, RSI·Stochastic·CCI에만 `strength`를 담는다.
 - **값은 프롬프트가 찍은 값이다(DOM-8)**: 카드의 숫자는 같은 포매터·같은 소수 자리로 찍은 뒤 다시 읽은 값이다(가격축 `priceQuoting`, `fmt` 2자리, 차이값 `differenceDecimalPlaces`, 거래량 정수). 상시 종류의 상태는 찍힌 값에 엔진 임계값을 적용해 정한다(ADX는 찍힌 ADX로 25/20, 거래량 프로파일은 찍힌 종가를 찍힌 VAH/VAL과). 상태 종류의 상태는 스킬을 주입한 게이트(`readIndicatorState`)가 읽은 상태 그대로이고(`isStateNotable`은 그 결과가 `null`이 아닌지일 뿐이라 게이트와 카드는 어긋날 수 없다), 밴드·VWAP·볼린저 게이트는 찍힌 가격·ATR 자리로 반올림한 값으로 판정해 프롬프트 글에서 다시 계산해도 같은 상태가 나온다. 소스 줄이 `N/A`인 상시 가이드는 카드가 없다(측정 불가는 상태가 아니다). 발화한 이벤트·상태 가이드는 항상 읽기가 있다(그 값에서 발화했기 때문이다).
 - **trend**: 이벤트 종류는 발화한 신호의 방향(서로 반대면 `neutral`), `ma`/`ema`는 정렬 방향(`mixed`는 `neutral`), `adx`는 `weak`이면 `neutral` 아니면 DI 쪽, `obv`·`volume_profile`·`elder_impulse`·`vwap`·`keltner`·`donchian`·`buy_sell_volume`·`force_index`·`regression`은 상태가 가리키는 쪽, 변동성·레짐 종류(`atr`, `yang_zhang`, `ewma`, `hurst`, `variance_ratio`)는 `neutral`, `connors_rsi`는 과매수 약세·과매도 강세. 저장된 카드 중 규칙이 모델의 trend와 반대인 비율이 5%를 넘은 종류(표본 30 이상)는 `neutral`로 둔다(`stochastic`, `stoch_rsi`, `williams_r`, `bollinger`, `macd_v`, `elder_ray`, `chandelier`). `strength`는 RSI(80/20 강, 70/30 중, 그 외 약), Stochastic(90/10, 80/20), CCI(±200, ±100)만 갖고 나머지 카드에는 없다.
 - **무료 티어**: 카드는 주입된 스킬을 따른다(상시 가이드 6개와 발화한 gated 가이드 최대 3개). 필터링은 `partial_detail`(`indicatorResults`)이다.
 - **빈 폴백 응답에는 카드를 붙이지 않는다**: 모델 응답이 `isFallbackAnalysis`인 결과에 카드가 붙으면 폴백으로 인식되지 않아 캐시에 남는다. 후처리(`postProcessRawAnalysis`)는 모델 응답이 폴백이면 카드를 붙이지 않는다.
-- **캐시**: 카드(`reading`·`cycle`)는 캐시 읽기 경로에서만 정규화한다(`normalizeIndicatorReading`, `normalizeCycleReading`: 잘못된 읽기는 통째로 버리고 카드의 나머지는 남긴다). 모델 응답 경로는 읽기를 받지 않는다. `computed_card`는 카탈로그 지문(`hashSkillCatalog`)에 들어가 태그를 고치면 캐시 키가 움직인다.
+- **캐시**: 카드(`reading`·`cycle`)는 캐시 읽기 경로에서만 정규화한다(`normalizeIndicatorReading`, `normalizeCycleReading`: 잘못된 읽기는 통째로 버리고 카드의 나머지는 남긴다). 모델 응답 경로는 읽기를 받지 않는다. `computed_card`와 `confidence_weight`는 카탈로그 지문(`hashSkillCatalog`)에 들어가 값을 고치면 캐시 키가 움직인다.
 
 ### 현재 등록된 인디케이터 신호 가이드 Skills
 
@@ -1750,7 +1750,7 @@ type: pattern | indicator_guide | strategy | candlestick | support_resistance  #
 category: string              # 선택. reversal_bullish | reversal_bearish | continuation_bullish | continuation_bearish | neutral
 pattern: string               # type: pattern일 때 패턴 식별자
 indicators: string[]          # 이 skill이 필요로 하는 인디케이터 목록
-confidence_weight: number     # 0.0 ~ 1.0. 표시 가중치 — Low/Medium/High 라벨로 매핑. 포함 여부와 무관
+confidence_weight: number     # 0.0 ~ 1.0. 표시 가중치 — Low/Medium/High 라벨로 매핑. 하한 필터는 없고, 관련도가 같은 gated 스킬의 순서를 정한다
 usage_roles: string[]         # type=indicator_guide 필수. 허용 값: signal | confirmation | regime | measurement | risk (canonical 순서)
 computed_card: string         # 선택. 코어가 이 스킬의 카드를 코드로 만든다. 허용 값: COMPUTED_CARD_KINDS (지표 36종 + ma_cycle | macd_cycle). 알 수 없는 값은 버려 카드가 없다
 display:                      # 선택. 차트 표시 설정
@@ -1787,7 +1787,8 @@ type=indicator_guide 추가 필수 필드: usage_roles
 ### confidence_weight 적용 규칙
 
 `confidence_weight`(0.0–1.0)는 **표시 가중치**로, 해당 스킬의 해석을 얼마나 신뢰할지를 나타낸다.
-가중치는 Low/Medium/High 라벨로 매핑되어 프롬프트에 표시된다. 가중치 값과 무관하게 스킬은 항상 포함되며(하한 필터 없음), 라벨이 AI에게 신뢰 수준 맥락을 제공한다.
+가중치는 Low/Medium/High 라벨로 매핑되어 프롬프트에 표시된다. 가중치가 낮다고 빠지는 스킬은 없으며(하한 필터 없음), 라벨이 AI에게 신뢰 수준 맥락을 제공한다.
+관련도(켜진 트리거 수)가 같은 gated 스킬은 가중치가 높은 것이 먼저 오고, 가중치도 같으면 이름순이다. 그래서 free 티어의 그룹별 상한에서는 가중치가 높은 스킬이 남는다.
 
 | 범위 | 프롬프트 처리 |
 |---|---|
@@ -1836,7 +1837,7 @@ interface Skill {
     category?: SkillCategory;   // skill 분류 (선택)
     pattern?: string;           // type='pattern'일 때 패턴 식별자 (예: 'double_top')
     indicators: string[];
-    confidenceWeight: number;   // 표시 가중치 (0.0–1.0); 포함 여부를 결정하지 않음
+    confidenceWeight: number;   // 표시 가중치 (0.0–1.0); 하한 필터 없음, 관련도가 같은 gated 스킬의 순서를 정함
     usageRoles?: SkillUsageRole[]; // type='indicator_guide'일 때 필수 — 역할 컨텍스트 (signal/confirmation/regime/measurement/risk)
     overlayKind?: StrategyOverlayKind; // type='strategy' 전용 — 카드가 그릴 수 있는 오버레이 종류('divergence' | 'fibonacci' | 'elliott'). 없으면 그리지 않음. 다른 종류 id는 그 종류의 카드(없으면 `STRATEGY_KIND_SOURCE_REF[kind]`) 밑으로 옮겨 그린다(근거: resolveChartOverlays `homeStrategyRefs` JSDoc)
     content: string;            // frontmatter 제거 후 순수 Markdown 본문
@@ -1866,7 +1867,7 @@ consumer (web app / worker / CLI)
 domain/analysis/prompt.ts
   → buildAnalysisPrompt({ symbol, companyName, bars, indicators, skills })
   → 모든 스킬 포함 (confidenceWeight 하한 필터 없음)
-  → 선택은 selectSkills: always_on 스킬은 항상 포함, gated 스킬은 게이트가 발화한 것만 관련도 순으로 포함
+  → 선택은 selectSkills: always_on 스킬은 항상 포함, gated 스킬은 게이트가 발화한 것만 관련도 순(같으면 confidenceWeight 높은 순, 그다음 이름순)으로 포함
   → free 티어는 발화한 gated 스킬을 주입 그룹(type ?? category)마다 `FREE_TIER_GATED_SKILLS_PER_GROUP`개까지만
     관련도 순서의 앞에서 남긴다 (domain/analysis/skillTierCap.ts의 gatedSkillCapForTier). always_on은 상한이 없고,
     member·pro는 상한이 없다. 차트 없는 프롬프트(펀더멘털·재무·뉴스·뉴스 다이제스트)와 의회 거래 프롬프트도 같은 선택(`selectSkills`, 게이트 포함)과 상한을
@@ -1895,7 +1896,7 @@ skill의 `indicators` 필드는 **해당 skill이 분석에 필요로 하는 인
 
 ```typescript
 // 예시 (향후 최적화 용도)
-// confidenceWeight는 표시 라벨용이며 포함 여부를 결정하지 않는다
+// confidenceWeight에는 하한 필터가 없다 (표시 라벨, 관련도가 같은 gated 스킬의 순서)
 const requiredIndicators = new Set(allSkills.flatMap(s => s.indicators));
 
 // requiredIndicators에 없는 인디케이터는 계산 생략 가능

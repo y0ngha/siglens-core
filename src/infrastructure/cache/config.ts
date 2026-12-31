@@ -740,13 +740,14 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * fundamental keys also carry an optional `skillFingerprint` segment (see
  * {@link buildAnalysisCacheKey} / `hashSkillCatalog`). That fingerprint folds the
  * *entire loaded catalog's* selection metadata (every skill's
- * `name`/`gating`/`tokenCost`), so editing the frontmatter of ANY single skill
+ * `name`/`gating`/`tokenCost`/`computedCard`/`confidenceWeight`), so editing one of
+ * those frontmatter fields on ANY single skill
  * changes the fingerprint and therefore busts the chart + fundamental cache for
  * EVERY symbol and timeframe at once — opening a cold-cache window (a burst of
- * regeneration / LLM cost) after any skill edit until the cache re-warms. This is
+ * regeneration / LLM cost) after an edit to any of those fields until the cache re-warms. This is
  * a separate invalidation axis from this `PROMPT_TEMPLATE_VERSION` string: bump
  * this lever for prompt-template wording changes; the skill-fingerprint axis
- * moves automatically on any skill-frontmatter edit. Stage skill edits with that
+ * moves automatically on an edit to any of those fields. Stage skill edits with that
  * fleet-wide cold-cache cost in mind.
  *
  * @remarks
@@ -1460,9 +1461,16 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * `freshMarketEvents` are rendered and never in the key: a hit returns the analysis with the
  * news it was written with.
  *
+ * `p41` — order of the gated skills (#524). Skills with the same trigger score are ordered by
+ * `confidenceWeight` (higher first) and only then by name. The skill sections of every tier can
+ * change order, and a free prompt can carry a different skill where the per-group cap cuts a tie.
+ * `hashSkillCatalog` now reads the weight, so the fundamental, financials and congress keys move
+ * once too although only the technical catalog has gated skills. The peek key holds no catalog
+ * fingerprint, so this version is what moves it.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p40' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p41' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest
@@ -2112,9 +2120,14 @@ export function buildFundamentalCacheKey(
  * no longer pulled toward 0. The key has no input hash, so every entry is
  * bumped.
  *
+ * **`p12`** — earnings quality is read only against a profit (#524). With net income at or below
+ * zero the quality axis prints neither 이익의 질 signal, and its score (with the composite) no
+ * longer carries their ±20. The bytes of a profitable company are unchanged; the key has no input
+ * hash, so every entry is bumped.
+ *
  * @internal
  */
-export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p11' as const;
+export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p12' as const;
 
 /**
  * Build the Redis key for a cached financials (multi-year statement) analysis result.
@@ -2729,7 +2742,11 @@ export function buildNewsCacheKey(
  *
  * How an axis input is printed may change without a bump when only inputs that differ in the
  * hash are affected: the whole `financialsScorecard` is hashed, so an axis marked
- * `insufficientData` already gets its own key.
+ * `insufficientData` already gets its own key. The peek pointer carries no input hash, so after
+ * such a change it can return the earlier text until a new run overwrites it or its TTL ends
+ * (one day). That was accepted when the earnings-quality reading stopped applying to companies
+ * with a loss (see {@link FINANCIALS_PROMPT_TEMPLATE_VERSION} `p12`): a bump here would have
+ * emptied the overall cache of every symbol for a change that touches only those companies.
  *
  * @internal
  */
