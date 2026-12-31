@@ -21,6 +21,15 @@ import { TEST_AGENT_TOOL_SET } from '@/__tests__/fixtures/agentToolSet';
  * - 2026-12-30: the US session rule (데이장, 프리장, 정규장 and 애프터장 hours come
  *   from the Now note, a day-market price only from a labelled tool result;
  *   measured 34,190 chars).
+ * - 2026-12-31: the answer-shape rewrite; budget unchanged, measured 34,160
+ *   chars. Removed: the six-step report shape and its finished Korean example
+ *   sentences, the source line and its per-locale examples, the
+ *   not-a-guarantee line on every read, the rule that keeps a conversation at
+ *   the Detailed level, the summary-line wording rules and the fixed follow-up
+ *   examples. Added: one shape per kind of question, corrections of the
+ *   request, no opening refusal, no self-made bar totals, checked comparisons,
+ *   the day-market data and chart-hours facts, and the exception that names an
+ *   analysis-screen label the user asks about.
  */
 const FRAME_CHAR_BUDGET = 34_500;
 const FLOOR_SLACK = 2_000;

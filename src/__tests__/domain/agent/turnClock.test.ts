@@ -298,7 +298,7 @@ describe('formatMarketLine — overnight session (from 2026-12-06 21:00 ET)', ()
             extendedHours: true,
         });
     const OVERNIGHT =
-        'overnight session (SIGLENS charts cover only 04:00–20:00 ET; overnight trades do not set the official close)';
+        'overnight session (not shown on SIGLENS charts, and its trades do not set the official close)';
     const PAUSE =
         'daily exchange pause (exchange overnight session from 21:00 ET)';
     const CLOSED_BEFORE = 'closed (exchange overnight session from 21:00 ET)';
