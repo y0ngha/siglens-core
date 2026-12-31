@@ -463,3 +463,82 @@ ${withDigest('Second body')}`;
         expect(skills[0].confidenceWeight).toBe(0.9);
     });
 });
+
+describe('FileSkillsLoader gating.timeframes', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockReaddir.mockResolvedValue([makeDirent('scoped.md')]);
+    });
+
+    /** `line` is inserted right after `gating:`, at the block's own indentation. */
+    const withTimeframes = (frontmatter: string, line: string): string =>
+        frontmatter.replace('gating:\n', `gating:\n  ${line}\n`);
+    const loadOne = async (raw: string) => {
+        mockReadFile.mockResolvedValue(raw);
+        const skills = await new FileSkillsLoader().loadSkills();
+        expect(skills).toHaveLength(1);
+        return skills[0];
+    };
+
+    it.each([
+        ['always_on', alwaysOnFrontmatter],
+        ['event', eventGatedFrontmatter],
+        ['state', stateGatedFrontmatter],
+    ])(
+        'maps the allowlist onto a %s block and keeps the rest',
+        async (_, raw) => {
+            const plain = await loadOne(raw);
+            const scoped = await loadOne(
+                withTimeframes(raw, 'timeframes: [1Day, 1Week]')
+            );
+            expect(plain.gating).toBeDefined();
+            expect(plain.gating).not.toHaveProperty('timeframes');
+            expect(scoped.gating).toEqual({
+                ...plain.gating,
+                timeframes: ['1Day', '1Week'],
+            });
+        }
+    );
+
+    it('normalizes order and duplicates, so the fingerprint ignores how it was written', async () => {
+        const scoped = await loadOne(
+            withTimeframes(
+                alwaysOnFrontmatter,
+                'timeframes: [1Week, 1Day, 1Week]'
+            )
+        );
+        expect(scoped.gating?.timeframes).toEqual(['1Day', '1Week']);
+    });
+
+    it.each([
+        ['an empty list', 'timeframes: []'],
+        ['an unknown name', 'timeframes: [1Day, 1Month]'],
+        ['a wrong letter case', 'timeframes: [1day]'],
+        ['a scalar', 'timeframes: 1Day'],
+        ['no value', 'timeframes:'],
+    ])(
+        'on %s drops only the field and keeps the rest of the catalog',
+        async (_, line) => {
+            mockReaddir.mockResolvedValue([
+                makeDirent('bad.md'),
+                makeDirent('good.md'),
+            ]);
+            mockReadFile.mockImplementation((path: string) =>
+                Promise.resolve(
+                    path.endsWith('bad.md')
+                        ? withTimeframes(eventGatedFrontmatter, line)
+                        : alwaysOnFrontmatter
+                )
+            );
+            const skills = await new FileSkillsLoader().loadSkills();
+            expect(skills.map(s => s.gating)).toEqual([
+                {
+                    tier: 'gated',
+                    signalKind: 'event',
+                    triggers: ['rsi_oversold', 'rsi_overbought'],
+                },
+                { tier: 'always_on' },
+            ]);
+        }
+    );
+});

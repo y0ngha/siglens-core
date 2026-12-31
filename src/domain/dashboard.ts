@@ -11,6 +11,7 @@ import type {
     MarketQuote,
     SectorStock,
     StockSignalResult,
+    Timeframe,
 } from '@/domain/types';
 
 const FIFTEEN_MIN_BUCKET = 15;
@@ -99,6 +100,9 @@ export function lookbackIsoFromNow(
  * @param bars - OHLCV bars sorted oldest-first.
  * @param quote - Optional live quote; `null` falls back to bar-derived
  *   price and change.
+ * @param timeframe - Optional timeframe of `bars`, handed to {@link detectSignals}: on an
+ *   intraday one, support / resistance proximity is measured in ATR. Omitted, `bars` are
+ *   read as daily.
  * @returns A `StockSignalResult` ready for the dashboard, or `null` to skip.
  *
  * @see getSectorSignals
@@ -106,14 +110,15 @@ export function lookbackIsoFromNow(
 export function computeStockSignalResult(
     stock: SectorStock,
     bars: Bar[],
-    quote: MarketQuote | null
+    quote: MarketQuote | null,
+    timeframe?: Timeframe
 ): StockSignalResult | null {
     if (bars.length < MIN_BARS_FOR_PERCENT_CHANGE) return null;
     const last = bars[bars.length - 1];
     const prev = bars[bars.length - 2];
 
     const indicators = calculateIndicators(bars);
-    const signals = detectSignals(bars, indicators);
+    const signals = detectSignals(bars, indicators, { timeframe });
     if (signals.length === 0) return null;
 
     const trend = classifyTrend(bars, indicators);

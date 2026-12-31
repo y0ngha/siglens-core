@@ -989,17 +989,31 @@ export interface SkillStatePredicate {
  *   present in the detected signals/candles.
  * - `tier: 'gated'`, `signalKind: 'state'` — injected when `state` evaluates
  *   notable for the current chart.
+ *
+ * Every variant may carry `timeframes`, an allowlist of the analyzed bars'
+ * timeframe: on any other timeframe the skill is not injected, `always_on`
+ * included. Absent means every timeframe. Prompts without a chart (news,
+ * fundamental, congress) ignore it. The loader drops the field when its value is
+ * empty or names an unknown timeframe.
  */
 export type SkillGating =
-    | { readonly tier: 'always_on' }
+    | {
+          readonly tier: 'always_on';
+          /** Timeframes the skill applies to; absent = all. */
+          readonly timeframes?: readonly Timeframe[];
+      }
     | {
           readonly tier: 'gated';
+          /** Timeframes the skill applies to; absent = all. */
+          readonly timeframes?: readonly Timeframe[];
           readonly signalKind: 'event';
           /** Event path: `detectSignals` signal names that load this skill. */
           readonly triggers: readonly string[];
       }
     | {
           readonly tier: 'gated';
+          /** Timeframes the skill applies to; absent = all. */
+          readonly timeframes?: readonly Timeframe[];
           readonly signalKind: 'state';
           /** State path: textbook predicate that loads this skill when notable. */
           readonly state: SkillStatePredicate;
@@ -1024,8 +1038,15 @@ export interface SkillSelectionContext {
      * newly lit and a card keeps detection order.
      */
     newSignalTypes?: readonly string[];
-    /** Timeframe of the analyzed bars; drives TF-aware thresholds. */
+    /** Timeframe of the analyzed bars; drives TF-aware thresholds and `gating.timeframes`. */
     timeframe: Timeframe;
+    /**
+     * Direction of the Elder-Ray EMA (`ELDER_RAY_PERIOD`) from the previous bar to the last
+     * one: the trend Elder's setups require. `IndicatorResult` carries only the two powers, so
+     * the builder reads it from the bars. Omitted or `null` (fewer bars than the EMA needs, a
+     * chartless context), no Elder-Ray setup is recognised.
+     */
+    elderRayEmaDirection?: 'rising' | 'falling' | 'flat' | null;
     /**
      * Candle pattern names the prompt prints under `## Detected Candle Patterns
      * (computed)` (the latest multi-bar and latest single-bar entry), not every
@@ -1157,6 +1178,29 @@ export interface HigherTimeframeReading {
     readonly bars: number;
     /** Analysed chart's trend against the higher one; `null` when either is not measurable. */
     readonly alignment: TrendAlignment | null;
+    /**
+     * The hourly picture between the chart and the daily series, on `5Min`, `15Min` and `30Min`
+     * charts analysed with a session schedule. Absent on every other timeframe, without a
+     * schedule and on results stored before the field existed. It needs only the chart's own bars:
+     * when the daily fetch failed it is still present, on a reading whose `bars` is 0 and whose
+     * daily figures are `null`.
+     */
+    readonly hourly?: HourlyTimeframeReading;
+}
+
+/**
+ * The trend rule and RSI(14) on hourly bars built from the analysed chart's own bars, counted
+ * from each session's open. See {@link HigherTimeframeReading.hourly}.
+ */
+export interface HourlyTimeframeReading {
+    /** `null` = not measurable (too few hourly bars, no usable ATR), which is not `neutral`. */
+    readonly trend: Trend | null;
+    /** EMA20's move over 20 hourly bars in ATR(14), 2 dp; `null` with `trend`. */
+    readonly slopeAtr: number | null;
+    /** RSI(14) on the hourly closes, 1 dp; `null` when not computable. */
+    readonly rsi14: number | null;
+    /** Hourly bars the reading was computed on; the last one can cover less than an hour. */
+    readonly bars: number;
 }
 
 /** Sessions over which {@link MarketBackdropReading} compares the symbol with its benchmark. */
@@ -1429,6 +1473,7 @@ export interface IndicatorCardStates {
     buy_sell_volume: 'buy_dominant' | 'sell_dominant';
     macd_v: 'high_positive' | 'high_negative';
     force_index: 'turned_positive' | 'turned_negative';
+    /** `both` is only on stored cards: a setup now needs its own EMA direction, so two cannot hold at once. */
     elder_ray: 'bear_power_rising' | 'bull_power_falling' | 'both';
     elder_impulse: 'green' | 'red' | 'blue';
     chandelier: 'flipped_long' | 'flipped_short';
@@ -2743,7 +2788,8 @@ export interface TechnicalAssembledPrompt extends AssembledPrompt {
     trend: AnalysisTrendReading | null;
     /**
      * The reading this prompt printed in `### Higher Timeframe (computed)`, or `null` when no
-     * higher-timeframe series was supplied (the block is then absent). A reading with a `null`
+     * higher-timeframe series was supplied (the block is then absent, unless the chart has an
+     * hourly reading to carry: the daily half is then not measurable). A reading with a `null`
      * trend is the printed "Not measurable" form. Returned so the caller attaches the printed
      * values, from one computation.
      */

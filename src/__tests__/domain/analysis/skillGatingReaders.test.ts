@@ -17,7 +17,7 @@ import {
     EMPTY_INDICATOR_RESULT,
     HURST_RANDOM_WALK,
     MACDV_OVERBOUGHT,
-    REGRESSION_R2_SIGNIFICANT,
+    REGRESSION_R2_STRAIGHT_LINE,
     STOCHASTIC_OVERBOUGHT_LEVEL,
     STOCHASTIC_OVERSOLD_LEVEL,
     VR_RANDOM_WALK,
@@ -114,7 +114,8 @@ describe('isStateNotable is the reader finding a state', () => {
         expectEquivalent(
             predicate('hurst'),
             ctxOf({ hurst: [v] }),
-            Math.abs(v - HURST_RANDOM_WALK) >= HURST_DECISIVE_MARGIN
+            v >= HURST_RANDOM_WALK + HURST_DECISIVE_MARGIN ||
+                v <= HURST_RANDOM_WALK - HURST_DECISIVE_MARGIN
         );
     });
 
@@ -122,7 +123,8 @@ describe('isStateNotable is the reader finding a state', () => {
         expectEquivalent(
             predicate('varianceRatio'),
             ctxOf({ varianceRatio: [v] }),
-            Math.abs(v - VR_RANDOM_WALK) >= VR_DECISIVE_MARGIN
+            v >= VR_RANDOM_WALK + VR_DECISIVE_MARGIN ||
+                v <= VR_RANDOM_WALK - VR_DECISIVE_MARGIN
         );
     });
 
@@ -130,7 +132,7 @@ describe('isStateNotable is the reader finding a state', () => {
         expectEquivalent(
             predicate('regression'),
             ctxOf({ regression: [{ slope: 1, r2 }] }),
-            r2 >= REGRESSION_R2_SIGNIFICANT
+            r2 >= REGRESSION_R2_STRAIGHT_LINE
         );
     });
 
@@ -149,10 +151,7 @@ describe('isStateNotable is the reader finding a state', () => {
         'bollinger price %s on bands 90..110',
         price => {
             const pctB = (price - 90) / 20;
-            const { hi, lo } = BOLLINGER_PCTB_BY_TF['1Day'] ?? {
-                hi: 0.98,
-                lo: 0.02,
-            };
+            const { hi, lo } = BOLLINGER_PCTB_BY_TF['1Day'];
             expectEquivalent(
                 predicate('bollinger', 'pctB'),
                 ctxOf(
@@ -310,21 +309,21 @@ describe('the band, VWAP and Bollinger gates decide on the figures the prompt pr
 
     it('regression: the R² and slope of the last bar that has a slope, the bar the regime line prints', () => {
         const series = [
-            { slope: -1, r2: 0.6 },
+            { slope: -1, r2: 0.9 },
             { slope: null, r2: 0.1 },
         ];
         expect(readRegressionLevel(ctxOf({ regression: series }))).toEqual({
             state: 'strong_fit_down',
-            raw: { r2: 0.6 },
+            raw: { r2: 0.9 },
         });
         expect(
             readRegressionLevel(
                 ctxOf(
-                    { regression: [{ slope: 1, r2: 0.2951 }] },
+                    { regression: [{ slope: 1, r2: 0.7951 }] },
                     { print: KRX }
                 )
             )?.raw.r2
-        ).toBe(0.3);
+        ).toBe(0.8);
     });
 
     it('vwap: the price and the ATR are compared as printed', () => {

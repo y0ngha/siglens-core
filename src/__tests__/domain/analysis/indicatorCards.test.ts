@@ -11,6 +11,7 @@ import { INDICATOR_CARD_KINDS } from '@/domain/analysis/computedCardKinds';
 import { ADX_WEAK_THRESHOLD } from '@/domain/analysis/indicatorState';
 import {
     HURST_DECISIVE_MARGIN,
+    readRegimeAgreement,
     VR_DECISIVE_MARGIN,
 } from '@/domain/analysis/skillGatingPredicates';
 import { ADX_TRENDING_THRESHOLD } from '@/domain/analysis/marketReferenceConstants';
@@ -24,7 +25,7 @@ import {
     EMPTY_INDICATOR_RESULT,
     HURST_RANDOM_WALK,
     MACDV_OVERBOUGHT,
-    REGRESSION_R2_SIGNIFICANT,
+    REGRESSION_R2_STRAIGHT_LINE,
     VR_RANDOM_WALK,
 } from '@/domain/indicators/constants';
 import type {
@@ -994,8 +995,12 @@ describe('state cards', () => {
         expect(at(5, 3)).toBeUndefined();
     });
 
-    it('elder_ray: each turn on its own and both together', () => {
-        const at = (prev: [number, number], cur: [number, number]) =>
+    it('elder_ray: each turn, only with the EMA direction its setup needs', () => {
+        const at = (
+            prev: [number, number],
+            cur: [number, number],
+            elderRayEmaDirection: SkillSelectionContext['elderRayEmaDirection']
+        ) =>
             stateReading(
                 'elder_ray',
                 'elderRay',
@@ -1004,15 +1009,20 @@ describe('state cards', () => {
                         { bullPower: prev[0], bearPower: prev[1] },
                         { bullPower: cur[0], bearPower: cur[1] },
                     ],
-                })
+                }),
+                { elderRayEmaDirection }
             );
-        expect(at([-1, -3], [-1, -2])).toMatchObject({
+        expect(at([-1, -3], [-1, -2], 'rising')).toMatchObject({
             state: 'bear_power_rising',
             values: { bullPower: -1, bearPower: -2 },
         });
-        expect(at([3, 3], [2, 3])?.state).toBe('bull_power_falling');
-        expect(at([3, -3], [2, -2])?.state).toBe('both');
-        expect(at([1, 1], [2, 2])).toBeUndefined();
+        expect(at([3, 3], [2, 3], 'falling')?.state).toBe('bull_power_falling');
+        // Both powers turn: the EMA direction decides which setup it is.
+        expect(at([3, -3], [2, -2], 'rising')?.state).toBe('bear_power_rising');
+        expect(at([3, -3], [2, -2], 'falling')?.state).toBe(
+            'bull_power_falling'
+        );
+        expect(at([1, 1], [2, 2], 'rising')).toBeUndefined();
     });
 
     it.each([
@@ -1082,7 +1092,7 @@ describe('state cards', () => {
             hurst(HURST_RANDOM_WALK + HURST_DECISIVE_MARGIN + 0.01)
         ).toMatchObject({
             state: 'trending',
-            values: { hurst: 0.61 },
+            values: { hurst: 0.81 },
         });
         expect(
             hurst(HURST_RANDOM_WALK - HURST_DECISIVE_MARGIN - 0.01)?.state
@@ -1111,12 +1121,12 @@ describe('state cards', () => {
                 'regression',
                 ind({ regression: [{ slope, r2 }] })
             );
-        expect(at(REGRESSION_R2_SIGNIFICANT, 0.5)).toMatchObject({
+        expect(at(REGRESSION_R2_STRAIGHT_LINE, 0.5)).toMatchObject({
             state: 'strong_fit_up',
-            values: { r2: 0.3 },
+            values: { r2: 0.8 },
         });
         expect(at(0.8, -0.5)?.state).toBe('strong_fit_down');
-        expect(at(REGRESSION_R2_SIGNIFICANT - 0.01, 1)).toBeUndefined();
+        expect(at(REGRESSION_R2_STRAIGHT_LINE - 0.01, 1)).toBeUndefined();
     });
 
     it('yang_zhang and ewma: the per-bar sigma in percent, in a regime extreme of the 20-bar mean', () => {
@@ -1379,4 +1389,50 @@ describe('buildIndicatorCards', () => {
             )
         ).toMatchObject({ values: { rsi: Number(printed) } });
     });
+});
+
+describe('a Hurst or Variance Ratio card beside the regime line', () => {
+    const lineOf = (
+        kind: 'hurst' | 'variance_ratio',
+        feature: 'hurst' | 'varianceRatio',
+        value: number
+    ): string => {
+        const read = stateReading(kind, feature, ind({ [feature]: [value] }));
+        if (read === undefined) throw new Error('the gate did not fire');
+        return describeIndicatorReading('Guide', read);
+    };
+
+    it.each([
+        // Each partner value leaves the chart without a named regime.
+        ['hurst', 'hurst', 0.85, 1.1, 'trending', 'hurst 0.85'],
+        ['hurst', 'hurst', 0.2, 1.3, 'mean-reverting', 'hurst 0.2'],
+        [
+            'variance_ratio',
+            'varianceRatio',
+            1.3,
+            0.5,
+            'trending',
+            'varianceRatio 1.3',
+        ],
+        [
+            'variance_ratio',
+            'varianceRatio',
+            0.7,
+            0.6,
+            'mean-reverting',
+            'varianceRatio 0.7',
+        ],
+    ] as const)(
+        '%s (%s) %s with the other estimate at %s: describes one estimate, not a regime',
+        (kind, feature, value, other, side, values) => {
+            const agreement =
+                kind === 'hurst'
+                    ? readRegimeAgreement(value, other)
+                    : readRegimeAgreement(other, value);
+            expect(agreement.regime).toBeNull();
+            expect(lineOf(kind, feature, value)).toBe(
+                `Guide: this estimate alone leans ${side}. Values: ${values}.`
+            );
+        }
+    );
 });

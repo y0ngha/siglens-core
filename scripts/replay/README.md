@@ -485,7 +485,9 @@ npx tsx scripts/replay/analysisFieldsEval.ts --mode output --set <set-dir> --ski
   the before run as their floor, else `--noise-pp`. A `--repeat` run whose `skillsSha256`
   differs from the before run is accepted only when every prompt hash matches. D7 reads the
   before run's per-card trends against the rule of the skill's kind (`computed_card` tag,
-  else the core-0 baseline names) on its stored prompt lines; a skill with at least 30
+  else the core-0 baseline names) on its stored prompt lines. The card readers refuse a prompt older
+  than template version `p40` (exit 2, nothing written): its regime, R² and Elder-Ray lines follow
+  other rules, so evaluate such a run from a checkout of the core version that made it. A skill with at least 30
   readings and more than 5% opposite maps to `neutral` before the live run (applied, in core
   and in the instrument's `NEUTRAL_AFTER_D7`, to stochastic, stoch_rsi, williams_r, bollinger,
   macd_v, elder_ray and chandelier after the member run `2026-11-22-wp15-c2-after2`). A tagged kind
@@ -680,7 +682,7 @@ How the gates are built (TE-16):
   session total is unknown: this includes a short stored month), a prompt whose block cannot be
   found or has a line the readers do not know, a missing baseline row. It exits 2.
 - W1 checks the printed rows (the last 26 weeks) and the figures that depend on the whole weekly
-  series in `## Long-term Context`: the bar count, the period high and low with their bar dates and
+  series in `## Loaded Window`: the bar count, the window high and low with their bar dates and
   the first-to-last return. A Korean price must equal the instrument's own tick-rounded value
   exactly, not lie within a tick of it.
 - The prompt forms the readers expect are the design's registered text (WP-19 §3.4, §4.4;

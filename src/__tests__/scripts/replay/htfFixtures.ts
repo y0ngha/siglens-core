@@ -57,10 +57,10 @@ export function weeklyRowsSection(data: HtfCaseData): string {
     const low = Math.min(...all.map(w => w.low));
     const first = all[0];
     const last = all[all.length - 1];
-    const longTerm = [
-        `## Long-term Context (${all.length} bars total)`,
-        `- Period High: ${quoted(symbol, high)} (${dateOf(all.findLast(w => w.high === high)?.time ?? 0)} 00:00)`,
-        `- Period Low: ${quoted(symbol, low)} (${dateOf(all.findLast(w => w.low === low)?.time ?? 0)} 00:00)`,
+    const loadedWindow = [
+        `## Loaded Window (${all.length} bars, ≈ 5 years)`,
+        `- Window High: ${quoted(symbol, high)} (${dateOf(all.findLast(w => w.high === high)?.time ?? 0)} 00:00)`,
+        `- Window Low: ${quoted(symbol, low)} (${dateOf(all.findLast(w => w.low === low)?.time ?? 0)} 00:00)`,
         `- Price Range: ${quoted(symbol, high)} ~ ${quoted(symbol, low)}`,
         `- Period Return: ${fixed(((last.close - first.close) / first.close) * 100)}%`,
     ].join('\n');
@@ -75,7 +75,7 @@ export function weeklyRowsSection(data: HtfCaseData): string {
             return `[ts:${w.time}] ${dateOf(w.time)} 00:00 | O:${quoted(symbol, w.open)} H:${quoted(symbol, w.high)} L:${quoted(symbol, w.low)} C:${quoted(symbol, w.close)} V:${grouped(w.volume)} [음봉]${tag}`;
         }),
     ].join('\n');
-    return `${longTerm}\n\n${rows}`;
+    return `${loadedWindow}\n\n${rows}`;
 }
 
 /** The `### Higher Timeframe` block a correct core prints for `timeframe` (`1Day` or `1Week`). */

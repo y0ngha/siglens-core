@@ -1,4 +1,4 @@
-import type { Bar, IndicatorResult, Signal } from '@/domain/types';
+import type { Bar, IndicatorResult, Signal, Timeframe } from '@/domain/types';
 import {
     detectBollingerLowerBounce,
     detectBollingerPercentBOverbought,
@@ -48,7 +48,11 @@ import {
 
 export { classifyTrend } from '@/domain/signals/trend';
 
-type Detector = (bars: Bar[], indicators: IndicatorResult) => Signal | null;
+type Detector = (
+    bars: Bar[],
+    indicators: IndicatorResult,
+    timeframe?: Timeframe
+) => Signal | null;
 
 const DETECTORS: readonly Detector[] = [
     detectRsiOversold,
@@ -112,6 +116,10 @@ const DETECTORS: readonly Detector[] = [
  *
  * @param bars - OHLCV bars sorted oldest-first.
  * @param indicators - Indicator suite produced by {@link calculateIndicators}.
+ * @param options - Optional. `timeframe`: the timeframe of `bars`. On an intraday
+ *   one, support / resistance proximity means within 0.5 ATR(14) of the moving
+ *   average; on `1Day` and `1Week`, or when omitted, within 2% of it. No other
+ *   detector reads it, so pass it whenever the bars are intraday.
  * @returns A read-only array of detected signals; empty when no detectors fire.
  *
  * @example
@@ -125,10 +133,11 @@ const DETECTORS: readonly Detector[] = [
  */
 export function detectSignals(
     bars: Bar[],
-    indicators: IndicatorResult
+    indicators: IndicatorResult,
+    options?: { timeframe?: Timeframe }
 ): readonly Signal[] {
     if (bars.length === 0) return [];
-    return DETECTORS.map(d => d(bars, indicators)).filter(
+    return DETECTORS.map(d => d(bars, indicators, options?.timeframe)).filter(
         (s): s is Signal => s !== null
     );
 }

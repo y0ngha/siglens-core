@@ -9,7 +9,7 @@ import {
     CRSI_OVERSOLD,
     HURST_RANDOM_WALK,
     MACDV_OVERBOUGHT,
-    REGRESSION_R2_SIGNIFICANT,
+    REGRESSION_R2_STRAIGHT_LINE,
     STOCHASTIC_OVERBOUGHT_LEVEL,
     STOCHASTIC_OVERSOLD_LEVEL,
     VR_RANDOM_WALK,
@@ -46,15 +46,17 @@ interface PctBBounds {
  *
  * Bollinger %B is stricter on higher timeframes: an extreme reading on a daily
  * chart is more meaningful, so it demands a tighter bound than a 15-minute one.
+ * The bounds tighten with every step up to `1Day`; `1Week` equals `1Day`.
  */
-export const BOLLINGER_PCTB_BY_TF: Partial<Record<Timeframe, PctBBounds>> = {
-    '1Day': { hi: 0.98, lo: 0.02 },
-    '1Hour': { hi: 0.95, lo: 0.05 },
+export const BOLLINGER_PCTB_BY_TF: Readonly<Record<Timeframe, PctBBounds>> = {
+    '5Min': { hi: 0.9, lo: 0.1 },
     '15Min': { hi: 0.92, lo: 0.08 },
+    '30Min': { hi: 0.93, lo: 0.07 },
+    '1Hour': { hi: 0.95, lo: 0.05 },
+    '4Hour': { hi: 0.97, lo: 0.03 },
+    '1Day': { hi: 0.98, lo: 0.02 },
+    '1Week': { hi: 0.98, lo: 0.02 },
 };
-
-/** Fallback %B bounds for timeframes without an explicit entry (daily-strict). */
-const BOLLINGER_PCTB_DEFAULT: PctBBounds = { hi: 0.98, lo: 0.02 };
 
 /** Keltner: price within this many ATRs of a band counts as "at the band". */
 const KELTNER_BAND_PROXIMITY_ATR = 0.5;
@@ -86,31 +88,47 @@ const BUY_SELL_RATIO_BEARISH = 0.35;
 const CHANDELIER_FLIP_LOOKBACK = 3;
 
 /**
- * @internal Hurst is decisive only when it clears |H − 0.5| ≥ this margin — i.e.
- * far enough from the random-walk midpoint to lean trend-following (>0.5) or
- * mean-reversion (<0.5). Inside the margin the read is low-confidence noise, so
- * the skill stays dormant. Exported so boundary tests reference the exact
+ * @internal Hurst is decisive only at |H − {@link HURST_RANDOM_WALK}| ≥ this
+ * margin; inside it the read is within the noise of a random walk and the skill
+ * stays dormant. Calibrated on simulated random walks: 12.3% of them clear it
+ * (n = 20,000, seed 20261231; `regimeNullCalibration.test.ts` holds the rate).
+ * The prompt's `- Regime:` line reads only the side of the centre, not this margin
+ * ({@link readRegimeAgreement}). Exported so boundary tests reference the exact
  * threshold instead of re-hardcoding it.
  */
-export const HURST_DECISIVE_MARGIN = 0.1;
+export const HURST_DECISIVE_MARGIN = 0.25;
 
 /**
  * @internal Variance Ratio is decisive only when |VR − 1| ≥ this margin (VR ≈ 1
  * = random walk; >1 trending, <1 mean-reverting). A fixed margin is a
  * simplification of the q-/sample-dependent robust Z* test (Lo & MacKinlay
- * 1988); it is a gating heuristic, not a significance claim. Exported so
+ * 1988); it is a gating heuristic, not a significance claim. 12.2% of simulated
+ * random walks clear it, and 6.5% clear it with Hurst on the same side of its
+ * centre, which is when the `- Regime:` line names a regime (n = 20,000, seed
+ * 20261231; `regimeNullCalibration.test.ts` holds both rates). Exported so
  * boundary tests reference the exact threshold.
  */
 export const VR_DECISIVE_MARGIN = 0.2;
 
 /**
- * Volatility-regime window + multipliers shared by Yang-Zhang and EWMA. A latest
- * read ≥ HIGH×mean (expansion / risk-on) or ≤ LOW×mean (compression / squeeze)
- * over the trailing window is notable; in between is an unremarkable regime.
+ * Volatility-regime window + multipliers. A latest read ≥ HIGH×mean (expansion /
+ * risk-on) or ≤ LOW×mean (compression / squeeze) over the trailing window is
+ * notable; in between is an unremarkable regime. The window and HIGH are shared by
+ * Yang-Zhang and EWMA; EWMA has its own LOW ({@link EWMA_VOL_REGIME_LOW_MULT}).
  */
 const VOL_REGIME_WINDOW = 20;
 const VOL_REGIME_HIGH_MULT = 1.5;
 const VOL_REGIME_LOW_MULT = 0.5;
+
+/**
+ * @internal LOW multiplier of the EWMA gate. EWMA σ can shrink by at most √λ per bar
+ * (σ²ₜ = λσ²ₜ₋₁ + (1−λ)r² ≥ λσ²ₜ₋₁), so k bars ago it was at most σₜ·λ^(−k/2), and with
+ * λ = 0.94 the ratio of the latest σ to its 20-bar mean never falls below
+ * 20 / Σₖ₌₀..₁₉ 0.94^(−k/2) = 0.734. The shared 0.5 is therefore unreachable. 0.85 sits
+ * between that floor and 1: bars whose moves drop to half their former size reach it (the ratio
+ * bottoms near 0.83 about 15 bars in), a drop to 60% does not. Exported for the reachability test.
+ */
+export const EWMA_VOL_REGIME_LOW_MULT = 0.85;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -164,11 +182,14 @@ const recentFiniteMean = (
 
 /**
  * The regime a volatility series is in when its latest finite read sits in the top (≥
- * HIGH×mean) or bottom (≤ LOW×mean) of its recent window — a vol-regime extreme — else `null`.
- * Shared by Yang-Zhang and EWMA. Null-safe: `null` when the latest read or the window mean is
- * missing/degenerate.
+ * HIGH×mean) or bottom (≤ `lowMult`×mean) of its recent window — a vol-regime extreme — else
+ * `null`. Shared by Yang-Zhang and EWMA. Null-safe: `null` when the latest read or the window
+ * mean is missing/degenerate.
  */
-const volRegimeOf = (series: (number | null)[]): VolRegimeRead | null => {
+const volRegimeOf = (
+    series: (number | null)[],
+    lowMult: number
+): VolRegimeRead | null => {
     const latest = lastNumber(series);
     if (!isFiniteNumber(latest)) return null;
     const mean = recentFiniteMean(series, VOL_REGIME_WINDOW);
@@ -176,7 +197,7 @@ const volRegimeOf = (series: (number | null)[]): VolRegimeRead | null => {
     if (latest >= mean * VOL_REGIME_HIGH_MULT) {
         return { latest, state: 'high_volatility' };
     }
-    return latest <= mean * VOL_REGIME_LOW_MULT
+    return latest <= mean * lowMult
         ? { latest, state: 'low_volatility' }
         : null;
 };
@@ -220,8 +241,7 @@ export const readBollingerPctB = (
     'pctB' | 'upper' | 'lower'
 > | null => {
     const band = lastOf(ctx.indicators.bollinger);
-    const bounds =
-        BOLLINGER_PCTB_BY_TF[ctx.timeframe] ?? BOLLINGER_PCTB_DEFAULT;
+    const bounds = BOLLINGER_PCTB_BY_TF[ctx.timeframe];
     const [hi, lo] = [p.hi ?? bounds.hi, p.lo ?? bounds.lo];
     // The engine's own %B is the figure the prompt prints (`## Pro-Indicator Agreement`), so the
     // state is decided on it, as printed (DOM-8). Recomputing %B from band edges the prompt
@@ -454,9 +474,11 @@ export const readForceIndexLevel = (
 };
 
 /**
- * Elder-Ray: notable on Elder's two core turn conditions vs the previous bar —
- * bear power negative but rising (best-buy setup) OR bull power positive but
- * falling (selling pressure entering a rally). Null on missing / insufficient bars.
+ * Elder-Ray: notable on Elder's two setups vs the previous bar, each only with
+ * the trend it requires — bear power negative but rising while the EMA rises
+ * (buy setup), or bull power positive but falling while the EMA falls (sell
+ * setup). The EMA cannot do both, so at most one holds. Null on missing /
+ * insufficient bars or an unknown EMA direction.
  */
 export const readElderRayLevel = (
     ctx: SkillSelectionContext
@@ -472,23 +494,20 @@ export const readElderRayLevel = (
     if (!prev || !cur) return null;
 
     const bearTurningUp =
+        ctx.elderRayEmaDirection === 'rising' &&
         isFiniteNumber(prev.bearPower) &&
         isFiniteNumber(cur.bearPower) &&
         cur.bearPower < 0 &&
         cur.bearPower > prev.bearPower;
     const bullTurningDown =
+        ctx.elderRayEmaDirection === 'falling' &&
         isFiniteNumber(prev.bullPower) &&
         isFiniteNumber(cur.bullPower) &&
         cur.bullPower > 0 &&
         cur.bullPower < prev.bullPower;
     if (!bearTurningUp && !bullTurningDown) return null;
     return {
-        state:
-            bearTurningUp && bullTurningDown
-                ? 'both'
-                : bearTurningUp
-                  ? 'bear_power_rising'
-                  : 'bull_power_falling',
+        state: bearTurningUp ? 'bear_power_rising' : 'bull_power_falling',
         raw: { bullPower: cur.bullPower, bearPower: cur.bearPower },
     };
 };
@@ -543,17 +562,71 @@ export const readChandelierLevel = (
     return null;
 };
 
-/** Hurst: notable when |H − 0.5| clears the decisive margin (off random walk). */
+/**
+ * @internal The regime side a Hurst or Variance Ratio read is on, or `null` inside the noise
+ * margin around its random-walk centre (a read exactly at a bound is outside). The one rule
+ * behind the two skill gates and their cards; it describes that single estimate.
+ */
+const regimeSide = (
+    value: number | null,
+    centre: number,
+    margin: number
+): IndicatorCardStates['hurst'] | null => {
+    if (!isFiniteNumber(value)) return null;
+    // Compared with the bounds, not |value − centre|: 1.2 − 1 is below 0.2 in floating point.
+    if (value >= centre + margin) return 'trending';
+    return value <= centre - margin ? 'mean_reverting' : null;
+};
+
+/** @internal {@link regimeSide} of a Hurst estimate. */
+export const hurstRegimeSide = (
+    hurst: number | null
+): IndicatorCardStates['hurst'] | null =>
+    regimeSide(hurst, HURST_RANDOM_WALK, HURST_DECISIVE_MARGIN);
+
+/** @internal {@link regimeSide} of a Variance Ratio. */
+export const varianceRatioRegimeSide = (
+    varianceRatio: number | null
+): IndicatorCardStates['variance_ratio'] | null =>
+    regimeSide(varianceRatio, VR_RANDOM_WALK, VR_DECISIVE_MARGIN);
+
+/** Why {@link readRegimeAgreement} names no regime. */
+type NoRegimeReason = 'variance_ratio_noise' | 'disagree' | 'single_estimate';
+
+/** @internal A regime both estimators support, or the reason there is none. */
+export type RegimeAgreement =
+    | { readonly regime: IndicatorCardStates['variance_ratio'] }
+    | { readonly regime: null; readonly reason: NoRegimeReason };
+
+/**
+ * @internal The regime of the `- Regime:` line: the Variance Ratio past its margin, with Hurst
+ * on the same side of its random-walk centre. Hurst is the noisier estimate (its margin alone
+ * hides most real trends), so it confirms the side and does not have to be decisive itself.
+ * The rate on random walks is at {@link VR_DECISIVE_MARGIN}.
+ */
+export const readRegimeAgreement = (
+    hurst: number | null,
+    varianceRatio: number | null
+): RegimeAgreement => {
+    if (!isFiniteNumber(hurst) || !isFiniteNumber(varianceRatio)) {
+        return { regime: null, reason: 'single_estimate' };
+    }
+    const side = varianceRatioRegimeSide(varianceRatio);
+    if (side === null) return { regime: null, reason: 'variance_ratio_noise' };
+    const confirmed =
+        side === 'trending'
+            ? hurst > HURST_RANDOM_WALK
+            : hurst < HURST_RANDOM_WALK;
+    return confirmed ? { regime: side } : { regime: null, reason: 'disagree' };
+};
+
+/** Hurst: notable when it clears the decisive margin off the random-walk centre. */
 export const readHurstLevel = (
     ctx: SkillSelectionContext
 ): StateRead<IndicatorCardStates['hurst'], 'hurst'> | null => {
     const v = lastNumber(ctx.indicators.hurst);
-    if (!isFiniteNumber(v)) return null;
-    if (Math.abs(v - HURST_RANDOM_WALK) < HURST_DECISIVE_MARGIN) return null;
-    return {
-        state: v > HURST_RANDOM_WALK ? 'trending' : 'mean_reverting',
-        raw: { hurst: v },
-    };
+    const state = hurstRegimeSide(v);
+    return state === null ? null : { state, raw: { hurst: v } };
 };
 
 /** Variance Ratio: notable when |VR − 1| clears the decisive margin. */
@@ -561,15 +634,11 @@ export const readVarianceRatioLevel = (
     ctx: SkillSelectionContext
 ): StateRead<IndicatorCardStates['variance_ratio'], 'varianceRatio'> | null => {
     const v = lastNumber(ctx.indicators.varianceRatio);
-    if (!isFiniteNumber(v)) return null;
-    if (Math.abs(v - VR_RANDOM_WALK) < VR_DECISIVE_MARGIN) return null;
-    return {
-        state: v > VR_RANDOM_WALK ? 'trending' : 'mean_reverting',
-        raw: { varianceRatio: v },
-    };
+    const state = varianceRatioRegimeSide(v);
+    return state === null ? null : { state, raw: { varianceRatio: v } };
 };
 
-/** Regression: notable when the trend fit is clean (r² ≥ significance cutoff). */
+/** Regression: notable when the last closes sit close to a straight line (r² ≥ cutoff). */
 export const readRegressionLevel = (
     ctx: SkillSelectionContext
 ): StateRead<IndicatorCardStates['regression'], 'r2'> | null => {
@@ -578,7 +647,7 @@ export const readRegressionLevel = (
     const latest = ctx.indicators.regression.findLast(r => r.slope !== null);
     if (!latest || !isFiniteNumber(latest.r2)) return null;
     const r2 = printedFigure(ctx, latest.r2);
-    if (r2 < REGRESSION_R2_SIGNIFICANT) return null;
+    if (r2 < REGRESSION_R2_STRAIGHT_LINE) return null;
     return {
         state: (latest.slope ?? 0) >= 0 ? 'strong_fit_up' : 'strong_fit_down',
         raw: { r2 },
@@ -592,7 +661,7 @@ export const readRegressionLevel = (
 export const readYangZhangLevel = (
     ctx: SkillSelectionContext
 ): StateRead<IndicatorCardStates['yang_zhang'], 'sigma'> | null => {
-    const regime = volRegimeOf(ctx.indicators.yangZhang);
+    const regime = volRegimeOf(ctx.indicators.yangZhang, VOL_REGIME_LOW_MULT);
     return regime === null
         ? null
         : { state: regime.state, raw: { sigma: regime.latest * 100 } };
@@ -602,7 +671,10 @@ export const readYangZhangLevel = (
 export const readEwmaLevel = (
     ctx: SkillSelectionContext
 ): StateRead<IndicatorCardStates['ewma'], 'sigma'> | null => {
-    const regime = volRegimeOf(ctx.indicators.ewmaVolatility);
+    const regime = volRegimeOf(
+        ctx.indicators.ewmaVolatility,
+        EWMA_VOL_REGIME_LOW_MULT
+    );
     return regime === null
         ? null
         : { state: regime.state, raw: { sigma: regime.latest * 100 } };

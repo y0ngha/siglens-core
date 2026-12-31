@@ -34,8 +34,23 @@ export const SQUEEZE_PERCENTILE = 0.1;
 /** @internal %B threshold separating bullish vs bearish squeeze bias. */
 export const SQUEEZE_PCT_B_THRESHOLD = 0.5;
 
-/** @internal Max distance (fraction) from an MA to count as support/resistance proximity. */
+/**
+ * @internal Max distance (fraction of the MA) that counts as support/resistance proximity on
+ * `1Day` and `1Week` bars, and when the caller names no timeframe.
+ */
 export const SR_PROXIMITY_PCT = 0.02;
+/**
+ * @internal Max distance from an MA, in ATR(14), that counts as proximity on intraday bars, where
+ * a fixed 2% of price can span several bars' range.
+ *
+ * 0.5 is a chosen scale (half a bar's usual range), not a fitted optimum, and nothing here says
+ * the signal predicts anything. What the change does, on simulated random walks (200 bars, seed
+ * 20261231, n = 20,000 per volatility; `randomWalkBars`): the share of last bars with a support or
+ * resistance proximity signal is 48.8% under the 2% rule and 8.7% under this one at a per-bar
+ * volatility of 0.2%. The 2% rule moves with volatility (49.9% at 0.1%, 37.8% at 0.5%); this one
+ * stays at 8.7-8.8%.
+ */
+export const SR_PROXIMITY_INTRADAY_ATR = 0.5;
 /** @internal Lookback window (bars) for support/resistance approach direction. */
 export const SR_APPROACH_LOOKBACK = 5;
 

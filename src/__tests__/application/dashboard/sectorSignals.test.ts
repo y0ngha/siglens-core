@@ -6,6 +6,7 @@ import type {
     SectorSignalsResult,
     SectorStock,
     StockSignalResult,
+    Timeframe,
 } from '@/domain/types';
 import type { CacheProvider } from '@/domain/ports/cache';
 import type { MarketDataProvider } from '@/domain/ports/marketDataProvider';
@@ -35,7 +36,8 @@ const computeStockSignalResultMock =
         (
             stock: SectorStock,
             bars: Bar[],
-            quote: MarketQuote | null
+            quote: MarketQuote | null,
+            timeframe?: Timeframe
         ) => StockSignalResult | null
     >();
 
@@ -46,8 +48,9 @@ vi.mock('@/domain/dashboard', async importActual => {
         computeStockSignalResult: (
             stock: SectorStock,
             bars: Bar[],
-            quote: MarketQuote | null
-        ) => computeStockSignalResultMock(stock, bars, quote),
+            quote: MarketQuote | null,
+            timeframe?: Timeframe
+        ) => computeStockSignalResultMock(stock, bars, quote, timeframe),
     };
 });
 
@@ -188,6 +191,24 @@ describe('getSectorSignals', () => {
             getSectorSignals(fakeProvider, TEST_SECTOR_STOCKS, '1Day', fixedNow)
         ).resolves.toBeDefined();
     });
+
+    it.each(['15Min', '1Hour', '1Day'] as const)(
+        '%s 봉이면 그 타임프레임을 신호 판정에 넘긴다',
+        async timeframe => {
+            mockCache.get.mockResolvedValue(null);
+            await getSectorSignals(
+                fakeProvider,
+                TEST_SECTOR_STOCKS,
+                timeframe,
+                fixedNow
+            );
+            const passed = computeStockSignalResultMock.mock.calls.map(
+                call => call[3]
+            );
+            expect(passed.length).toBeGreaterThan(0);
+            expect(new Set(passed)).toEqual(new Set([timeframe]));
+        }
+    );
 
     it('default timeframe 은 1Day', async () => {
         mockCache.get.mockResolvedValue(null);

@@ -1157,6 +1157,12 @@ CANDLE_MIN_SETUP_BODY_ATR = 0.25  — 2·3봉 반전 첫 봉의 몸통 하한 (A
 
 ---
 
+### 봉 주기 제한 (`gating.timeframes`)
+
+스킬은 `gating.timeframes: [1Day, 1Week]` 같은 허용 목록으로 적용할 봉 주기를 제한할 수 있다. `selectSkills`가 목록에 없는 봉 주기에서 그 스킬을 `always_on`·`gated` 구분 없이 뺀다. 필드가 없으면 모든 봉 주기에 적용된다. 차트가 없는 프롬프트(뉴스·펀더멘털·의회)는 이 필드를 무시한다. 빈 목록이나 없는 봉 주기 이름이면 로더가 이 필드만 버리므로(모든 봉 주기에 적용), 오타는 소비자의 스킬 검증기가 빌드 때 잡는다. 카탈로그 지문(`hashSkillCatalog`)이 `gating` 전체를 담으므로 필드를 고치면 분석 캐시 키가 바뀐다.
+
+---
+
 ## 전략 Skills (Strategy Skills)
 
 투자 전략 분석은 **AI + Skills 파일** 기반으로 수행한다.
@@ -1213,6 +1219,14 @@ function buildAnalysisPrompt(options: BuildAnalysisPromptOptions): TechnicalAsse
 11. 분석 가이드라인 (지지/저항 판단 기준, 가격 목표 산출 기준)
 12. 분석 요청 및 JSON 응답 형식 지시
 ```
+
+### 국면 줄 (`- Regime:`)
+
+`## Market Regime & Risk Context`의 `- Regime:` 줄은 Variance Ratio(q=2, 60개 수익률)가 잡음 여유를 넘고 Hurst(100개 수익률의 R/S)가 무작위 보행 중심(0.55)의 같은 쪽일 때만 `trending`/`mean-reverting`과 `{regime lens: …}` 지시를 찍는다(`readRegimeAgreement`). 그 밖에는 지시 없이 이유를 적는다: `no clear regime (variance ratio within noise)`, `no clear regime (the two estimates disagree)`(Variance Ratio는 여유를 넘었지만 Hurst가 반대쪽이거나 정확히 중심), `no clear regime (only one estimate available)`. 두 추정치가 모두 없으면 `insufficient data`다.
+
+- Variance Ratio 기준은 스킬 게이트와 같다(중심 1·여유 0.2). Hurst는 이 줄에서 쪽만 확인하고, Hurst 스킬 게이트는 여유 0.25(0.80 이상 또는 0.30 이하)를 따로 요구한다. 그래서 게이트가 켜져도 줄은 국면을 말하지 않을 수 있고, 두 지표의 카드 문구는 `this estimate alone leans …`로 그 추정치 하나만 서술한다. 보정 없는 R/S 추정은 무작위 보행에서 평균 0.549(표준편차 0.161)라 중심이 0.5가 아니다.
+- 시드 고정 무작위 보행 20,000개(seed 20261231)에서 Hurst 게이트 12.3%, Variance Ratio 게이트 12.2%, R² 게이트 15.7%, 국면이 이름 붙는 줄 6.5%다. 같은 조건에서 AR(1) 0.5 수익률은 68.6%가 `trending`, OU 0.5 로그가격은 66.8%가 `mean-reverting`으로 읽힌다. `regimeNullCalibration.test.ts`가 지킨다.
+- R²(최근 20봉 종가)는 유의성이 아니라 적합 서술이다: 0.80 이상이면 "the last 20 closes sit close to a straight line, slope up/down", 아니면 "do not sit close to …". 무작위 보행의 평균 R²가 0.44라 높은 값도 추세의 증거가 아니다.
 
 ### 마켓 레퍼런스 레이어
 
@@ -1326,7 +1340,7 @@ interface AnalysisResponse {
     summary: string;
     trend: Trend;                   // 계산값: EMA20의 20봉 변화(ATR 단위)와 종가 위치로 결정. 측정 불가일 때만 모델 값 유지
     trendBasis?: TrendBasis;        // trend를 결정한 근거 { slopeAtr, lookbackBars, emaPeriod }. 측정 불가·이전 캐시에는 없음
-    higherTimeframe?: HigherTimeframeReading; // 한 단계 위 시간대의 계산된 추세·정렬(분봉→일봉, 일봉→주봉, 주봉→월봉). 코드가 모델 응답 뒤에 붙이며 모델에게 요청하지 않음. 빈 폴백·이전 캐시·위 시계열을 못 만든 경우에는 없음
+    higherTimeframe?: HigherTimeframeReading; // 한 단계 위 시간대의 계산된 추세·정렬(분봉→일봉, 일봉→주봉, 주봉→월봉). 30분봉 이하는 `hourly`(1시간봉 추세·RSI)도 싣는다. 코드가 모델 응답 뒤에 붙이며 모델에게 요청하지 않음. 빈 폴백·이전 캐시·위 시계열을 못 만든 경우에는 없음
     marketBackdrop?: MarketBackdropReading;   // 지수(벤치마크)의 일봉 추세와 종목의 20·60거래일 상대 변화. `benchmark` 옵션이 있고 지수 봉을 읽었을 때만
     indicatorResults: IndicatorGuideResult[]; // 코어가 프롬프트의 줄에서 만든 지표 카드 (indicatorName별, 모델이 쓰지 않음) — "보조지표" 섹션에 렌더링
     riskLevel: RiskLevel;           // 변동성 등급(필드명은 그대로): 가격이 보통 얼마나 움직이는가이며 방향·하방 위험이 아니다
@@ -1541,6 +1555,36 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 
 ---
 
+## 진행 중인 봉, 세션 블록, 창 길이 (기술적 분석 프롬프트)
+
+봉 주기가 바뀌면 뜻이 달라지는 자리를 코드가 말한다. 아래 두 항목은 `marketClock`(세션 스펙과 분석 시각)이 있을 때만 나온다.
+
+- **진행 중인 마지막 봉**: `isLastBarFinished`가 판정한다(24시간 시장의 일봉은 그 UTC 날짜 동안만 진행 중. 확장 시간 봉이 섞인 분봉은 정규장 마감과 무관하게 제 길이를 채워야 끝난다). 미완성이면 `## Recent Bar Data` 마지막 행에
+  `(bar in progress: its close is the latest price, its volume is partial)`가 붙고(주봉은 일봉 원본이 있으면 기존 week-in-progress 꼬리표),
+  `Timeframe interpretation`이 그 꼬리표를 가리키며, 거래량 줄들은 partial로만 적는다. `## Indicator State`의 `Volume` 배수는
+  `computeRelativeVolume`이 읽는 마지막 **완성** 봉(뒤에서부터 찾은 첫 완성 봉)의 값이고 그 봉의 시각을 함께 찍는다. 그 봉에서 잡힌 캔들 패턴과 `Newly lit on this bar`
+  신호에는 `(bar in progress: not final until it closes)`가 붙는다. 스킬 선택은 바뀌지 않는다. 꼬리표가 있을 때만 Analysis Request에
+  `### Unfinished Bar` 규칙이 들어간다(DOM-15).
+- **`### Session (computed)`**(5Min·15Min·30Min·1Hour, 정규장이 있는 시장): 로드된 분봉만으로 최근 세션의 시가·고가·저가와 시각, 봉 수,
+  직전 세션의 고가·저가·종가, 시가 갭(%와 ATR 배수: 일봉 ATR, 없으면 차트 자신의 ATR임을 밝힌다), 시초 범위(첫 30분, 1시간봉은 첫 봉),
+  같은 지점까지의 누적 거래량 비율을 낸다. 서술용이며 추세·계획·진입 구간·손절을 바꾸지 않는다.
+  - 세션 전체 봉 수는 스펙에 거래소 캘린더(`closeMinuteFor`)가 있을 때만 찍는다.
+  - 캘린더상 두 세션 사이에 봉이 없는 거래일이 있으면 그 사실을 적고 갭은 내지 않는다.
+  - 누적 거래량은 개장부터 마지막 완성 봉의 끝(마감에서 잘린다)까지 **같은 분 수**만 비교한다. 이전 세션은 자기 봉이 정확히 그 분에 끝나고
+    (반일장의 30분짜리 마지막 1시간봉은 60분 봉과 비교하지 않는다) 개장부터 거기까지 빠진 봉이 없을 때만 분모에 든다. 남은 세션이
+    3개 미만이거나 현재 세션에 빠진 봉이 있으면 줄을 내지 않는다.
+  - 개장 봉이 없으면 첫 가격을 first loaded price로 적고 갭·시초 범위·누적 거래량을 내지 않는다.
+  - 시초 범위가 형성 중인지는 시계로 정한다. 구간이 지났는데 봉이 빠져 있으면 데이터가 빠졌다고 적는다.
+  - 마감 시각에 찍힌 봉(종가 단일가)은 그 세션의 고저·종가·전체 거래량에 들어가고 봉 수에는 세지 않는다. 봉 간격 안에 찍힌 실시간 점도
+    봉 수에 세지 않는다.
+  - 정규장 봉을 전제로 한다. `includesExtendedHours`가 켜져 있거나 24시간 시장이면 블록이 없다.
+- **`## Loaded Window (N bars, ≈ <기간>)`**(시계와 무관): 분봉은 거래일 수(24시간 시장은 일수), 일봉·주봉은 첫 봉부터 마지막 봉까지의
+  일·개월·년이다. 고점·저점은 window high/low라고 부른다. 52주 줄(`- 52-week high … / low …`)은 일봉이면 자기 봉(52주 신호와 같은
+  365일 창·358일 최소 이력에 마지막 봉을 더한다), 분봉이면 상위 시간대용 일봉(마지막 일봉 날짜를 밝힌다), 주봉이면 마지막 52개 주봉에서
+  나오고, 이력이 모자라면 없다.
+
+---
+
 ## 상위 시간대 블록과 시장 배경 (`### Higher Timeframe`, `### Market Backdrop`)
 
 `## Deterministic Metrics`의 `### Trend (computed)` 바로 뒤에 두 블록이 붙는다. 둘 다 서술용이다(DOM-12): 최상위
@@ -1557,6 +1601,10 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
   `### Trend (computed)`의 포매터와 같은 말투다(`Weekly trend: bullish. EMA20 moved +1.62 ATR(14) over the last 20 weekly bars …`).
   **일봉 분석이 인쇄하는 `### Trend (computed)`와 분봉 분석의 일봉 블록은 같은 봉·같은 규칙이라 같은 값**이다(게이트 H3).
   측정 불가는 `Weekly trend: Not measurable: … received N bars.`로 말하고 "추세 없음"으로 읽히지 않는다(DOM-1).
+- **1시간 줄**(5Min·15Min·30Min, 시계가 있을 때): 차트의 봉을 `aggregateBarsToHourly`로 묶어 일봉 줄 앞에
+  `Hourly (built from this chart's bars): trend …, RSI(14) …`를 찍는다. 시간은 그날 개장부터 세므로 한 봉이 두 세션에 걸치지
+  않는다(24시간 시장은 UTC 정시). 40봉 미만이면 `trend Not measurable`이다. 일봉 조회가 실패해도
+  이 줄은 나오고 일봉 줄은 `received 0 bars`의 측정 불가로 적힌다. 결과의 `higherTimeframe.hourly`에 같은 값이 실린다.
 - **그 밖의 수치**: 상위 봉 RSI(14), 종가와 50봉 평균의 거리(소수 1자리), 정렬(`aligned`/`opposed`/`mixed`: 이 차트 추세와 상위 추세가
   둘 다 상승 또는 둘 다 하락이면 aligned, 상승 대 하락이면 opposed, 한쪽이 neutral이면 mixed, 어느 쪽이든 측정 불가면 줄 없음).
   가격 수준(상위 봉의 고저)은 싣지 않는다: 두 번째 수준 출처가 되어 모델이 핵심 가격대로 인용한다.
@@ -1966,7 +2014,7 @@ em dash(—)를 쓰지 않는다(`outputLocale.ts`의 `KOREAN_PROSE_STYLE`, 모�
 - `trend.ts` — `classifyTrend(bars, indicators): TrendState` using EMA20 slope over 20 bars (±3% threshold)
 - `confirmed.ts` — 34 detectors: bullish/bearish pairs over RSI, golden/death cross (SMA50 vs SMA200, needs 201 bars), short-term MA cross `short_ma_bullish_cross`/`short_ma_bearish_cross` (SMA20 vs SMA50, the pre-C11e `golden_cross` rule, needs 51 bars; family `ma` in the confluence tally), MACD, Bollinger (band touch, %B; `bollinger_upper_breakout` is a state that fires on every bar the close stays above the upper band, unlike the Keltner and Ichimoku breakouts, which fire only on the crossing bar), Supertrend, Parabolic SAR, Ichimoku, CCI, DMI, CMF, MFI, Keltner, squeeze momentum, plus the price-structure pairs `new_52w_high`/`new_52w_low` (close past every high/low in `[last − 365d, last)`, only when the window's first bar is ≥ 358 days old) and `gap_up`/`gap_down` (last bar's range clears the previous bar's by ≥ 0.25 × ATR(14), or by any amount when ATR is unavailable). The four price-structure types and the 50/200 `golden_cross`/`death_cross` are excluded from the `evaluateConfluence` tally (not measured as votes; the 20/50 rule the tally was measured on is `short_ma_*`, so the tally is unchanged).
 - `anticipation.ts` — 8 detectors: RSI regular divergence (bullish/bearish), MACD histogram convergence (bullish/bearish), Bollinger squeeze (bullish/bearish), Support/Resistance proximity (bullish/bearish)
-- `index.ts` — `detectSignals(bars, indicators)` aggregator
+- `index.ts` — `detectSignals(bars, indicators, { timeframe }?)` aggregator. `timeframe` only selects the support / resistance proximity distance rule; the prompt and `evaluateConfluence` pass theirs
 - `newSignals.ts` — `detectNewConfirmedSignals(bars)`: confirmed signals that begin on the last bar (confirmed in `detectSignals` on `bars` and of a `type` not confirmed on `bars.slice(0, -1)`). The episode-start rule a once-per-session recorder applies, from the bars alone. A cross still inside `CROSS_LOOKBACK_BARS` since an earlier bar, a state signal that keeps holding and any `expected`-phase signal are not returned; one that ended and restarted on the last bar is. Fewer than 2 bars → `[]`.
 - `timeline.ts` — `confirmedSignalTimeline(bars, { days, lookbackDays? })`: for each of the last `days` bars, the `phase === 'confirmed'` signals of `detectSignals(window, calculateIndicators(window))`, where `window` is the bars within `lookbackDays` (default `SIGNAL_SCAN_DAILY_LOOKBACK_DAYS` = the `'1Day'` dashboard lookback, 400) up to that bar. Each day equals the dashboard scanner run on that prefix (no look-ahead) and inherits every detector in `detectSignals`. Returns `ConfirmedSignalDay { time, close, changePercent, signals: Signal[] | null }[]`; `signals` is `[]` when the window was evaluated and nothing was confirmed, and `null` when it could not be evaluated (fewer than 2 bars, a non-finite close in the window, or `bars` not strictly increasing in time, which nulls every day). A `lookbackDays` that is not finite and above 0 falls back to the default. One indicator suite per day, so callers chunk long ranges.
 
@@ -1978,7 +2026,7 @@ em dash(—)를 쓰지 않는다(`outputLocale.ts`의 `KOREAN_PROSE_STYLE`, 모�
 - `HISTOGRAM_CONVERGENCE_BARS = 5`
 - `SQUEEZE_LOOKBACK_BARS = 120`, `SQUEEZE_PERCENTILE = 0.1`, `SQUEEZE_PCT_B_THRESHOLD = 0.5`
 - `TREND_SLOPE_LOOKBACK = 20`, `TREND_SLOPE_THRESHOLD = 0.03`; `TREND_EMA_PERIOD = 20` — the EMA period shared by `computeAnalysisTrend`, `classifyTrend` and the other EMA20 readers (anticipation, confluence/higher-timeframe sections); bars of the analyzed timeframe (public, server entrypoint only)
-- `SR_PROXIMITY_PCT = 0.02`, `SR_APPROACH_LOOKBACK = 5`
+- `SR_PROXIMITY_PCT = 0.02` (`1Day`·`1Week` and when no timeframe is given: distance as a share of the MA), `SR_PROXIMITY_INTRADAY_ATR = 0.5` (intraday: distance in ATR(14); no ATR, no signal), `SR_APPROACH_LOOKBACK = 5`
 - `FIFTY_TWO_WEEK_LOOKBACK_DAYS = 365`, `FIFTY_TWO_WEEK_MIN_COVERAGE_DAYS = 358`, `GAP_MIN_ATR_MULT = 0.25`
 
 ### Trend Gate (Strict Mode)

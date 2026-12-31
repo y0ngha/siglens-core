@@ -865,13 +865,14 @@ export function detectSqueezeMomentumBearish(
 // `evaluateConfluence` leaves them out of its tally.
 
 /**
+ * @internal
  * Bars in the 52-week window `[last.time − 365d, last.time)`, or `null` when
  * there are fewer than 2 bars or the window's first bar is younger than
  * `FIFTY_TWO_WEEK_MIN_COVERAGE_DAYS` — the history does not reach back a
  * year. Time-based on purpose: on any timeframe the detector fires only when
  * a year of bars is actually present.
  */
-function fiftyTwoWeekWindow(bars: Bar[]): Bar[] | null {
+export function fiftyTwoWeekWindow(bars: readonly Bar[]): Bar[] | null {
     if (bars.length < 2) return null;
     const lastTime = bars[bars.length - 1].time;
     const from = lastTime - FIFTY_TWO_WEEK_LOOKBACK_DAYS * SECONDS_PER_DAY;

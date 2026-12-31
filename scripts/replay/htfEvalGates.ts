@@ -42,7 +42,7 @@ import {
     printedBackdrop,
     printedBarRows,
     printedHigherBlock,
-    printedLongTerm,
+    printedLoadedWindow,
     printedWeekTag,
     withoutHtfBlocks,
 } from './htfEvalPrompt';
@@ -108,7 +108,7 @@ const priceMatches = (
 /**
  * W1: the weekly series a `1Week` prompt analyses against the instrument's own ISO-week
  * aggregation. The printed rows cover the last 26 weeks; the rest of the series is checked
- * through the figures that depend on all of it in `## Long-term Context` (bar count, period
+ * through the figures that depend on all of it in `## Loaded Window` (bar count, period
  * high and low with their bar dates, first-to-last return).
  */
 export function checkWeeklyRows(sample: HtfSample, data: HtfCaseData): Check {
@@ -119,7 +119,7 @@ export function checkWeeklyRows(sample: HtfSample, data: HtfCaseData): Check {
     if (printed.rows.length === 0) return cannot('no bar row could be read');
     const expected = weeks.slice(-C.weeklyRecentBars);
     const symbol = data.replayCase.symbol;
-    const longTerm = printedLongTerm(sample.dynamic);
+    const loadedWindow = printedLoadedWindow(sample.dynamic);
     const first = weeks[0];
     const last = weeks[weeks.length - 1];
     const extreme = (field: 'high' | 'low') => {
@@ -140,25 +140,25 @@ export function checkWeeklyRows(sample: HtfSample, data: HtfCaseData): Check {
     const high = extreme('high');
     const low = extreme('low');
     const wholeSeries =
-        longTerm === null
-            ? ['longTermMissing']
+        loadedWindow === null
+            ? ['loadedWindowMissing']
             : [
-                  ...(longTerm.barsTotal === weeks.length
+                  ...(loadedWindow.barsTotal === weeks.length
                       ? []
                       : ['seriesLength']),
-                  ...(longTerm.high !== null &&
-                  priceMatches(symbol, longTerm.high.price, high.value) &&
-                  longTerm.high.date === high.date
+                  ...(loadedWindow.high !== null &&
+                  priceMatches(symbol, loadedWindow.high.price, high.value) &&
+                  loadedWindow.high.date === high.date
                       ? []
                       : ['periodHigh']),
-                  ...(longTerm.low !== null &&
-                  priceMatches(symbol, longTerm.low.price, low.value) &&
-                  longTerm.low.date === low.date
+                  ...(loadedWindow.low !== null &&
+                  priceMatches(symbol, loadedWindow.low.price, low.value) &&
+                  loadedWindow.low.date === low.date
                       ? []
                       : ['periodLow']),
-                  ...(longTerm.periodReturn !== null &&
+                  ...(loadedWindow.periodReturn !== null &&
                   matchesPrinted(
-                      longTerm.periodReturn,
+                      loadedWindow.periodReturn,
                       ((last.close - first.close) / first.close) * 100
                   )
                       ? []

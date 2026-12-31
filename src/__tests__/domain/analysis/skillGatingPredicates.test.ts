@@ -1,19 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import {
     isStateNotable,
+    readIndicatorState,
     BOLLINGER_PCTB_BY_TF,
+    EWMA_VOL_REGIME_LOW_MULT,
     HURST_DECISIVE_MARGIN,
+    readEwmaLevel,
     VR_DECISIVE_MARGIN,
 } from '@/domain/analysis/skillGatingPredicates';
 import {
     CRSI_OVERBOUGHT,
     CRSI_OVERSOLD,
     EMPTY_INDICATOR_RESULT,
+    EWMA_LAMBDA,
     HURST_RANDOM_WALK,
     MACDV_OVERBOUGHT,
-    REGRESSION_R2_SIGNIFICANT,
+    REGRESSION_R2_STRAIGHT_LINE,
     VR_RANDOM_WALK,
 } from '@/domain/indicators/constants';
+import { TIMEFRAMES } from '@/domain/constants/market';
+import { calculateEwmaVolatility } from '@/domain/indicators/ewmaVolatility';
 import type {
     BollingerResult,
     BuySellVolumeResult,
@@ -105,6 +111,11 @@ const ctxWithIndicators = (
     atrPercent: 1,
 });
 
+const withEma = (
+    ctx: SkillSelectionContext,
+    elderRayEmaDirection: SkillSelectionContext['elderRayEmaDirection']
+): SkillSelectionContext => ({ ...ctx, elderRayEmaDirection });
+
 const elderRay = (
     bullPower: number | null,
     bearPower: number | null
@@ -164,10 +175,39 @@ describe('isStateNotable — bollinger pctB (TF-aware)', () => {
             isStateNotable(P('bollinger', 'pctB', { hi: 0.5, lo: 0.1 }), ctx)
         ).toBe(true);
     });
-    it('falls back to daily thresholds for an unmapped timeframe', () => {
-        const { price, bollinger } = bollForPctB(0.93);
-        const ctx = makeCtx({ timeframe: '4Hour', price, bollinger });
-        expect(isStateNotable(P('bollinger', 'pctB'), ctx)).toBe(false);
+    it('pins the bounds of every timeframe', () => {
+        expect(BOLLINGER_PCTB_BY_TF).toEqual({
+            '5Min': { hi: 0.9, lo: 0.1 },
+            '15Min': { hi: 0.92, lo: 0.08 },
+            '30Min': { hi: 0.93, lo: 0.07 },
+            '1Hour': { hi: 0.95, lo: 0.05 },
+            '4Hour': { hi: 0.97, lo: 0.03 },
+            '1Day': { hi: 0.98, lo: 0.02 },
+            '1Week': { hi: 0.98, lo: 0.02 },
+        });
+    });
+    it('tightens with every longer timeframe up to 1Day, and 1Week equals 1Day', () => {
+        const bounds = TIMEFRAMES.map(tf => BOLLINGER_PCTB_BY_TF[tf]);
+        const upToDaily = bounds.slice(0, -1);
+        expect(TIMEFRAMES.at(-1)).toBe('1Week');
+        expect(upToDaily).toHaveLength(6);
+        for (const [i, longer] of upToDaily.slice(1).entries()) {
+            expect(longer.hi).toBeGreaterThan(upToDaily[i].hi);
+            expect(longer.lo).toBeLessThan(upToDaily[i].lo);
+        }
+        expect(BOLLINGER_PCTB_BY_TF['1Week']).toEqual(
+            BOLLINGER_PCTB_BY_TF['1Day']
+        );
+    });
+    it('fires at 0.91 on 5Min but not on 15Min', () => {
+        const { price, bollinger } = bollForPctB(0.91);
+        const fires = (timeframe: Timeframe) =>
+            isStateNotable(
+                P('bollinger', 'pctB'),
+                makeCtx({ timeframe, price, bollinger })
+            );
+        expect(fires('5Min')).toBe(true);
+        expect(fires('15Min')).toBe(false);
     });
     it('returns false when bollinger series is empty', () => {
         const ctx = makeCtx({ empty: true });
@@ -189,13 +229,8 @@ describe('isStateNotable — bollinger pctB (TF-aware)', () => {
     // Boundary-equality: %B exactly at each TF's hi bound must fire (isOutsideBounds uses >=).
     // The bound is read from the source constant (not a literal) so a threshold change
     // surfaces here. A band [0,1] makes %B = (price-0)/(1-0) = price = hi exactly.
-    const hiBound = (tf: Timeframe): number => {
-        const bounds = BOLLINGER_PCTB_BY_TF[tf];
-        if (!bounds) throw new Error(`no %B bound configured for ${tf}`);
-        return bounds.hi;
-    };
     const firesAtHiBoundary = (tf: Timeframe): boolean => {
-        const hi = hiBound(tf);
+        const { hi } = BOLLINGER_PCTB_BY_TF[tf];
         const ctx = makeCtx({
             timeframe: tf,
             price: hi,
@@ -203,24 +238,12 @@ describe('isStateNotable — bollinger pctB (TF-aware)', () => {
         });
         return isStateNotable(P('bollinger', 'pctB'), ctx);
     };
-    it('fires exactly at the 1Day hi boundary (pctB === hi)', () => {
-        expect(firesAtHiBoundary('1Day')).toBe(true);
-    });
-    it('uses the daily-strict default bounds on 1Week (no own entry)', () => {
-        expect(BOLLINGER_PCTB_BY_TF['1Week']).toBeUndefined();
-        const ctx = makeCtx({
-            timeframe: '1Week',
-            price: 0.98,
-            bollinger: { lower: 0, middle: 0.49, upper: 1 },
-        });
-        expect(isStateNotable(P('bollinger', 'pctB'), ctx)).toBe(true);
-    });
-    it('fires exactly at the 1Hour hi boundary (pctB === hi)', () => {
-        expect(firesAtHiBoundary('1Hour')).toBe(true);
-    });
-    it('fires exactly at the 15Min hi boundary (pctB === hi)', () => {
-        expect(firesAtHiBoundary('15Min')).toBe(true);
-    });
+    it.each(TIMEFRAMES)(
+        'fires exactly at the %s hi boundary (pctB === hi)',
+        tf => {
+            expect(firesAtHiBoundary(tf)).toBe(true);
+        }
+    );
 });
 
 describe('isStateNotable — keltner bandDistAtr', () => {
@@ -611,30 +634,63 @@ describe('isStateNotable — forceIndex level (sign flip)', () => {
 });
 
 describe('isStateNotable — elderRay level (turn vs previous bar)', () => {
-    it('fires when bear power is negative but rising (best-buy setup)', () => {
-        const ctx = ctxWithIndicators({
-            elderRay: [elderRay(2, -5), elderRay(2, -3)],
-        });
-        expect(isStateNotable(P('elderRay', 'level'), ctx)).toBe(true);
-    });
-    it('fires when bull power is positive but falling', () => {
-        const ctx = ctxWithIndicators({
-            elderRay: [elderRay(8, -2), elderRay(5, -2)],
-        });
-        expect(isStateNotable(P('elderRay', 'level'), ctx)).toBe(true);
-    });
-    it('does NOT fire when neither power is turning', () => {
-        const ctx = ctxWithIndicators({
-            elderRay: [elderRay(5, -3), elderRay(5, -5)],
-        });
-        expect(isStateNotable(P('elderRay', 'level'), ctx)).toBe(false);
-    });
-    it('returns false when a power is null', () => {
-        const ctx = ctxWithIndicators({
-            elderRay: [elderRay(2, null), elderRay(2, null)],
-        });
-        expect(isStateNotable(P('elderRay', 'level'), ctx)).toBe(false);
-    });
+    // Only one power turns in each fixture, so the EMA direction is the one thing that differs.
+    it.each([
+        ['rising', true],
+        ['falling', false],
+        ['flat', false],
+        [null, false],
+        [undefined, false],
+    ] as const)(
+        'bear power negative but rising, EMA %s: fires = %s',
+        (direction, fires) => {
+            const ctx = ctxWithIndicators({
+                elderRay: [elderRay(2, -5), elderRay(2, -3)],
+            });
+            expect(
+                isStateNotable(P('elderRay', 'level'), withEma(ctx, direction))
+            ).toBe(fires);
+        }
+    );
+    it.each([
+        ['falling', true],
+        ['rising', false],
+        ['flat', false],
+        [null, false],
+        [undefined, false],
+    ] as const)(
+        'bull power positive but falling, EMA %s: fires = %s',
+        (direction, fires) => {
+            const ctx = ctxWithIndicators({
+                elderRay: [elderRay(8, -2), elderRay(5, -2)],
+            });
+            expect(
+                isStateNotable(P('elderRay', 'level'), withEma(ctx, direction))
+            ).toBe(fires);
+        }
+    );
+    it.each(['rising', 'falling'] as const)(
+        'does NOT fire when neither power is turning (EMA %s)',
+        direction => {
+            const ctx = ctxWithIndicators({
+                elderRay: [elderRay(5, -3), elderRay(5, -5)],
+            });
+            expect(
+                isStateNotable(P('elderRay', 'level'), withEma(ctx, direction))
+            ).toBe(false);
+        }
+    );
+    it.each(['rising', 'falling'] as const)(
+        'returns false when a power is null (EMA %s)',
+        direction => {
+            const ctx = ctxWithIndicators({
+                elderRay: [elderRay(null, null), elderRay(null, null)],
+            });
+            expect(
+                isStateNotable(P('elderRay', 'level'), withEma(ctx, direction))
+            ).toBe(false);
+        }
+    );
     it('returns false with fewer than two bars', () => {
         const ctx = ctxWithIndicators({ elderRay: [elderRay(2, -3)] });
         expect(isStateNotable(P('elderRay', 'level'), ctx)).toBe(false);
@@ -799,15 +855,15 @@ describe('isStateNotable — varianceRatio level', () => {
 });
 
 describe('isStateNotable — regression level (r²)', () => {
-    it('fires exactly at the significance cutoff', () => {
+    it('fires exactly at the straight-line cutoff', () => {
         const ctx = ctxWithIndicators({
-            regression: [regression(REGRESSION_R2_SIGNIFICANT)],
+            regression: [regression(REGRESSION_R2_STRAIGHT_LINE)],
         });
         expect(isStateNotable(P('regression', 'level'), ctx)).toBe(true);
     });
     it('does NOT fire just below the cutoff (choppy)', () => {
         const ctx = ctxWithIndicators({
-            regression: [regression(REGRESSION_R2_SIGNIFICANT - 0.1)],
+            regression: [regression(REGRESSION_R2_STRAIGHT_LINE - 0.1)],
         });
         expect(isStateNotable(P('regression', 'level'), ctx)).toBe(false);
     });
@@ -841,6 +897,119 @@ describe('isStateNotable — yangZhang level (vol regime)', () => {
     it('returns false on an empty series', () => {
         const ctx = ctxWithIndicators({ yangZhang: [] });
         expect(isStateNotable(P('yangZhang', 'level'), ctx)).toBe(false);
+    });
+});
+
+describe('the gate bounds by exact value', () => {
+    const stateOf = (
+        feature: SkillStatePredicate['feature'],
+        indicators: Partial<IndicatorResult>
+    ): string | null =>
+        readIndicatorState(P(feature, 'level'), ctxWithIndicators(indicators))
+            ?.state ?? null;
+
+    it.each([
+        [0.8, 'trending'],
+        [0.799, null],
+        [0.301, null],
+        [0.3, 'mean_reverting'],
+    ])('Hurst %s: %s', (value, state) => {
+        expect(stateOf('hurst', { hurst: [value] })).toBe(state);
+    });
+    it.each([
+        [1.2, 'trending'],
+        [1.199, null],
+        [0.801, null],
+        [0.8, 'mean_reverting'],
+    ])('Variance Ratio %s: %s', (value, state) => {
+        expect(stateOf('varianceRatio', { varianceRatio: [value] })).toBe(
+            state
+        );
+    });
+    it.each([
+        [0.8, 'strong_fit_up'],
+        [0.799, null],
+    ])('R² %s: %s', (r2, state) => {
+        expect(stateOf('regression', { regression: [regression(r2)] })).toBe(
+            state
+        );
+    });
+    // 19 bars at 1 and a last bar x: x / mean = 20x / (19 + x).
+    it.each([
+        [0.843, 0.8497, 'low_volatility'],
+        [0.844, 0.8506, null],
+    ])('EWMA last bar %s, ratio to the mean %s: %s', (last, ratio, state) => {
+        expect((20 * last) / (19 + last)).toBeCloseTo(ratio, 4);
+        expect(
+            stateOf('ewma', {
+                ewmaVolatility: [...Array<number>(19).fill(1), last],
+            })
+        ).toBe(state);
+    });
+});
+
+describe('EWMA low-volatility gate reachability', () => {
+    const RECENT = 20;
+    /** ±2% alternating returns, then `quiet` bars at `scale` of that size. */
+    const closesQuietedTo = (scale: number, quiet: number): number[] =>
+        Array.from({ length: 200 }).reduce<number[]>(
+            (closes, _, i) => {
+                const size = 0.02 * (i >= 200 - quiet ? scale : 1);
+                closes.push(closes[i] * Math.exp(i % 2 === 0 ? size : -size));
+                return closes;
+            },
+            [100]
+        );
+    const stateAfter = (scale: number, quiet: number): string | null => {
+        const ewmaVolatility = calculateEwmaVolatility(
+            closesQuietedTo(scale, quiet)
+        );
+        return (
+            readEwmaLevel(ctxWithIndicators({ ewmaVolatility }))?.state ?? null
+        );
+    };
+
+    it('the multiplier sits above the lowest ratio the decay allows, the shared 0.5 below it', () => {
+        const floor =
+            RECENT /
+            Array.from(
+                { length: RECENT },
+                (_, k) => EWMA_LAMBDA ** (-k / 2)
+            ).reduce((sum, v) => sum + v, 0);
+        expect(floor).toBeCloseTo(0.734, 3);
+        expect(EWMA_VOL_REGIME_LOW_MULT).toBeGreaterThan(floor);
+        expect(EWMA_VOL_REGIME_LOW_MULT).toBeLessThan(1);
+
+        // The estimator itself bottoms at that floor once moves stop altogether.
+        const sigma = calculateEwmaVolatility(closesQuietedTo(0, RECENT))
+            .slice(-RECENT)
+            .map(v => v ?? NaN);
+        const mean = sigma.reduce((sum, v) => sum + v, 0) / RECENT;
+        expect(sigma[RECENT - 1] / mean).toBeCloseTo(floor, 3);
+    });
+    it('fires after moves halve for 15 bars', () => {
+        expect(stateAfter(0.5, 15)).toBe('low_volatility');
+    });
+    it('does NOT fire after moves shrink only to 60% for 15 bars', () => {
+        expect(stateAfter(0.6, 15)).toBeNull();
+    });
+    it('does NOT fire while the size of moves is unchanged', () => {
+        expect(stateAfter(1, 15)).toBeNull();
+    });
+    it('leaves the Yang-Zhang low multiplier where it was', () => {
+        const series = [...Array<number>(19).fill(1), 0.7];
+        expect(
+            isStateNotable(
+                P('yangZhang', 'level'),
+                ctxWithIndicators({ yangZhang: series })
+            )
+        ).toBe(false);
+        expect(
+            isStateNotable(
+                P('ewma', 'level'),
+                ctxWithIndicators({ ewmaVolatility: series })
+            )
+        ).toBe(true);
     });
 });
 

@@ -91,7 +91,8 @@ function resolveLookbackDays(lookbackDays: number | undefined): number {
  * the dashboard scanner runs on that bar's session, so each day equals the
  * scanner run on that prefix (no look-ahead: later bars are never read). It
  * evaluates whatever detectors `detectSignals` has, with no signal-type list of
- * its own.
+ * its own. The timeframe `detectSignals` takes only moves its expected-phase
+ * proximity signals, which are not confirmed, so it is not an option here.
  *
  * Cost is one indicator suite per day; callers that need many days chunk the
  * call. A day that cannot be evaluated (window under 2 bars, or a non-finite

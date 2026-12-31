@@ -310,6 +310,28 @@ describe('the readers read what the formatters write', () => {
         }
     );
 
+    it('knows the hourly line of a chart of 30 minutes or shorter', () => {
+        const daily = measured('daily', null);
+        const block = printedHigherBlock(
+            text({
+                ...daily,
+                reading: {
+                    ...daily.reading,
+                    hourly: {
+                        trend: 'bearish',
+                        slopeAtr: -1.1,
+                        rsi14: 40.2,
+                        bars: 49,
+                    },
+                },
+            })
+        );
+        expect(block?.unparsed).toEqual([]);
+        // The daily figures, not the hourly ones, are what the reader reports.
+        expect(block?.trend?.label).toBe('bullish');
+        expect(block?.rsi14).toBe('61.2');
+    });
+
     it('the not-measurable form reads with the bars received', () => {
         const block = printedHigherBlock(
             text({
