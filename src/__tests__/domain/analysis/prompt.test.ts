@@ -2870,6 +2870,43 @@ describe('prompt', () => {
             );
         });
 
+        it('indicators.atr이 tweezers의 저가 허용 오차(0.1 ATR)를 정한다', () => {
+            // 저가 차이 0.125: ATR 1.25에서는 경계 안, 1.2에서는 밖
+            const bar = (
+                open: number,
+                high: number,
+                low: number,
+                close: number
+            ): Bar => ({
+                time: TEST_BAR_BASE_TIME,
+                open,
+                high,
+                low,
+                close,
+                volume: TEST_BAR_BASE_VOLUME,
+            });
+            const bars = afterDecline([
+                bar(101, 101.25, 100.125, 100.5),
+                bar(100.25, 101, 100, 100.75),
+            ]);
+            const sectionWith = (atr: number): string =>
+                patternSection(
+                    buildAnalysisPrompt({
+                        symbol: TEST_SYMBOL,
+                        companyName: TEST_COMPANY_NAME,
+                        bars,
+                        indicators: makeIndicators({
+                            atr: bars.map(() => atr),
+                        }),
+                        skills: [],
+                        timeframe: '1Day',
+                        assetClass: 'equity',
+                    })
+                );
+            expect(sectionWith(1.25)).toContain('tweezers_bottom');
+            expect(sectionWith(1.2)).not.toContain('tweezers_bottom');
+        });
+
         it('모양만으로 정해지는 패턴(마루보주) 줄에는 근거 문구가 없다', () => {
             const marubozu: Bar = {
                 time: TEST_BAR_BASE_TIME,

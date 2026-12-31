@@ -171,7 +171,8 @@ export function getDetectionBars(bars: Bar[]): Bar[] {
  * not by body colour); a dragonfly or gravestone doji and a belt-hold need
  * that move; every multi pattern needs the move its definition requires, a
  * first-bar body of at least 0.25 ATR (two- and three-bar reversals), and
- * tweezers need a confirming close (see `detectMultiCandlePattern`). Reading
+ * tweezers need a confirming close and lows (highs) within the smaller of 0.2%
+ * of the price and 0.1 ATR (see `detectMultiCandlePattern`). Reading
  * the move needs at least 15 bars before a pattern's first bar (the ATR(14)
  * warm-up); a pattern with fewer bars before it is not detected. Shape-only
  * patterns (marubozu, doji, spinning top) are unaffected.

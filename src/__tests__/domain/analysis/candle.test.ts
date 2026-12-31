@@ -3,6 +3,7 @@ import { getPatternBarCount } from '@/domain/analysis/candle-detection';
 import {
     detectCandlePattern,
     detectMultiCandlePattern,
+    isPriceLevelMatch,
 } from '@/domain/analysis/candle';
 import { calculateATR } from '@/domain/indicators/atr';
 import type { Bar, MultiCandlePattern } from '@/domain/types';
@@ -473,7 +474,7 @@ const MULTI_PATTERN_FIXTURES: Array<[MultiCandlePattern, Bar[]]> = [
         [
             makeBar(100, 111, 99, 110),
             makeBar(113, 116, 112, 113.3),
-            makeBar(109, 110, 102, 103),
+            makeBar(109, 113, 102, 103),
         ],
     ],
     [
@@ -545,7 +546,7 @@ const MULTI_PATTERN_FIXTURES: Array<[MultiCandlePattern, Bar[]]> = [
         [
             makeBar(100, 109, 99, 108),
             makeBar(115, 116, 111, 112),
-            makeBar(113, 114, 109, 110),
+            makeBar(116, 117, 109, 110),
         ],
     ],
     [
@@ -553,15 +554,15 @@ const MULTI_PATTERN_FIXTURES: Array<[MultiCandlePattern, Bar[]]> = [
         [
             makeBar(110, 111, 101, 102),
             makeBar(96, 100, 95, 99),
-            makeBar(97, 101, 96, 100),
+            makeBar(95, 101, 94, 100),
         ],
     ],
     [
         'advance_block',
         [
             makeBar(100, 109, 99, 108),
-            makeBar(102, 113, 101, 108),
-            makeBar(104, 117, 103, 108),
+            makeBar(102, 114, 101, 109),
+            makeBar(104, 119, 103, 110),
         ],
     ],
     [
@@ -900,6 +901,61 @@ describe('detectMultiCandlePattern', () => {
                     'three_black_crows'
                 );
             });
+
+            it('셋째 종가가 둘째 종가보다 높지 않으면 three_white_soldiers가 아니다', () => {
+                // 시가는 직전 몸통 안, 세 봉 모두 장대 양봉이고 종가만 110 → 112 → 112 / 111.9
+                const a = makeBar(100, 111, 99, 110);
+                const b = makeBar(104, 113, 103, 112);
+                const equal = makeBar(105, 113, 104, 112);
+                const lower = makeBar(105, 113, 104, 111.9);
+                const higher = makeBar(105, 113, 104, 112.1);
+                expect(detectAfter('decline', [a, b, equal])).toBeNull();
+                expect(detectAfter('decline', [a, b, lower])).toBeNull();
+                expect(detectAfter('decline', [a, b, higher])).toBe(
+                    'three_white_soldiers'
+                );
+            });
+
+            it('둘째 종가가 첫 종가보다 높지 않으면 three_white_soldiers가 아니다', () => {
+                const a = makeBar(100, 111, 99, 110);
+                const c = makeBar(105, 114, 104, 113);
+                const at = (close: number): MultiCandlePattern | null =>
+                    detectAfter('decline', [
+                        a,
+                        makeBar(103, 111, 102, close),
+                        c,
+                    ]);
+                expect(at(109)).toBeNull();
+                expect(at(110)).toBeNull();
+                expect(at(110.1)).toBe('three_white_soldiers');
+            });
+
+            it('셋째 종가가 둘째 종가보다 낮지 않으면 three_black_crows가 아니다', () => {
+                const a = makeBar(110, 111, 99, 100);
+                const b = makeBar(106, 107, 97, 98);
+                const equal = makeBar(105, 106, 97, 98);
+                const higher = makeBar(105, 106, 97, 98.1);
+                const lower = makeBar(105, 106, 97, 97.9);
+                expect(detectAfter('advance', [a, b, equal])).toBeNull();
+                expect(detectAfter('advance', [a, b, higher])).toBeNull();
+                expect(detectAfter('advance', [a, b, lower])).toBe(
+                    'three_black_crows'
+                );
+            });
+
+            it('둘째 종가가 첫 종가보다 낮지 않으면 three_black_crows가 아니다', () => {
+                const a = makeBar(110, 111, 99, 100);
+                const c = makeBar(105, 106, 96, 97);
+                const at = (close: number): MultiCandlePattern | null =>
+                    detectAfter('advance', [
+                        a,
+                        makeBar(107, 108, 99, close),
+                        c,
+                    ]);
+                expect(at(101)).toBeNull();
+                expect(at(100)).toBeNull();
+                expect(at(99.9)).toBe('three_black_crows');
+            });
         });
 
         describe('morning_star / morning_doji_star', () => {
@@ -937,9 +993,10 @@ describe('detectMultiCandlePattern', () => {
 
             it('긴 양봉 + 갭업 도지 + 중심 하락 음봉이면 evening_doji_star를 반환한다', () => {
                 // b: doji (body=0.3, range=4, ratio=0.075)
+                // c.high(113) ≥ b.low(112): 꼬리가 겹쳐 bearish_abandoned_baby는 아니다
                 const a = makeBar(100, 111, 99, 110);
                 const b = makeBar(113, 116, 112, 113.3);
-                const c = makeBar(109, 110, 102, 103);
+                const c = makeBar(109, 113, 102, 103);
                 expect(detectAfter('advance', [a, b, c])).toBe(
                     'evening_doji_star'
                 );
@@ -969,6 +1026,35 @@ describe('detectMultiCandlePattern', () => {
                 const c = makeBar(108, 112, 105, 106);
                 expect(detectAfter('advance', [a, b, c])).toBe(
                     'bearish_abandoned_baby'
+                );
+            });
+
+            it('셋째 봉이 첫 봉 중간값을 넘어 마감해도 고가·저가 갭이 있으면 morning_doji_star가 아니라 bullish_abandoned_baby다', () => {
+                // c.close(107) > midpoint(a)(105): 샛별 조건도 만족하는 교과서형
+                const a = makeBar(110, 111, 99, 100);
+                const b = makeBar(95, 97, 93, 95.2);
+                const c = makeBar(99, 108, 98, 107);
+                expect(detectAfter('decline', [a, b, c])).toBe(
+                    'bullish_abandoned_baby'
+                );
+                // 셋째 봉 저가가 도지 고가(97)에 닿으면 갭이 없어 도지 샛별형이다
+                const touching = makeBar(99, 108, 97, 107);
+                expect(detectAfter('decline', [a, b, touching])).toBe(
+                    'morning_doji_star'
+                );
+            });
+
+            it('셋째 봉이 첫 봉 중간값 아래로 마감해도 고가·저가 갭이 있으면 evening_doji_star가 아니라 bearish_abandoned_baby다', () => {
+                // c.close(103) < midpoint(a)(105)
+                const a = makeBar(100, 111, 99, 110);
+                const b = makeBar(114, 116, 113, 114.2);
+                const c = makeBar(109, 112, 102, 103);
+                expect(detectAfter('advance', [a, b, c])).toBe(
+                    'bearish_abandoned_baby'
+                );
+                const touching = makeBar(109, 113, 102, 103);
+                expect(detectAfter('advance', [a, b, touching])).toBe(
+                    'evening_doji_star'
                 );
             });
         });
@@ -1052,40 +1138,102 @@ describe('detectMultiCandlePattern', () => {
         });
 
         describe('gap_two', () => {
-            it('긴 양봉 + 갭업 후 두 음봉이 하락하면 upside_gap_two_crows를 반환한다', () => {
-                // a: long bullish, bodyHigh(a)=108
+            it('긴 양봉 + 갭업 음봉 + 그 몸통을 감싸는 음봉이면 upside_gap_two_crows를 반환한다', () => {
+                // a: long bullish, a.close=108
                 // b: bearish, bodyLow(b)=112 > 108
-                // c: bearish, c.open(113)≤b.open(115), c.close(110)≤b.close(112), c.open(113)>108
+                // c: c.open(116) > b.open(115), c.close(110) < b.close(112), c.close(110) > 108
                 const a = makeBar(100, 109, 99, 108);
                 const b = makeBar(115, 116, 111, 112);
-                const c = makeBar(113, 114, 109, 110);
+                const c = makeBar(116, 117, 109, 110);
                 expect(detectAfter('advance', [a, b, c])).toBe(
                     'upside_gap_two_crows'
                 );
             });
 
-            it('긴 음봉 + 갭다운 후 두 양봉이 상승하면 downside_gap_two_rabbits를 반환한다', () => {
-                // a: long bearish, bodyLow(a)=102
+            it('긴 음봉 + 갭다운 양봉 + 그 몸통을 감싸는 양봉이면 downside_gap_two_rabbits를 반환한다', () => {
+                // a: long bearish, a.close=102
                 // b: bullish, bodyHigh(b)=99 < 102
-                // c: bullish, c.open(97)≥b.open(96), c.close(100)≥b.close(99), c.open(97)<102
+                // c: c.open(95) < b.open(96), c.close(100) > b.close(99), c.close(100) < 102
                 const a = makeBar(110, 111, 101, 102);
                 const b = makeBar(96, 100, 95, 99);
-                const c = makeBar(97, 101, 96, 100);
+                const c = makeBar(95, 101, 94, 100);
                 expect(detectAfter('decline', [a, b, c])).toBe(
                     'downside_gap_two_rabbits'
                 );
             });
+
+            it.each([
+                ['첫 까마귀 시가 아래에서 시작', makeBar(113, 114, 109, 110)],
+                ['첫 까마귀와 같은 시가', makeBar(115, 117, 109, 110)],
+                ['첫 까마귀와 같은 종가', makeBar(116, 117, 109, 112)],
+                ['양봉 종가와 같은 종가', makeBar(116, 117, 107, 108)],
+                ['양봉 종가 아래로 마감', makeBar(116, 117, 106, 107)],
+            ])(
+                '둘째 까마귀가 %s이면 upside_gap_two_crows가 아니다',
+                (_, second) => {
+                    const a = makeBar(100, 109, 99, 108);
+                    const b = makeBar(115, 116, 111, 112);
+                    expect(detectAfter('advance', [a, b, second])).toBeNull();
+                }
+            );
+
+            it('첫 양봉의 몸통이 0이면 downside_gap_two_rabbits가 아니다', () => {
+                const bars = [
+                    makeBar(100, 100.1, 97.9, 98),
+                    makeBar(97, 97.6, 96.4, 97),
+                    makeBar(96.5, 97.8, 96.3, 97.7),
+                ];
+                expect(detectAfter('decline', bars)).toBeNull();
+            });
+
+            it.each([
+                ['첫 양봉 시가 위에서 시작', makeBar(97, 101, 96, 100)],
+                ['첫 양봉과 같은 시가', makeBar(96, 101, 94, 100)],
+                ['첫 양봉과 같은 종가', makeBar(95, 101, 94, 99)],
+                ['음봉 종가와 같은 종가', makeBar(95, 103, 94, 102)],
+                ['음봉 종가 위로 마감', makeBar(95, 104, 94, 103)],
+            ])(
+                '둘째 양봉이 %s이면 downside_gap_two_rabbits가 아니다',
+                (_, second) => {
+                    const a = makeBar(110, 111, 101, 102);
+                    const b = makeBar(96, 100, 95, 99);
+                    expect(detectAfter('decline', [a, b, second])).toBeNull();
+                }
+            );
         });
 
         describe('advance_block', () => {
-            it('3연속 양봉이나 몸통 줄고 위꼬리 늘면 advance_block을 반환한다', () => {
+            it('종가가 오르는 3연속 양봉이나 몸통 줄고 위꼬리 늘면 advance_block을 반환한다', () => {
                 // a: long bullish (body=8, range=10), upperShadow=1
-                // b: bullish (body=6<8, range=12), upperShadow=5>1
-                // c: bullish (body=4<6, range=14), upperShadow=9>5
+                // b: bullish (body=7<8, range=13), upperShadow=5>1, close 109>108
+                // c: bullish (body=6<7, range=16), upperShadow=9>5, close 110>109
                 const a = makeBar(100, 109, 99, 108);
-                const b = makeBar(102, 113, 101, 108);
-                const c = makeBar(104, 117, 103, 108);
+                const b = makeBar(102, 114, 101, 109);
+                const c = makeBar(104, 119, 103, 110);
                 expect(detectAfter('advance', [a, b, c])).toBe('advance_block');
+            });
+
+            it('둘째 종가가 첫 종가보다 높지 않으면 advance_block이 아니다', () => {
+                const a = makeBar(100, 109, 99, 108);
+                const b = makeBar(102, 114, 101, 108);
+                const c = makeBar(104.5, 119, 103, 110);
+                expect(detectAfter('advance', [a, b, c])).toBeNull();
+            });
+
+            it('셋째 종가가 둘째 종가보다 높지 않으면 advance_block이 아니다', () => {
+                const a = makeBar(100, 109, 99, 108);
+                const b = makeBar(102, 114, 101, 109);
+                const c = makeBar(104, 119, 103, 109);
+                expect(detectAfter('advance', [a, b, c])).toBeNull();
+            });
+
+            it('종가가 내려가 적삼병에서 빠진 세 양봉이 advance_block이 되지 않는다', () => {
+                const bars = [
+                    makeBar(100, 103.1, 99.9, 103),
+                    makeBar(100.5, 102.7, 100.4, 102.5),
+                    makeBar(100.8, 102.6, 100.7, 102.2),
+                ];
+                expect(detectAfter('advance', bars)).not.toBe('advance_block');
             });
         });
 
@@ -1483,8 +1631,8 @@ describe('다봉 패턴 컨텍스트 규칙', () => {
         // 세 장대 양봉: 적삼병 기하와 전진 저지 기하를 모두 만족한다 (적삼병이 우선)
         const soldiersAndBlock = [
             makeBar(100, 110.5, 99.5, 110),
-            makeBar(103, 111, 102.5, 109),
-            makeBar(105, 112, 105, 109.5),
+            makeBar(102, 112, 101.5, 111),
+            makeBar(104, 114, 103.5, 112),
         ];
 
         it('상승 뒤: 적삼병이 맥락에 실패하면 전진 저지(advance_block)로 내려가지 않는다', () => {
@@ -1495,6 +1643,20 @@ describe('다봉 패턴 컨텍스트 규칙', () => {
                 'three_white_soldiers'
             );
         });
+
+        it.each(['decline', 'advance'] as const)(
+            '%s 뒤: 종가가 110 → 109 → 109.5인 세 양봉은 적삼병도 전진 저지도 아니다',
+            direction => {
+                const falling = [
+                    makeBar(100, 110.5, 99.5, 110),
+                    makeBar(103, 111, 102.5, 109),
+                    makeBar(105, 112, 105, 109.5),
+                ];
+                const label = detectAfter(direction, falling);
+                expect(label).not.toBe('three_white_soldiers');
+                expect(label).not.toBe('advance_block');
+            }
+        );
 
         it('하락 뒤: 같은 봉은 three_white_soldiers다', () => {
             expect(detectAfter('decline', soldiersAndBlock)).toBe(
@@ -1617,6 +1779,255 @@ describe('다봉 패턴 컨텍스트 규칙', () => {
             expect(detectWithAtr('decline', [sizable, curr], ATR)).toBe(
                 'tweezers_bottom'
             );
+        });
+    });
+
+    describe('tweezers 허용 오차 (min(가격의 0.2%, 0.1 ATR))', () => {
+        // 저가 100.125 / 100, 고가 100 / 99.875: 차이 0.125는 가격의 0.2%(약 0.2) 안이다
+        const bottom = [
+            makeBar(101, 101.25, 100.125, 100.5),
+            makeBar(100.25, 101, 100, 100.75),
+        ];
+        const top = [
+            makeBar(99, 100, 98.75, 99.5),
+            makeBar(99.75, 99.875, 99, 99.25),
+        ];
+
+        it('차이가 0.1 ATR 이하이면 감지한다 (경계 포함)', () => {
+            expect(detectWithAtr('decline', bottom, 1.25)).toBe(
+                'tweezers_bottom'
+            );
+            expect(detectWithAtr('advance', top, 1.25)).toBe('tweezers_top');
+        });
+
+        it('가격의 0.2% 안이어도 0.1 ATR을 넘으면 거부한다', () => {
+            expect(detectWithAtr('decline', bottom, 1.2)).toBeNull();
+            expect(detectWithAtr('advance', top, 1.2)).toBeNull();
+        });
+
+        it('ATR이 커도 가격의 0.2%를 넘는 차이는 거부한다', () => {
+            // 저가 90.5 / 90, 고가 110.5 / 110: 0.5는 ATR 10의 0.1배 안이지만 가격의 0.4%를 넘는다
+            const atr = 10;
+            expect(
+                detectWithAtr(
+                    'decline',
+                    [makeBar(105, 106, 90.5, 100), makeBar(91, 102, 90, 101)],
+                    atr
+                )
+            ).toBeNull();
+            expect(
+                detectWithAtr(
+                    'advance',
+                    [makeBar(100, 110.5, 99, 105), makeBar(108, 110, 102, 103)],
+                    atr
+                )
+            ).toBeNull();
+        });
+
+        it('패턴 첫 봉 앞 봉의 ATR을 읽는다', () => {
+            const all = [
+                ...makeTrendLead('decline', bottom[0].open),
+                ...bottom,
+            ];
+            const atrWith = (index: number): number[] =>
+                all.map((_, i) => (i === index ? 1.2 : 1.25));
+            expect(
+                detectMultiCandlePattern(all, atrWith(all.length - 3))
+            ).toBeNull();
+            expect(detectMultiCandlePattern(all, atrWith(all.length - 2))).toBe(
+                'tweezers_bottom'
+            );
+            expect(detectMultiCandlePattern(all, atrWith(all.length - 1))).toBe(
+                'tweezers_bottom'
+            );
+        });
+
+        it.each([null, undefined, Number.NaN, 0, -1])(
+            'ATR이 %s이면 가격의 0.2%만 본다',
+            atr => {
+                expect(isPriceLevelMatch(100.125, 100, atr)).toBe(true);
+                expect(isPriceLevelMatch(100.5, 100, atr)).toBe(false);
+            }
+        );
+    });
+
+    describe('on_neck / in_neck 종가 범위', () => {
+        // 장대 음봉: 몸통 10, 저가 99, 종가 100. 둘째 봉은 저가 아래(97)에서 시작한다
+        const prev = makeBar(110, 111, 99, 100);
+        const neckAt = (
+            close: number,
+            atr: number
+        ): MultiCandlePattern | null =>
+            detectWithAtr('decline', [prev, makeBar(97, 107, 96, close)], atr);
+
+        it('종가와 직전 저가의 차이가 0.1 ATR 이하이면 on_neck이다 (경계 포함)', () => {
+            expect(neckAt(99.125, 1.25)).toBe('on_neck');
+            expect(neckAt(98.875, 1.25)).toBe('on_neck');
+        });
+
+        it('가격의 0.2% 안이어도 0.1 ATR을 넘으면 on_neck이 아니다', () => {
+            expect(neckAt(99.125, 1.2)).toBe('in_neck');
+            expect(neckAt(98.875, 1.2)).toBeNull();
+        });
+
+        it('ATR이 커도 가격의 0.2%를 넘으면 on_neck이 아니다', () => {
+            expect(neckAt(99.5, 10)).toBe('in_neck');
+        });
+
+        it('in_neck 종가는 직전 몸통의 25%까지만 올라온다 (경계 포함)', () => {
+            expect(neckAt(102.5, 2)).toBe('in_neck');
+            expect(neckAt(102.6, 2)).toBeNull();
+        });
+
+        it('몸통이 커도 직전 종가의 5% 이상 위면 in_neck이 아니다', () => {
+            // 몸통 40의 25%는 110이지만 5% 상한은 105다
+            const tall = makeBar(140, 141, 99, 100);
+            const at = (close: number): MultiCandlePattern | null =>
+                detectWithAtr(
+                    'decline',
+                    [tall, makeBar(97, 107, 96, close)],
+                    2
+                );
+            expect(at(104)).toBe('in_neck');
+            expect(at(106)).toBeNull();
+        });
+    });
+
+    describe('분봉 크기에서 tweezers에 못 미친 쌍이 넥 패턴으로 새지 않는다', () => {
+        // 시드 고정 난수로 만든 분봉 크기 계열에서 고른 쌍. 저가 차이가 가격의 0.2% 안이지만 0.1 ATR을
+        // 넘어 tweezers가 아니고, on_neck이 0.2%만 보면 전부 on_neck이 된다. 기대 라벨은 종가 위치로 정한다:
+        // 저가에서 0.1 ATR 이내 on_neck, 몸통 25% 이내 in_neck, 그보다 위는 없음.
+        const PAIRS: Array<[MultiCandlePattern | null, number, Bar, Bar]> = [
+            [
+                null,
+                0.168,
+                makeBar(101.7, 101.71, 101.44, 101.44),
+                makeBar(101.43, 101.63, 101.4, 101.56),
+            ],
+            [
+                null,
+                0.104,
+                makeBar(98.01, 98.01, 97.89, 97.92),
+                makeBar(97.88, 97.96, 97.83, 97.95),
+            ],
+            [
+                null,
+                0.118,
+                makeBar(99.24, 99.28, 99.15, 99.16),
+                makeBar(99.13, 99.2, 99.06, 99.19),
+            ],
+            [
+                null,
+                0.106,
+                makeBar(98.98, 98.99, 98.91, 98.91),
+                makeBar(98.88, 98.94, 98.84, 98.93),
+            ],
+            [
+                null,
+                0.103,
+                makeBar(99.05, 99.08, 98.95, 98.95),
+                makeBar(98.93, 99, 98.91, 98.98),
+            ],
+            [
+                null,
+                0.119,
+                makeBar(99.17, 99.19, 99.1, 99.1),
+                makeBar(99.09, 99.15, 99.05, 99.12),
+            ],
+            [
+                null,
+                0.111,
+                makeBar(98.7, 98.73, 98.59, 98.6),
+                makeBar(98.58, 98.7, 98.56, 98.64),
+            ],
+            [
+                null,
+                0.125,
+                makeBar(97.1, 97.11, 96.98, 97),
+                makeBar(96.96, 97.09, 96.94, 97.04),
+            ],
+            [
+                null,
+                0.109,
+                makeBar(99.56, 99.57, 99.51, 99.51),
+                makeBar(99.5, 99.57, 99.47, 99.53),
+            ],
+            [
+                null,
+                0.122,
+                makeBar(97.42, 97.43, 97.36, 97.37),
+                makeBar(97.35, 97.4, 97.33, 97.39),
+            ],
+            [
+                null,
+                0.115,
+                makeBar(97.43, 97.46, 97.35, 97.36),
+                makeBar(97.33, 97.43, 97.32, 97.39),
+            ],
+            [
+                null,
+                0.092,
+                makeBar(99.26, 99.27, 99.2, 99.2),
+                makeBar(99.19, 99.26, 99.16, 99.23),
+            ],
+            [
+                null,
+                0.117,
+                makeBar(99.67, 99.7, 99.54, 99.55),
+                makeBar(99.53, 99.66, 99.52, 99.6),
+            ],
+            [
+                null,
+                0.112,
+                makeBar(99.33, 99.34, 99.26, 99.26),
+                makeBar(99.25, 99.29, 99.21, 99.28),
+            ],
+            [
+                null,
+                0.125,
+                makeBar(99.38, 99.41, 99.33, 99.33),
+                makeBar(99.32, 99.4, 99.26, 99.35),
+            ],
+            [
+                'in_neck',
+                0.095,
+                makeBar(99.81, 99.81, 99.67, 99.68),
+                makeBar(99.66, 99.69, 99.63, 99.69),
+            ],
+            [
+                'in_neck',
+                0.105,
+                makeBar(99.15, 99.16, 99.06, 99.07),
+                makeBar(99.05, 99.1, 99.03, 99.08),
+            ],
+            [
+                'in_neck',
+                0.098,
+                makeBar(99.83, 99.84, 99.77, 99.78),
+                makeBar(99.76, 99.81, 99.73, 99.79),
+            ],
+            [
+                'on_neck',
+                0.112,
+                makeBar(98.65, 98.67, 98.57, 98.57),
+                makeBar(98.56, 98.59, 98.53, 98.58),
+            ],
+            [
+                'on_neck',
+                0.112,
+                makeBar(99.4, 99.42, 99.37, 99.37),
+                makeBar(99.35, 99.38, 99.29, 99.38),
+            ],
+            [
+                'on_neck',
+                0.105,
+                makeBar(98.48, 98.49, 98.33, 98.33),
+                makeBar(98.32, 98.35, 98.28, 98.34),
+            ],
+        ];
+
+        it.each(PAIRS)('기대 라벨 %s (ATR %d)', (expected, atr, prev, curr) => {
+            expect(detectWithAtr('decline', [prev, curr], atr)).toBe(expected);
         });
     });
 
