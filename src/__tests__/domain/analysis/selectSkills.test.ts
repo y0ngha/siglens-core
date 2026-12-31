@@ -385,7 +385,7 @@ describe('selectSkills — chartless context (fundamental/news builders)', () =>
 });
 
 describe('selectSkills — relevance ordering', () => {
-    it('orders selected by trigger-match count desc, then name asc', () => {
+    it('orders selected by trigger-match count desc, then name asc at equal weight', () => {
         const skills = [
             // 1 match (signal)
             eventSkill('one-match', ['rsi_oversold']),
@@ -450,6 +450,91 @@ describe('selectSkills — relevance ordering', () => {
         expect(
             namesOf(selectSkills(skills, ctx, 'technical').selected)
         ).toEqual(['a-event', 'z-state']);
+    });
+});
+
+describe('selectSkills — equal-score order by confidenceWeight', () => {
+    // Each skill matches one trigger. Name order (a, b, c, d) and weight order (d, b, c, a) disagree.
+    const weighted = (name: string, confidenceWeight: number): Skill =>
+        eventSkill(name, ['rsi_oversold'], {
+            type: 'strategy',
+            confidenceWeight,
+        });
+    const tied: Skill[] = [
+        weighted('a-strategy', 0.3),
+        weighted('b-strategy', 0.7),
+        weighted('c-strategy', 0.5),
+        weighted('d-strategy', 0.9),
+    ];
+    const ctx = makeCtx({ signalTypes: ['rsi_oversold'] });
+
+    it('puts the higher weight first without a cap', () => {
+        expect(namesOf(selectSkills(tied, ctx, 'technical').selected)).toEqual([
+            'd-strategy',
+            'b-strategy',
+            'c-strategy',
+            'a-strategy',
+        ]);
+    });
+
+    it('drops the lowest weight, not the last name, at a cap of 3', () => {
+        expect(
+            namesOf(
+                selectSkills(tied, ctx, 'technical', { gatedPerGroupCap: 3 })
+                    .selected
+            )
+        ).toEqual(['d-strategy', 'b-strategy', 'c-strategy']);
+    });
+
+    it('falls back to the name when score and weight are equal', () => {
+        const sameWeight = [
+            weighted('z-strategy', 0.5),
+            weighted('y-strategy', 0.5),
+            weighted('x-strategy', 0.5),
+        ];
+
+        expect(
+            namesOf(selectSkills(sameWeight, ctx, 'technical').selected)
+        ).toEqual(['x-strategy', 'y-strategy', 'z-strategy']);
+    });
+
+    it('keeps a higher score ahead of a higher weight', () => {
+        const twoMatches = eventSkill(
+            'z-two-match',
+            ['rsi_oversold', 'hammer'],
+            { type: 'strategy', confidenceWeight: 0.1 }
+        );
+
+        expect(
+            namesOf(
+                selectSkills(
+                    [...tied, twoMatches],
+                    makeCtx({
+                        signalTypes: ['rsi_oversold'],
+                        detectedCandles: ['hammer'],
+                    }),
+                    'technical'
+                ).selected
+            )
+        ).toEqual([
+            'z-two-match',
+            'd-strategy',
+            'b-strategy',
+            'c-strategy',
+            'a-strategy',
+        ]);
+    });
+
+    it('leaves always-on skills in name order whatever their weight', () => {
+        const core = [
+            alwaysOnSkill('b-core', { confidenceWeight: 0.9 }),
+            alwaysOnSkill('a-core', { confidenceWeight: 0.1 }),
+        ];
+
+        expect(namesOf(selectSkills(core, ctx, 'technical').core)).toEqual([
+            'a-core',
+            'b-core',
+        ]);
     });
 });
 

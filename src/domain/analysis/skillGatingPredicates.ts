@@ -84,8 +84,11 @@ const BUY_SELL_RATIO_BEARISH = 0.35;
 // annotation never drift apart. The remaining margins are gating-only and named
 // here. Rationale per feature: research/2026-06-05-pro-indicators-phase3.
 
-/** How many bars back a Chandelier `trend` flip still counts as "just flipped". */
-const CHANDELIER_FLIP_LOOKBACK = 3;
+/**
+ * How many bars before the last one are searched for a Chandelier `trend`, skipping bars without a
+ * value. It is not a flip age: the first value found decides ({@link readChandelierLevel}).
+ */
+const CHANDELIER_PRIOR_TREND_LOOKBACK = 3;
 
 /**
  * @internal Hurst is decisive only at |H − {@link HURST_RANDOM_WALK}| ≥ this
@@ -537,9 +540,11 @@ export const readElderImpulseLevel = (
 };
 
 /**
- * Chandelier Exit: notable when the `trend` side flipped within the last
- * CHANDELIER_FLIP_LOOKBACK bars (a regime change), not merely whenever a trend
- * exists. Reads the trailing window of non-null trends.
+ * Chandelier Exit: notable when the last bar's `trend` side differs from the
+ * previous bar that has a value, i.e. the side flipped on the last bar. A flip
+ * one or more bars earlier is not notable. CHANDELIER_PRIOR_TREND_LOOKBACK only
+ * bounds how far back bars without a value are skipped to find that previous
+ * side; with none in range there is nothing to compare and it is not notable.
  */
 export const readChandelierLevel = (
     ctx: SkillSelectionContext
@@ -550,7 +555,7 @@ export const readChandelierLevel = (
     const latest = series[n - 1];
     if (!latest || latest.trend === null) return null;
 
-    const from = Math.max(0, n - CHANDELIER_FLIP_LOOKBACK - 1);
+    const from = Math.max(0, n - CHANDELIER_PRIOR_TREND_LOOKBACK - 1);
     for (let i = n - 2; i >= from; i -= 1) {
         const item = series[i];
         if (!item || item.trend === null) continue;

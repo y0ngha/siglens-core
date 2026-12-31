@@ -90,7 +90,7 @@ describe('hashSkillCatalog', () => {
         expect(hashSkillCatalog(CATALOG_A)).not.toBe(hashSkillCatalog(bumped));
     });
 
-    it('ignores fields outside name/gating/tokenCost (e.g. content)', () => {
+    it('ignores content, which is outside the hashed fields', () => {
         const contentChanged = CATALOG_A.map(s => ({
             ...s,
             content: `${s.content} — edited`,

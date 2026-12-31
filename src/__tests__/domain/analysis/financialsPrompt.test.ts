@@ -811,6 +811,32 @@ describe('buildFinancialsAnalysisPrompt — axes without data', () => {
         );
     });
 
+    it.each([
+        [-40, -50, 'Grade C, Score 55/100 | Signals: None'],
+        [-40, 50, 'Grade C, Score 55/100 | Signals: None'],
+        [0, 50, 'Grade C, Score 55/100 | Signals: None'],
+        [40, -50, 'Grade D, Score 35/100 | Signals: 이익의 질 주의'],
+        [40, 50, 'Grade B, Score 75/100 | Signals: 이익의 질 양호'],
+    ])(
+        'net income %s with operating cash flow %s prints the quality axis as "%s"',
+        (netIncome, operatingCashFlow, printed) => {
+            const prompt = build({
+                ...empty,
+                income: [
+                    {
+                        ...incomeRow,
+                        netMargin: 8,
+                        operatingMargin: 8,
+                        netIncome,
+                    },
+                ],
+                cashFlow: [{ ...cashFlowRow, operatingCashFlow }],
+            });
+
+            expect(prompt).toContain(`\n  - quality: ${printed}\n`);
+        }
+    );
+
     it('prints an unscored composite the same way', () => {
         const prompt = build(empty);
 

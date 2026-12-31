@@ -16,8 +16,8 @@ import type { Skill, SkillGating, SkillSelectionContext } from '@/domain/types';
  *   the catalog, never on the chart, so it can serve as a byte-stable prompt
  *   prefix for provider-side prompt caching in the later assembly phase.
  * - `selected` — gated skills whose gate fired for this chart, ordered by
- *   relevance (trigger-match count desc, then name asc). Chart-dependent by
- *   construction.
+ *   relevance (trigger-match count desc, then `confidenceWeight` desc, then
+ *   name asc). Chart-dependent by construction.
  */
 export interface SkillSelection {
     core: Skill[];
@@ -133,7 +133,8 @@ export interface SelectSkillsOptions {
  *    {@link NO_CHART_SELECTION_CONTEXT} is a placeholder), so they ignore the
  *    field.
  * 4. **Split & order** — `always_on` → `core` (name-sorted, stable);
- *    fired gated skills → `selected` (relevance desc, name-asc tie-break).
+ *    fired gated skills → `selected` (relevance desc, then
+ *    `confidenceWeight` desc, then name asc).
  * 5. **Tier cap** — with `options.gatedPerGroupCap` set, `selected` keeps at
  *    most that many skills per injection group, from the front of the
  *    relevance order. `core` is never capped.
@@ -185,8 +186,13 @@ export function selectSkills(
     }
 
     core.sort(byNameEn);
-    // Relevance desc, then name asc — a deterministic total order.
-    fired.sort((a, b) => b.score - a.score || byNameEn(a.skill, b.skill));
+    // Relevance desc, then weight desc, then name asc — a deterministic total order.
+    fired.sort(
+        (a, b) =>
+            b.score - a.score ||
+            b.skill.confidenceWeight - a.skill.confidenceWeight ||
+            byNameEn(a.skill, b.skill)
+    );
 
     const ordered = fired.map(f => f.skill);
     const cap = options.gatedPerGroupCap ?? null;

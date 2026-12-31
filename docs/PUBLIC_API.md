@@ -216,7 +216,7 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 **재무제표 분석 헬퍼 (3)**
 | Symbol | Source |
 |---|---|
-| `computeFinancialsScorecard` — 4축(성장성·수익성·안정성·현금창출력) 스코어카드. 기본 점수를 정하는 지표가 하나도 없는 축은 `insufficientData: true`(시그널 없음)이고 종합은 나머지 축의 평균이다. 모든 축이 그러면 `composite.insufficientData: true`. 이때의 `score` 0·`grade` 'F'는 자리값이라 표시하거나 평균에 넣지 않는다. 점수가 있는 축이 둘보다 적으면 `strongestAxis`·`weakestAxis`가 `insufficientData`인 축을 가리킬 수 있으므로, 평가나 등급을 적기 전에 그 축을 확인한다. | `domain/analysis/financialsScorecard.ts` |
+| `computeFinancialsScorecard` — 4축(성장성·수익성·안정성·현금창출력) 스코어카드. 기본 점수를 정하는 지표가 하나도 없는 축은 `insufficientData: true`(시그널 없음)이고 종합은 나머지 축의 평균이다. 모든 축이 그러면 `composite.insufficientData: true`. 이때의 `score` 0·`grade` 'F'는 자리값이라 표시하거나 평균에 넣지 않는다. 점수가 있는 축이 둘보다 적으면 `strongestAxis`·`weakestAxis`가 `insufficientData`인 축을 가리킬 수 있으므로, 평가나 등급을 적기 전에 그 축을 확인한다. 이익의 질(`accrualRatio` = 영업현금흐름 ÷ 순이익, 시그널 `earnings_quality_good`·`accrual_warning`)은 순이익이 양수일 때만 읽는다. 순이익이 0 이하이면 지표 값은 `null`이고 두 시그널은 없다. | `domain/analysis/financialsScorecard.ts` |
 | `normalizeFinancialsAnalysisResponse` | `domain/analysis/normalizeFinancials.ts` |
 | `normalizeFinancialsSnapshot` | `domain/analysis/normalizeFinancialsSnapshot.ts` |
 
@@ -404,6 +404,11 @@ Tier 1 함수는 모두 `src/index.ts`(서버) 전용이다. `src/index.client.t
 | `isCompanyEarningsEvent(eventDate, earningsDates)` — `eventDate`(`Date` 또는 `YYYY-MM-DD`)가 이 회사 실제 보고일(`earningsDates`, 과거·예정) 보고일 −1일 ~ +3일(UTC 달력일, 양 끝 포함) 안이면 `true`. 뉴스 카드 `earnings` 범주는 테마 라벨(경쟁사 실적·프리뷰·실적 시즌 기사)이라 보고일 증거가 아니다. 보고는 장 마감 후라 기사는 당일~다음 세션이고 주말이 끼면 +3일이다. 하루 전보다 이른 기사(프리뷰)는 제외한다. 세션 달력이 없어 달력일로 센다. **서버 전용**(index.client 미노출 — 에이전트 툴/분석 서버 경로에서만 쓴다, API-1 비대칭). | `domain/analysis/earningsEvents.ts` |
 | `pullbackEventCaveat({ events, earningsDates?, bars, marketClock? })` — 급락 기준율을 보류시키는 회사 이벤트(실적 보고일 근처 earnings·guidance·regulation, 영향 high/medium, 비강세)가 있으면 짧은 영어 caveat 문자열, 없으면 `null`. consumer는 에이전트 툴 결과의 `pullback.caveat`에 붙인다. `marketClock`(`MarketReferenceClock`: 세션 스펙과 현재 시각)을 넘기면 분석 프롬프트의 판정 보류와 같은 범위(뒤에서 네 번째 봉의 마감부터 `now`까지, 마지막 봉 뒤의 주말 뉴스 포함)를 보고 `now` 뒤의 이벤트는 무시하므로, 같은 이벤트에 대해 프롬프트와 판단이 같다. 생략하면 뒤에서 세 번째 봉의 스탬프부터 마지막 봉 스탬프 + 하루까지만 본다(금요일 봉 뒤의 토요일 뉴스는 `null`). `earningsDates` 생략 또는 `[]`이면 earnings 행도 (안전한 쪽으로) 잡되 "earnings-related news"로만 표기한다. 입력 타입 `PullbackEventCaveatInput`. **서버 전용**. | `domain/analysis/confluenceSection.ts` |
 | `krxTickSize(price, table?)` / `roundToKrxTick(price, table?)` — KRX 호가가격단위. `table`은 `KrxTickTable`(`'share'` 기본 \| `'etp'`)이다. 주식(코스피·코스닥) 표(2023-01-25 개편: 2,000원 미만 1원 · 5,000원 미만 5원 · 20,000원 미만 10원 · 50,000원 미만 50원 · 200,000원 미만 100원 · 500,000원 미만 500원 · 이상 1,000원)와, 가장 가까운 호가로의 반올림(반올림 half up; 비유한·0 이하 값은 그대로). core가 KRW 프롬프트·캐시 결과에 쓰는 규칙과 같은 것이라 소비자 표시도 이것으로 맞춘다. ETF·ETN은 `'etp'` 표(2,000원 미만 1원, 이상 5원)다 — core는 통화만 알아 종목 유형을 모르므로 소비자가 상장 유형으로 고르고 `krxTickTable` 옵션으로 넘긴다(기본은 주식 표). ELW(전 구간 5원)는 모델링하지 않는다. 브라우저 진입점에도 export. | `domain/analysis/krxTick.ts` |
+
+**상품 안내 (1)** — 분석 옆이나 분석 전에 상품 종류 안내를 띄우는 화면이 쓴다. 순수 함수. `index.ts`/`index.client.ts` 양쪽 노출.
+| Symbol | Source |
+|---|---|
+| `instrumentNoticeOf(instrument)` — `AnalysisInstrument`(또는 `undefined`)에서 화면 안내 `InstrumentNotice \| null`을 정한다. `AnalysisResponse.instrumentNotice`를 만드는 것과 같은 규칙이다: `leveraged_etf`·`inverse_etf`는 종류 그대로, 그 밖의 종류는 `leverage`가 1이 아니면 부호로(음수 `'inverse_etf'`, 양수 `'leveraged_etf'`), 배수 없는 `etf`·`etn`은 `'etf'`, 배수 없는 `stock`·`crypto`와 `undefined`는 `null`. `leverage`가 0이거나 유한한 수가 아니면 배수가 없는 것으로 본다. 캐시된 분석은 생성 때의 값을 싣고 있으므로 결과에 필드가 있으면 그 값을 쓴다. | `domain/analysis/instrumentContext.ts` |
 
 **MA 스택 분류 (1)** — siglens 에이전트 봉·지표 도구의 `derived.maStack` 분류기. 순수 함수 — `index.ts`/`index.client.ts` 양쪽 노출.
 | Symbol | Source |

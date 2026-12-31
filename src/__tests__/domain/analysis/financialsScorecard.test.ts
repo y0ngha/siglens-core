@@ -397,6 +397,44 @@ describe('scoreQuality — margin bands / trend / accruals', () => {
         expect(acc?.value).toBeNull();
         expect(card.quality.score).toBe(55); // no accrual delta
     });
+
+    // Margins are fixed at 8 (base 55) and there is no prior row, so the ratio alone moves the
+    // score. The ratio is read only against a profit.
+    it.each([
+        // net income, operating cash flow, metric, signals, score
+        [-40, -50, null, [], 55],
+        [-40, 0, null, [], 55],
+        [-40, 50, null, [], 55],
+        [-40, null, null, [], 55],
+        [0, -50, null, [], 55],
+        [0, 0, null, [], 55],
+        [0, 50, null, [], 55],
+        [0, null, null, [], 55],
+        [40, -50, -1.25, ['accrual_warning'], 35],
+        [40, 0, 0, ['accrual_warning'], 35],
+        [40, 50, 1.25, ['earnings_quality_good'], 75],
+        [40, null, null, [], 55],
+    ] as const)(
+        'net income %s with operating cash flow %s → ratio %s, signals %j, score %s',
+        (netIncome, operatingCashFlow, value, signals, score) => {
+            const { quality } = computeFinancialsScorecard({
+                ...empty(),
+                income: [
+                    income({ netMargin: 8, operatingMargin: 8, netIncome }),
+                ],
+                cashFlow: [cash({ operatingCashFlow })],
+            });
+
+            expect(quality.metrics.find(m => m.id === 'accrualRatio')).toEqual({
+                id: 'accrualRatio',
+                labelKo: '발생액 비율',
+                value,
+                unit: 'ratio',
+            });
+            expect(quality.signals.map(s => s.type)).toEqual(signals);
+            expect(quality.score).toBe(score);
+        }
+    );
 });
 
 // ─── Solvency: currentRatio / debtRatio bands, net cash, debt rising ─────────
