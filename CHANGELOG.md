@@ -1,5 +1,15 @@
 # Changelog
 
+# [3.28.0](https://github.com/y0ngha/siglens-core/compare/v3.27.0...v3.28.0) (2026-12-31)
+
+### Bug Fixes
+
+* 적자 기업의 이익의 질 판정, 조건부 스킬 순서, instrumentNoticeOf 공개 외 후속 정리 ([#525](https://github.com/y0ngha/siglens-core/issues/525)) ([fb98e70](https://github.com/y0ngha/siglens-core/commit/fb98e703cd7cae5ae2404acaae8304cd5d614864))
+
+### Features
+
+* 마감 봉 거래량과 RSI 다이버전스의 두 스윙을 공개 API로 내보낸다 ([#527](https://github.com/y0ngha/siglens-core/issues/527)) ([c38601e](https://github.com/y0ngha/siglens-core/commit/c38601e6038b57b72bb0582e6f34ceb97be562d9))
+
 # [3.27.0](https://github.com/y0ngha/siglens-core/compare/v3.26.7...v3.27.0) (2026-12-31)
 
 ### Bug Fixes
