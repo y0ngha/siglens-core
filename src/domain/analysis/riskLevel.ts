@@ -89,7 +89,8 @@ export function scoreRisk(inputs: RiskLevelInputs): number {
  *   -10% were 1.3-2.8x as frequent as in the uptrend reading).
  * - **Company event**: a high/medium-impact, non-bullish earnings (a real report
  *   date, see `isCompanyEarningsEvent`), guidance or regulation event in the last
- *   3 sessions — the same gate that suspends the washout verdict.
+ *   3 sessions, to a day past the last bar's stamp — the rule that suspends the washout
+ *   verdict, over a shorter window than the prompt's, which also reads later news.
  * - **Drawdown** (daily only): how far the close sits below the highest close of
  *   the last {@link RISK_DRAWDOWN_LOOKBACK_BARS} bars. Intraday charts skip it:
  *   60 intraday bars span hours to days, which says little about the position.

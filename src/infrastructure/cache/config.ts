@@ -11,6 +11,7 @@ import { PRIOR_ANALYSIS_WINDOW_BARS } from '@/domain/analysis/priorAnalysis';
 import { ISO_DATE_PREFIX_LENGTH } from '@/domain/constants/format';
 import type {
     DashboardTimeframe,
+    InstrumentKind,
     MarketEvent,
     MarketSessionSpec,
     NewsFeedCategory,
@@ -355,6 +356,15 @@ function extendedHoursKeySuffix(includesExtendedHours?: boolean): string {
 }
 
 /**
+ * Cache-key segment for the kind of product analysed: `:inst=<kind>`, absent for a stock and
+ * without an `instrument`, so stock keys keep the shape they had before the option existed. The
+ * fund's multiple and underlying are fixed by the symbol and stay out.
+ */
+function instrumentKeySuffix(kind?: InstrumentKind): string {
+    return kind === undefined || kind === 'stock' ? '' : `:inst=${kind}`;
+}
+
+/**
  * Cache-key segment for the market-context block the prompt carries (see
  * `renderAnalysisMarketContext`): a digest of the block's own text, never of the
  * raw inputs. The block already prints probabilities rounded to 5 points and
@@ -622,10 +632,11 @@ export function narrowPriorAnalysesForCacheKey(
  * **Deliberately does not take bars.** The cache key must exist before the
  * cache is read, and bars are only fetched after a miss — the same ordering
  * constraint `narrowPriorAnalysesForCacheKey` works around. So stage 1 filters
- * on impact plus an upper time horizon that needs no bars (`1Day` on a
- * `scheduled` session only, see `marketEventHorizonMs`), and stage 2
- * ({@link selectMarketEvents}, called from `formatMarketEventsSection`)
- * applies the bar-window cut once bars exist.
+ * on impact plus an upper time horizon that needs no bars (`1Day` and `1Week`
+ * on a `scheduled` session only, see `marketEventHorizonMs`), and stage 2
+ * ({@link selectMarketEvents}, called from `buildAnalysisPrompt`; the section
+ * formatter receives the finished selection) places the events on the bars and
+ * applies the render caps once bars exist.
  * Stage 1 is therefore the wider of the two, which is safe: two requests
  * looking at the same symbol with the same caller-supplied lookback see the
  * same candidates, so they agree on the key. It caps at
@@ -640,16 +651,21 @@ export function narrowPriorAnalysesForCacheKey(
  * cannot happen; the one thing that shifts the set is a late-arriving article,
  * which costs a single miss and buys a more accurate answer.
  *
- * **Time horizon.** `horizonMs` (see `marketEventHorizonMs`) drops events
- * the prompt can never render — news published after the latest bar the
- * prompt could hold, such as weekend or holiday news while daily bars are frozen. It is
- * applied here, **before** the cap, and the prompt reads the same `candidates`,
- * so key and prompt agree by construction: a cut that is too early can only
- * drop an event from the prompt, never leave a stale cache entry behind. `null`
- * (the default) is unbounded and byte-identical to the pre-horizon behaviour.
+ * **Time horizon.** `horizonMs` (see `marketEventHorizonMs`) removes events from
+ * the keyed candidates, and only from them: news published after the latest bar
+ * that could exist, such as weekend or holiday news while daily bars are frozen,
+ * must not start a new generation. It is applied here, **before** the cap, so an
+ * event cut here is in neither the key nor the candidates. `null` (the default)
+ * is unbounded.
  *
- * The fingerprint covers publication times only — the same selection arriving
- * in a different order must not split the cache.
+ * **What the key does not cover.** The prompt reads these candidates merged with
+ * `freshMarketEvents`, which never pass through here. That is how weekend news
+ * still renders (under `### After the last bar`): outside the key, as of the
+ * generation.
+ *
+ * The fingerprint covers publication times and classifications (never the
+ * headline) — the same selection arriving in a different order must not split
+ * the cache.
  *
  * @param events - Candidate events, any order.
  * @param horizonMs - Exclusive upper bound on `publishedAt` in epoch ms, or
@@ -1428,6 +1444,22 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * Elder-Ray, EWMA, intraday %B), as do intraday support / resistance proximity signals. Every
  * technical key (with its peek and overall keys) goes cold at once.
  *
+ * `p40` also carries news, schedule and product context (#513), in the same release. The stable part
+ * gains the guideline sections `### Events & Schedule` and `### Fund Limits` and two sentences on
+ * the sell-off check's Measured line. `## Market Events` counts the last bar's period as inside
+ * the bars and lists later events under `### After the last bar`. With a session a bar's end
+ * follows the market's hours (`barEndMs`), so news from between two bars (overnight, a weekend) now sits on the next
+ * bar instead of the one before it: those lines change for the same inputs. Events dated after
+ * the analysis instant are dropped. A line ends with the event's quoted headline when the
+ * consumer supplies one, and the summary guidance points at a recent high-impact event. An
+ * earnings date inside the chart's horizon prints `## Company Schedule` for a company. A fund, a
+ * note and a daily-reset product print their limits under `Company:`, and the instrument kind
+ * joins the key (`:inst=`). The sell-off check says what its rates were measured on for a Korean
+ * listing, an ETF or an ETN, prints neither rates nor a verdict for crypto and daily-reset
+ * products, and holds its verdict back for news after the last bar too. The headline and
+ * `freshMarketEvents` are rendered and never in the key: a hit returns the analysis with the
+ * news it was written with.
+ *
  * @internal
  */
 export const PROMPT_TEMPLATE_VERSION = 'p40' as const;
@@ -1450,7 +1482,7 @@ export const PROMPT_TEMPLATE_VERSION = 'p40' as const;
  * overall path would reuse a technical written for another context. A context
  * that prints nothing has no digest, so those keys are the ones without the option.
  *
- * Format: `analysis:peek:<SYM>:<TF>:<model>:<promptVersion>:<tier>[:reason=on][:pos=…][:lang=…][:bm=<benchmark>][:mctx=<digest>][:ext=1]`.
+ * Format: `analysis:peek:<SYM>:<TF>:<model>:<promptVersion>:<tier>[:reason=on][:pos=…][:lang=…][:bm=<benchmark>][:mctx=<digest>][:ext=1][:inst=<kind>]`.
  */
 export function buildAnalysisPeekCacheKey(
     symbol: string,
@@ -1462,9 +1494,10 @@ export function buildAnalysisPeekCacheKey(
     locale?: AnalysisLocale,
     benchmarkSymbol?: string,
     marketContextFingerprint?: string,
-    includesExtendedHours?: boolean
+    includesExtendedHours?: boolean,
+    instrumentKind?: InstrumentKind
 ): string {
-    return `analysis:peek:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}:${tier}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}${extendedHoursKeySuffix(includesExtendedHours)}`;
+    return `analysis:peek:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}:${tier}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}${extendedHoursKeySuffix(includesExtendedHours)}${instrumentKeySuffix(instrumentKind)}`;
 }
 
 /**
@@ -1522,6 +1555,8 @@ export function buildAnalysisPeekCacheKey(
  *   one every caller without a market context reads today. The peek pointer drops it, like `:hist=` and `:evt=`.
  * @param includesExtendedHours - Whether the bars include extended hours (`SubmitAnalysisOptions.includesExtendedHours`).
  *   Appended after the market context as `:ext=1`; regular-session bars add nothing.
+ * @param instrumentKind - Kind of product analysed (`SubmitAnalysisOptions.instrument.kind`). The last segment,
+ *   `:inst=<kind>`; `stock` and `undefined` add nothing.
  * @returns The cache key.
  *
  * @example
@@ -1550,12 +1585,13 @@ export function buildAnalysisCacheKey(
     eventsFingerprint?: string,
     benchmarkSymbol?: string,
     marketContextFingerprint?: string,
-    includesExtendedHours?: boolean
+    includesExtendedHours?: boolean,
+    instrumentKind?: InstrumentKind
 ): string {
     const base = `analysis:${symbol}:${timeframe}:${modelId}:${PROMPT_TEMPLATE_VERSION}`;
     const withFingerprint =
         skillFingerprint !== undefined ? `${base}:${skillFingerprint}` : base;
-    return `${withFingerprint}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${historyKeySuffix(historyFingerprint)}${eventsKeySuffix(eventsFingerprint)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}${extendedHoursKeySuffix(includesExtendedHours)}`;
+    return `${withFingerprint}${reasoningKeySuffix(reasoning)}${positionKeySuffix(positionBucket)}${localeKeySuffix(locale)}${historyKeySuffix(historyFingerprint)}${eventsKeySuffix(eventsFingerprint)}${benchmarkKeySuffix(benchmarkSymbol)}${marketContextKeySuffix(marketContextFingerprint)}${extendedHoursKeySuffix(includesExtendedHours)}${instrumentKeySuffix(instrumentKind)}`;
 }
 
 /**

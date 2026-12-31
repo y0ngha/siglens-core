@@ -5,10 +5,7 @@ import {
     MS_PER_HOUR,
     MS_PER_SECOND,
 } from '@/domain/constants/time';
-import {
-    isRegularSessionOpen,
-    nextRegularSessionBoundaryMs,
-} from '@/domain/session';
+import { previousRegularSessionBoundaryMs } from '@/domain/session';
 import type { Bar, MarketSessionSpec } from '@/domain/types';
 
 /** A calendar period daily bars can be rolled up into. */
@@ -74,19 +71,43 @@ export interface PeriodClock {
     readonly now: Date;
 }
 
+/** The first instant after the period that starts at `startMs`: the next Monday or the 1st of the next month. */
+function periodEndMs(period: BarPeriod, startMs: number): number {
+    if (period === 'week') return startMs + DAYS_PER_WEEK * MS_PER_DAY;
+    const start = new Date(startMs);
+    return Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
+}
+
+/**
+ * The instant the week or month containing `unixSeconds` is over for a listing, in epoch ms.
+ *
+ * - `scheduled` session: the close of the period's last session. The spec carries the exchange
+ *   calendar, so a holiday-shortened week ends at its Thursday's close. A period with no session
+ *   ends as it starts.
+ * - `always-open` session, or a spec that schedules nothing: the UTC period boundary.
+ *
+ * @internal
+ */
+export function periodCloseMs(
+    period: BarPeriod,
+    unixSeconds: number,
+    session: MarketSessionSpec
+): number {
+    const startMs = barPeriodStartSeconds(period, unixSeconds) * MS_PER_SECOND;
+    const endMs = periodEndMs(period, startMs);
+    if (session.kind === 'always-open') return endMs;
+    const lastCloseMs = previousRegularSessionBoundaryMs(
+        session,
+        new Date(endMs),
+        'close'
+    );
+    return lastCloseMs === null ? endMs : Math.max(startMs, lastCloseMs);
+}
+
 /**
  * Whether the period of `bar` (a weekly or monthly bar, stamped at its period start) is
- * over at `clock.now`.
- *
- * - `now` lies in a later period: finished (the feed has not produced a newer bar yet, or
- *   the weekend has begun).
- * - `now` lies in the bar's own period on a `scheduled` session: finished when the market
- *   is not in a regular session and the **next regular open** falls in a later period.
- *   The session spec carries the exchange calendar, so a holiday-shortened week (the last
- *   session is a Thursday) is finished after that Thursday's close.
- * - `always-open` session, `now` in the bar's period: never finished (a 24/7 week ends at
- *   the UTC period boundary, which the first rule already covers).
- * - No clock: `false`, the prior behaviour (the last bar is treated as still forming).
+ * over at `clock.now` (see {@link periodCloseMs}). `false` without a clock: the last bar is
+ * then treated as still forming.
  *
  * Pure: the instant comes from `clock`, never from the environment.
  *
@@ -98,20 +119,8 @@ export function isLastPeriodBarFinished(
     clock: PeriodClock | undefined
 ): boolean {
     if (clock === undefined) return false;
-    const { session, now } = clock;
-    const barStartMs = barPeriodStartSeconds(period, bar.time) * MS_PER_SECOND;
-    const nowStartMs =
-        barPeriodStartSeconds(period, now.getTime() / MS_PER_SECOND) *
-        MS_PER_SECOND;
-    if (nowStartMs !== barStartMs) return nowStartMs > barStartMs;
-    if (session.kind === 'always-open') return false;
-    if (isRegularSessionOpen(session, now)) return false;
-    const nextOpenMs = nextRegularSessionBoundaryMs(session, now, 'open');
-    if (nextOpenMs === null) return false;
     return (
-        barPeriodStartSeconds(period, nextOpenMs / MS_PER_SECOND) *
-            MS_PER_SECOND >
-        barStartMs
+        clock.now.getTime() >= periodCloseMs(period, bar.time, clock.session)
     );
 }
 
@@ -128,13 +137,6 @@ export interface PeriodProgress {
 }
 
 const SESSION_PROBE_HOUR_UTC = 12;
-
-/** The first instant after the period that starts at `startMs`: the next Monday or the 1st of the next month. */
-function periodEndMs(period: BarPeriod, startMs: number): number {
-    if (period === 'week') return startMs + DAYS_PER_WEEK * MS_PER_DAY;
-    const start = new Date(startMs);
-    return Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
-}
 
 /**
  * Sessions the session spec schedules in the period `[startMs, endMs)`: every non-weekend day

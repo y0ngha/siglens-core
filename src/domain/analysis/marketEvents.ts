@@ -1,4 +1,6 @@
-import { barTimeMs } from '@/domain/analysis/priorAnalysis';
+import { barEndMs } from '@/domain/analysis/barEnd';
+import { toInlineText } from '@/domain/analysis/inlineText';
+import { barTimeMs, findAnchorBarIndex } from '@/domain/analysis/priorAnalysis';
 import { isDailyOrLonger } from '@/domain/constants/market';
 import { MS_PER_DAY } from '@/domain/constants/time';
 import { latestTradingDayStartUtcMs } from '@/domain/session';
@@ -19,6 +21,12 @@ import type {
  * session while staying a rounding error against a 12k–25k token prompt.
  */
 export const MARKET_EVENT_LIMIT = 5;
+
+/** @internal Maximum events rendered under `### After the last bar`. */
+export const AFTER_LAST_BAR_EVENT_LIMIT = 3;
+
+/** @internal Bars, the last one included, on which an event counts as recent for the summary. */
+export const RECENT_EVENT_BARS = 3;
 
 /**
  * @internal
@@ -87,63 +95,217 @@ export function compareMarketEventPriority(
     return b.publishedAt.getTime() - a.publishedAt.getTime();
 }
 
+/** Most code points of a headline printed. */
+const HEADLINE_MAX_CODE_POINTS = 140;
+
+/** @internal An event's headline as it is printed, `''` when it has none or nothing visible in it. */
+export function marketEventHeadline(event: MarketEvent): string {
+    return toInlineText(event.headline ?? '', HEADLINE_MAX_CODE_POINTS);
+}
+
+/** Whether two entries share what the cache-key fingerprint covers (`narrowMarketEventsForCacheKey`). */
+function hasSameFingerprint(a: MarketEvent, b: MarketEvent): boolean {
+    return (
+        a.publishedAt.getTime() === b.publishedAt.getTime() &&
+        a.category === b.category &&
+        a.sentiment === b.sentiment &&
+        a.impact === b.impact
+    );
+}
+
+/** `known` with `entry` added, unless it is already there (see {@link mergeMarketEvents}). */
+function withEvent(
+    known: readonly MarketEvent[],
+    entry: MarketEvent
+): readonly MarketEvent[] {
+    const headline = marketEventHeadline(entry);
+    const twins = known.filter(other => hasSameFingerprint(other, entry));
+    const isKnown =
+        headline === ''
+            ? twins.length > 0
+            : twins.some(twin => marketEventHeadline(twin) === headline);
+    if (isKnown) return known;
+    const untitled = twins.find(twin => marketEventHeadline(twin) === '');
+    return untitled === undefined
+        ? [...known, entry]
+        : known.map(other => (other === untitled ? entry : other));
+}
+
 /**
  * @internal
  *
- * Narrows events to the ones worth rendering for this bar window.
+ * The events one prompt reads: the cache-key candidates, then the fresh events that are not
+ * already among them. Entries with the same publish time and classification are one event unless
+ * both carry a headline and the two differ; when only one copy has a headline, it is kept. The
+ * candidates pass through untouched, so a run without fresh events reads exactly the candidates.
  *
- * The window is the bars themselves — first bar's time through last bar's time
- * — rather than a wall-clock duration. That is deliberate: the section
- * annotates the bars the model is already looking at, so the two must share one
- * axis, and bar-anchored bounds skip overnight and weekend gaps for free.
- *
- * Sorting is impact-first, then newest-first. When the cap bites, a `high`
- * event outranks a fresher `medium` one — the section exists to say what moved
- * price, not what happened most recently. The result is then re-sorted to
- * newest-first so the rendered list reads chronologically.
- *
- * @param events - Candidate events, any order.
- * @param bars - OHLCV history for this symbol + timeframe, oldest-first.
- * @returns Selected events, newest-first, at most {@link MARKET_EVENT_LIMIT}.
+ * @param candidates - Stage-1 candidates, the events the cache key carries.
+ * @param fresh - Events the consumer read after its cache-key cut (never in the key).
  */
-export function selectMarketEvents(
+export function mergeMarketEvents(
+    candidates: readonly MarketEvent[],
+    fresh: readonly MarketEvent[]
+): readonly MarketEvent[] {
+    return fresh.reduce(withEvent, candidates);
+}
+
+/** @internal The chart an event is placed on. */
+export interface EventChart {
+    /** OHLCV history for the symbol + timeframe, oldest-first. */
+    readonly bars: readonly Bar[];
+    readonly timeframe: Timeframe;
+    /** Session schedule of the listing; without one no close is known (see {@link eventBarIndex}). */
+    readonly session?: MarketSessionSpec;
+    /** The bars include extended hours, so an intraday bar does not end at the regular close. */
+    readonly includesExtendedHours?: boolean;
+}
+
+/**
+ * Index of the bar an event belongs to; `bars.length` when it came after the last bar's period.
+ *
+ * With a session it is the first bar whose period ends after the event ({@link barEndMs}): news
+ * between two bars (overnight, a weekend) belongs to the next one, where its reaction shows.
+ * Without a session the bars prove no close, so such news stays on the bar before it.
+ *
+ * The caller has dropped events before the first bar, so an anchor always exists.
+ */
+function eventBarIndex(
+    event: MarketEvent,
+    { bars, timeframe, session, includesExtendedHours }: EventChart
+): number {
+    const at = event.publishedAt.getTime();
+    const started = findAnchorBarIndex(bars, at)!;
+    const ended =
+        at >=
+        barEndMs(bars[started], timeframe, session, { includesExtendedHours });
+    if (!ended) return started;
+    return session === undefined && started < bars.length - 1
+        ? started
+        : started + 1;
+}
+
+/** @internal An event on the bars, with the index of its bar. */
+export interface AnchoredMarketEvent {
+    readonly event: MarketEvent;
+    readonly barIndex: number;
+}
+
+/** @internal The events one prompt prints, both lists newest-first. */
+export interface SelectedMarketEvents {
+    /** At most {@link MARKET_EVENT_LIMIT}. */
+    readonly onBars: readonly AnchoredMarketEvent[];
+    /** Published after the last bar's period; at most {@link AFTER_LAST_BAR_EVENT_LIMIT}. */
+    readonly afterLastBar: readonly MarketEvent[];
+}
+
+/** The first `limit` events by {@link compareMarketEventPriority}, newest-first. */
+function topByPriority(
     events: readonly MarketEvent[],
-    bars: readonly Bar[]
+    limit: number
 ): MarketEvent[] {
-    if (bars.length === 0) return [];
-
-    const fromMs = barTimeMs(bars[0]);
-    const toMs = barTimeMs(bars[bars.length - 1]);
-
     return events
-        .filter(entry => {
-            if (!RANKED_IMPACTS.includes(entry.impact)) return false;
-            const at = entry.publishedAt.getTime();
-            return at >= fromMs && at <= toMs;
-        })
         .toSorted(compareMarketEventPriority)
-        .slice(0, MARKET_EVENT_LIMIT)
+        .slice(0, limit)
         .toSorted((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
 }
 
 /**
  * @internal
- * Exclusive upper bound on the `publishedAt` any prompt consumer can render,
- * derived without bars so the cache-key stage can apply it.
  *
- * Both consumers of the stage-1 candidates read bars that already exist at
- * `now`: {@link selectMarketEvents} stops at the last bar's time, and
- * `newsDrivenWashoutEvent` stops one day past it (exclusive). A daily bar is
+ * Narrows events to the ones worth rendering on this chart, and says which bar each belongs to.
+ *
+ * The window is the bars themselves — first bar's time through the end of the
+ * last bar's period — rather than a wall-clock duration. That is deliberate:
+ * the section annotates the bars the model is already looking at, so the two
+ * must share one axis. What came after the last bar's period (news after the
+ * close, on a weekend or before the open, when the reacting bar does not exist
+ * yet) is selected apart, with its own cap.
+ *
+ * Sorting is impact-first, then newest-first. When a cap bites, a `high`
+ * event outranks a fresher `medium` one — the section exists to say what moved
+ * price, not what happened most recently. Each list is then re-sorted to
+ * newest-first so it reads chronologically.
+ *
+ * @param events - Candidate events, any order, none dated after the analysis instant.
+ * @param chart - The bars and when they end.
+ */
+export function selectMarketEvents(
+    events: readonly MarketEvent[],
+    chart: EventChart
+): SelectedMarketEvents {
+    const { bars } = chart;
+    if (bars.length === 0) return { onBars: [], afterLastBar: [] };
+
+    const fromMs = barTimeMs(bars[0]);
+    const barIndexOf = new Map(
+        events
+            .filter(
+                entry =>
+                    RANKED_IMPACTS.includes(entry.impact) &&
+                    entry.publishedAt.getTime() >= fromMs
+            )
+            .map(entry => [entry, eventBarIndex(entry, chart)] as const)
+    );
+    // Every lookup below is for an event of `placed`, which holds only keys of `barIndexOf`: the
+    // index is always there. An event the filter above left out is never looked up.
+    const placed = events.filter(entry => barIndexOf.has(entry));
+    const isOnBar = (entry: MarketEvent): boolean =>
+        barIndexOf.get(entry)! < bars.length;
+    return {
+        onBars: topByPriority(placed.filter(isOnBar), MARKET_EVENT_LIMIT).map(
+            event => ({ event, barIndex: barIndexOf.get(event)! })
+        ),
+        afterLastBar: topByPriority(
+            placed.filter(entry => !isOnBar(entry)),
+            AFTER_LAST_BAR_EVENT_LIMIT
+        ),
+    };
+}
+
+/**
+ * @internal
+ *
+ * Whether a selection prints a `high` impact event on one of the last {@link RECENT_EVENT_BARS}
+ * bars or after the last one: the case `### Events & Schedule` asks the summary to name.
+ *
+ * @param barCount - Bars on the chart the selection was made for.
+ */
+export function printsRecentHighImpactEvent(
+    { onBars, afterLastBar }: SelectedMarketEvents,
+    barCount: number
+): boolean {
+    return (
+        afterLastBar.some(event => event.impact === 'high') ||
+        onBars.some(
+            ({ event, barIndex }) =>
+                event.impact === 'high' &&
+                barIndex >= barCount - RECENT_EVENT_BARS
+        )
+    );
+}
+
+/**
+ * @internal
+ * Exclusive upper bound on the `publishedAt` of the events the cache key
+ * carries, derived without bars so the cache-key stage can apply it.
+ *
+ * It is the last instant a candidate can belong to a daily bar that exists at
+ * `now`: a daily bar's period ends no later than one day past its stamp, and
+ * `computeRiskLevel`, which reads the stage-1 candidates alone, looks at
+ * `newsDrivenWashoutEvent` up to that same instant (exclusive). The prompt
+ * looks further: it also prints events after the last bar and its sell-off
+ * check reads all of them up to `now`, but it gets the later ones from
+ * `freshMarketEvents`. A daily bar is
  * stamped at UTC midnight of its exchange date, so the latest bar that can
  * exist is the latest trading day's — and anything published at or after that
- * day's stamp + 1 day cannot reach either consumer. Events past it (weekend
+ * day's stamp + 1 day belongs to no bar. Events past it (weekend
  * and holiday news while the bars are frozen, or news after the next UTC-day
- * boundary) would otherwise change the cache key, miss the cache and rerun the
- * model on a byte-identical prompt.
+ * boundary) would otherwise change the cache key and rerun the model for news
+ * that no bar shows yet.
  *
  * **Invariant: the horizon never undershoots.** A too-high horizon only keeps a
- * redundant event in the key (an extra miss); a too-low one would leave a
- * stale cache entry for an event the prompt renders. So the lookup counts today
+ * redundant event in the key (an extra miss); a too-low one would take an event
+ * that belongs to a bar out of the candidates. So the lookup counts today
  * as a trading day even before the open and ignores nothing but weekends and
  * calendar holidays, which can only lower the answer to the true last bar.
  *
@@ -153,7 +315,7 @@ export function selectMarketEvents(
  * bars may still end yesterday. Tightening it with the session's `openMinute`
  * would undershoot: the consumer appends a today bar built from realtime quotes,
  * so a pre-open last bar can be today's, and a horizon cut at yesterday would
- * leave a stale cache entry for an event the prompt renders. Only weekend and
+ * take that bar's events out of the candidates. Only weekend and
  * holiday news (and news past the next-day UTC boundary) is cut.
  *
  * Bounded only for `1Day` and `1Week` on a `scheduled` session. Intraday bars carry
@@ -161,6 +323,12 @@ export function selectMarketEvents(
  * bars), and an `always-open` session's daily bar closes at the next UTC
  * midnight, which every past event already precedes — so both stay unbounded
  * (`null`) rather than guess.
+ *
+ * **`freshMarketEvents` never pass through here.** They are the events the
+ * consumer read after its own key cut; they are rendered and never folded into
+ * the key, so an analysis carries them as of its generation, like the price:
+ * bars are not in the key either, and a cache hit returns the text as written.
+ * Weekend news cut here reaches the prompt through that list.
  *
  * @param timeframe - Bar resolution of the analysis.
  * @param session - Market session of the instrument, or `undefined` when the

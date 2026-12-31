@@ -1,16 +1,6 @@
-import { isLastPeriodBarFinished } from '@/domain/analysis/barPeriods';
-import {
-    isLastDailyBarFinished,
-    type MarketReferenceClock,
-} from '@/domain/analysis/marketReference';
+import { barEndMs, type BarEndOptions } from '@/domain/analysis/barEnd';
+import type { MarketReferenceClock } from '@/domain/analysis/marketReference';
 import { findLastIndex } from '@/domain/arrayCompat';
-import { TIMEFRAME_MINUTES } from '@/domain/constants/market';
-import {
-    MS_PER_DAY,
-    MS_PER_MINUTE,
-    MS_PER_SECOND,
-} from '@/domain/constants/time';
-import { isRegularSessionOpen } from '@/domain/session';
 import type { Bar, Timeframe } from '@/domain/types';
 
 /** @internal Bars averaged as "normal" volume. */
@@ -40,22 +30,10 @@ export function volumeVsAverage(
     return average > 0 ? lastVolume / average : null;
 }
 
-/** @internal How the bars of a series were loaded, for {@link isLastBarFinished}. */
-export interface BarFinishOptions {
-    /** The series holds extended-hours bars, so an intraday bar ends only at its own end time, not at the regular close. */
-    readonly includesExtendedHours?: boolean;
-}
-
 /**
- * Whether a bar's period is over at `clock.now`, on any timeframe. The one definition behind
- * {@link computeRelativeVolume}, the prompt's bar-in-progress tag and the higher-timeframe
- * block's open daily session.
- *
- * - Daily: after that day's close on a scheduled session, after its UTC day on a 24/7 one.
- * - Weekly: after the week's last session.
- * - Intraday: once its length has passed. A bar that began in the regular session, or is stamped
- *   at the minute of the close (a closing-auction bar), is also over once that session has
- *   closed, unless the series includes extended hours.
+ * Whether a bar's period is over at `clock.now`, on any timeframe (see {@link barEndMs} for when
+ * that is). Behind {@link computeRelativeVolume}, the prompt's bar-in-progress tag and the
+ * higher-timeframe block's open daily session.
  *
  * @internal
  */
@@ -63,28 +41,11 @@ export function isLastBarFinished(
     bar: Bar,
     timeframe: Timeframe,
     clock: MarketReferenceClock,
-    { includesExtendedHours = false }: BarFinishOptions = {}
+    options: BarEndOptions = {}
 ): boolean {
-    const startMs = bar.time * MS_PER_SECOND;
-    const nowMs = clock.now.getTime();
-    if (timeframe === '1Day') {
-        return clock.session.kind === 'always-open'
-            ? Math.floor(startMs / MS_PER_DAY) < Math.floor(nowMs / MS_PER_DAY)
-            : isLastDailyBarFinished(bar, clock);
-    }
-    if (timeframe === '1Week')
-        return isLastPeriodBarFinished(bar, 'week', clock);
-    if (nowMs >= startMs + TIMEFRAME_MINUTES[timeframe] * MS_PER_MINUTE)
-        return true;
-    if (includesExtendedHours) return false;
-    const isOpenAt = (ms: number) =>
-        isRegularSessionOpen(clock.session, new Date(ms));
-    const justBeforeMs =
-        Math.floor(startMs / MS_PER_MINUTE) * MS_PER_MINUTE - 1;
-    // The session's last bar can be cut short by the close (the 13:30 ET 4Hour bar), so the
-    // close finishes it. Only a bar of that session: one that started pre-market or later
-    // after-hours is still filling although the regular session is closed.
-    return (isOpenAt(startMs) || isOpenAt(justBeforeMs)) && !isOpenAt(nowMs);
+    return (
+        clock.now.getTime() >= barEndMs(bar, timeframe, clock.session, options)
+    );
 }
 
 /**
@@ -95,7 +56,7 @@ function lastFinishedIndex(
     bars: readonly Bar[],
     timeframe: Timeframe,
     clock: MarketReferenceClock,
-    options: BarFinishOptions
+    options: BarEndOptions
 ): number {
     return findLastIndex(bars, bar =>
         isLastBarFinished(bar, timeframe, clock, options)
@@ -154,7 +115,7 @@ export function finishedBarVolume(
     bars: readonly Bar[],
     timeframe: Timeframe,
     clock: MarketReferenceClock,
-    options: BarFinishOptions = {}
+    options: BarEndOptions = {}
 ): FinishedBarVolume {
     const index = lastFinishedIndex(bars, timeframe, clock, options);
     return {

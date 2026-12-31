@@ -1,6 +1,7 @@
 import type { OptionsAnalysisResponse } from './options/types';
 import type { PriceQuoting } from './analysis/promptFormat';
 import type { MeasuredBaseRate } from './analysis/measuredBaseRates';
+import type { MarketReferenceClock } from './analysis/marketReference';
 
 /**
  * Bar resolution literal accepted by the analysis pipeline. `'1Week'` is built
@@ -1249,6 +1250,30 @@ export interface MarketBenchmark {
     /** Name printed in the prompt, e.g. `S&P 500 (SPY)` or `KOSPI`. */
     readonly label: string;
 }
+
+/** What kind of product a chart belongs to (see {@link AnalysisInstrument}). */
+export type InstrumentKind =
+    'stock' | 'etf' | 'leveraged_etf' | 'inverse_etf' | 'etn' | 'crypto';
+
+/** The analysed product, supplied by the consumer; core never infers it from the symbol. */
+export interface AnalysisInstrument {
+    readonly kind: InstrumentKind;
+    /**
+     * Daily multiple (`3`, `-1`). `inverse_etf` reads it as negative whichever sign is given. On
+     * any other kind a multiple other than 1 marks a product that resets daily, so a leveraged
+     * ETN is `{ kind: 'etn', leverage: 3 }`. Omit it when it is not known.
+     */
+    readonly leverage?: number;
+    /** What the fund tracks, as a short name. Omit it when it is not known. */
+    readonly tracks?: string;
+}
+
+/**
+ * The product warning a screen shows next to an analysis. `leveraged_etf` and `inverse_etf` are
+ * the instrument's own kind, or the sign of a `leverage` other than 1 on any other kind (an ETN
+ * at 3× reads `'leveraged_etf'`, at -2× `'inverse_etf'`); an ETF or ETN without one is `'etf'`.
+ */
+export type InstrumentNotice = 'etf' | 'leveraged_etf' | 'inverse_etf';
 
 /**
  * Single-bar candle pattern label. See {@link detectCandlePattern}.
@@ -2561,6 +2586,12 @@ export interface AnalysisResponse {
     higherTimeframe?: HigherTimeframeReading;
     /** The computed market backdrop the prompt stated. Absent without a `benchmark` option, on the empty fallback, and when the benchmark's bars could not be read. */
     marketBackdrop?: MarketBackdropReading;
+    /**
+     * The product warning to show with the analysis, set by code from the `instrument` option and
+     * never by the model; `null` for a stock, a crypto asset or no `instrument`. Every result of a
+     * run, a cache hit or a handoff carries it; it is optional for results stored before it existed.
+     */
+    instrumentNotice?: InstrumentNotice | null;
     /** Per-skill indicator guide interpretations. */
     indicatorResults: IndicatorGuideResult[];
     /** Volatility grade (how far price typically moves; see {@link RiskLevel}). */
@@ -2604,6 +2635,8 @@ export interface FilteredAnalysisResponse {
     higherTimeframe?: HigherTimeframeReading | null;
     /** The market backdrop reading, or `null` when the direction fragment is locked. Absent when none was computed. */
     marketBackdrop?: MarketBackdropReading | null;
+    /** See {@link AnalysisResponse.instrumentNotice}. Never locked: `null` means there is no warning to show. */
+    instrumentNotice?: InstrumentNotice | null;
     /** Per-skill indicator guide interpretations. */
     indicatorResults: IndicatorGuideResult[] | null;
     /** Volatility grade (see {@link RiskLevel}), or `null` when locked. */
@@ -2887,6 +2920,7 @@ export interface RawAnalysisResponse {
     trendBasis?: unknown;
     higherTimeframe?: unknown;
     marketBackdrop?: unknown;
+    instrumentNotice?: unknown;
     indicatorResults?: unknown;
     riskLevel?: unknown;
     keyLevels?: unknown;
@@ -4550,11 +4584,10 @@ export type NewsImpact = 'high' | 'medium' | 'low' | 'negligible';
 /**
  * One market-moving news event, projected for prompt injection.
  *
- * Deliberately a FLAT, language-neutral projection rather than a full
- * {@link NewsItem}: core must not know the consumer's storage shape, and the
- * rendered section goes into prompts of every output locale, so no prose field
- * may appear here. The model is told *that* an event happened and how it was
- * classified — never the headline text. Reading the article is the news and
+ * Deliberately a FLAT projection rather than a full {@link NewsItem}: core must
+ * not know the consumer's storage shape. The model is told *that* an event
+ * happened, how it was classified and, when the consumer supplies it, its
+ * one-line headline — never the body. Reading the article is the news and
  * overall axes' job; this axis only needs the fact to explain a bar move.
  */
 export interface MarketEvent {
@@ -4566,6 +4599,11 @@ export interface MarketEvent {
     readonly sentiment: NewsSentiment;
     /** Expected price impact the news analysis assigned. */
     readonly impact: NewsImpact;
+    /**
+     * One line that says what happened: the article's original title, in any language. Printed
+     * in quotes as data, on one line and cut to 140 characters. Not part of the cache key.
+     */
+    readonly headline?: string;
 }
 
 /** Input of `pullbackEventCaveat`. */
@@ -4576,6 +4614,13 @@ export interface PullbackEventCaveatInput {
     earningsDates?: readonly string[];
     /** Daily bars, oldest first. */
     bars: readonly Bar[];
+    /**
+     * The listing's session schedule and the current instant. With it the caveat covers what the
+     * analysis prompt's own check covers: news from the close before the third-last bar up to
+     * `now`, after the last bar included. Without it: the third-last bar's stamp to a day past
+     * the last one.
+     */
+    marketClock?: MarketReferenceClock;
 }
 
 /** @internal Input of `computeRiskLevel`: market data only, never model output. */

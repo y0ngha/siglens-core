@@ -67,6 +67,7 @@ import {
 import { CRYPTO_SESSION, US_EQUITY_SESSION } from '@/domain/session';
 import { TIMEFRAMES } from '@/domain/constants/market';
 import type {
+    InstrumentKind,
     MarketSessionSpec,
     PositionBucket,
     PriorAnalysis,
@@ -2385,4 +2386,51 @@ describe('analysisCacheWindowStart', () => {
             });
         }
     });
+});
+
+describe('instrument key segment', () => {
+    const keysOf = (kind?: InstrumentKind): [string, string] => [
+        buildAnalysisCacheKey(
+            'TEST',
+            '1Day',
+            'model',
+            'skills',
+            true,
+            'profit',
+            'en',
+            'hist',
+            'evt',
+            'SPY',
+            'mctx',
+            true,
+            kind
+        ),
+        buildAnalysisPeekCacheKey(
+            'TEST',
+            '1Day',
+            'model',
+            'free',
+            true,
+            'profit',
+            'en',
+            'SPY',
+            'mctx',
+            true,
+            kind
+        ),
+    ];
+
+    it('adds nothing for a stock', () => {
+        expect(keysOf('stock')).toEqual(keysOf());
+        expect(keysOf().join()).not.toContain(':inst=');
+    });
+
+    it.each(['etf', 'leveraged_etf', 'inverse_etf', 'etn', 'crypto'] as const)(
+        '%s is the last segment of both keys',
+        kind => {
+            expect(keysOf(kind)).toEqual(
+                keysOf().map(key => `${key}:inst=${kind}`)
+            );
+        }
+    );
 });

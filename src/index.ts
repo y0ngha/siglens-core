@@ -1631,6 +1631,9 @@ export type {
     MarketBackdropSessions,
     MarketBackdropChange,
     MarketBackdropReading,
+    AnalysisInstrument,
+    InstrumentKind,
+    InstrumentNotice,
     MarketBenchmark,
     TrendState,
     // Computed cards (WP-16) — the structured readings of indicator and cycle cards.

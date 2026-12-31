@@ -5,10 +5,16 @@ import {
     formatDeterministicMetricsSection as formatSection,
     newsDrivenWashoutEvent,
     pullbackEventCaveat,
+    sellOffRateScopeOf,
+    type SellOffRateScope,
 } from '@/domain/analysis/confluenceSection';
+import { US_EQUITY_SESSION } from '@/domain/session';
 import { CONFLUENCE_MIN_BARS } from '@/domain/signals/confluence';
 import type {
+    AnalysisInstrument,
+    AssetClass,
     Bar,
+    CurrencyCode,
     HorizonReference,
     MarketEvent,
     MarketReference,
@@ -612,7 +618,7 @@ describe('formatDeterministicMetricsSection — Short-Term Washout', () => {
         expect(out).toContain(
             `Entry verdict (computed): none — a high-impact earnings event (bearish, published ${publishedUtc} UTC) landed within the last 3 sessions.`
         );
-        // 판정 줄은 이벤트를 직접 적는다 — `## Market Events`는 봉 스탬프에서 끊겨 그 기사가 없을 수 있다.
+        // 판정 줄은 이벤트를 직접 적는다 — `## Market Events`는 건수 상한이 있어 그 기사가 없을 수 있다.
         expect(out).not.toContain('see ## Market Events');
         expect(out).not.toContain('enter — sell-off path');
         expect(out).toContain('Reading: sell-off in an uptrend');
@@ -684,6 +690,112 @@ describe('formatDeterministicMetricsSection — Short-Term Washout', () => {
         expect(out).toContain('Reading: none');
         expect(out).not.toContain('Measured: Historical base rate');
         expect(out).not.toContain('Entry verdict (computed)');
+    });
+
+    describe('where the measured sentences apply', () => {
+        const NOTES = [
+            [
+                'kr',
+                ' These figures were measured on U.S. large caps, not on Korean stocks.',
+            ],
+            [
+                'fund',
+                ' These figures were measured on U.S. large caps, not on funds or notes.',
+            ],
+        ] as const;
+        const blockOf = (series: Bar[], scope?: SellOffRateScope): string[] => {
+            const lines = formatSection(
+                series,
+                '1Day',
+                reference(),
+                USD_QUOTING,
+                [],
+                undefined,
+                null,
+                undefined,
+                [],
+                undefined,
+                scope === undefined ? undefined : { rateScope: scope }
+            ).split('\n');
+            const from = lines.findIndex(line =>
+                line.startsWith('### Short-term sell-off check')
+            );
+            const to = lines.findIndex(
+                (line, i) => i > from && line.startsWith('### ')
+            );
+            return lines.slice(from, to);
+        };
+        const series: [string, Bar[]][] = [
+            ['sell-off in an uptrend', washoutBars()],
+            ['near sell-off', nearWashoutBars()],
+            ['sell-off below MA200', belowMa200Bars()],
+        ];
+
+        it.each([
+            ['equity', 'USD', undefined, 'us'],
+            ['equity', 'KRW', undefined, 'kr'],
+            ['crypto', 'USD', undefined, 'none'],
+            ['crypto', 'KRW', undefined, 'none'],
+            ['equity', 'USD', { kind: 'stock' }, 'us'],
+            ['equity', 'KRW', { kind: 'stock' }, 'kr'],
+            ['equity', 'USD', { kind: 'crypto' }, 'none'],
+            ['equity', 'USD', { kind: 'etf' }, 'fund'],
+            ['equity', 'KRW', { kind: 'etn' }, 'fund'],
+            ['equity', 'USD', { kind: 'etf', leverage: 1 }, 'fund'],
+            ['equity', 'USD', { kind: 'leveraged_etf' }, 'none'],
+            ['equity', 'USD', { kind: 'inverse_etf', leverage: -1 }, 'none'],
+            ['equity', 'USD', { kind: 'etn', leverage: 3 }, 'none'],
+            ['equity', 'USD', { kind: 'etn', leverage: -1 }, 'none'],
+            ['equity', 'USD', { kind: 'etf', leverage: 1.5 }, 'none'],
+        ] as [
+            AssetClass,
+            CurrencyCode,
+            AnalysisInstrument | undefined,
+            SellOffRateScope,
+        ][])('%s %s %o: %s', (assetClass, currency, instrument, scope) => {
+            expect(sellOffRateScopeOf(assetClass, currency, instrument)).toBe(
+                scope
+            );
+        });
+
+        it.each(series)('%s: us is the default', (_, daily) => {
+            expect(blockOf(daily, 'us')).toEqual(blockOf(daily));
+            expect(blockOf(daily).join('\n')).not.toContain('large caps');
+        });
+
+        it.each(
+            series.flatMap(([name, daily]) =>
+                NOTES.map(([scope, note]) => ({ name, daily, scope, note }))
+            )
+        )(
+            '$name: $scope adds what was measured to the Measured line alone',
+            ({ daily, scope, note }) => {
+                expect(blockOf(daily, scope)).toEqual(
+                    blockOf(daily).map(line =>
+                        line.startsWith('Measured: ') ? `${line}${note}` : line
+                    )
+                );
+                expect(blockOf(daily, scope).at(-1)).toContain(note);
+            }
+        );
+
+        it.each(series)(
+            '%s: none keeps the values and the reading, without a rate or a verdict',
+            (_, daily) => {
+                const [heading, close, oscillators, exit, reading] =
+                    blockOf(daily);
+                expect(blockOf(daily, 'none')).toEqual([
+                    heading,
+                    close,
+                    oscillators,
+                    exit.replace(/ — the measured sell-off .*$/, ''),
+                    reading,
+                ]);
+                expect(blockOf(daily, 'none').join('\n')).not.toMatch(
+                    /measured|verdict/i
+                );
+            }
+        );
     });
 
     it('says the reading is not measurable below 200 daily bars instead of omitting it', () => {
@@ -914,5 +1026,20 @@ describe('pullbackEventCaveat', () => {
     it('is null with no events or no bars', () => {
         expect(pullbackEventCaveat({ events: [], bars: bs })).toBeNull();
         expect(pullbackEventCaveat({ events: [e], bars: [] })).toBeNull();
+        const marketClock = {
+            session: US_EQUITY_SESSION,
+            now: new Date(lastMs + 7_200_000),
+        };
+        expect(
+            pullbackEventCaveat({ events: [e], bars: [], marketClock })
+        ).toBeNull();
+        // A series too short to have a fourth-last bar starts at its first one.
+        expect(
+            pullbackEventCaveat({
+                events: [e],
+                bars: bs.slice(-2),
+                marketClock,
+            })
+        ).toContain('landed within the last 3 sessions.');
     });
 });

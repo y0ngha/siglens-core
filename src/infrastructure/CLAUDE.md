@@ -198,6 +198,9 @@ validates before comparing).
   keys. Grep each `build*Key` caller for the sibling key before reporting done. An input the
   consumer chooses (a benchmark, a locale) is never exempt on the grounds that the symbol
   determines it.
+- An input the consumer supplies that changes output but stays out of the key, wholly or in
+  part (only `benchmark.symbol` keys while `label` changes bytes), states on its JSDoc that it
+  must be fixed per key; otherwise a changed value is served stale until the TTL expires.
 - A read path that rebuilds a key tests each key argument with a case where a mismatch on
   that argument alone misses (`CONVENTIONS.md#TE-5`).
 - A second reader of an existing cache entry applies the same validity guards as the first

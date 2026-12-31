@@ -698,6 +698,7 @@ describe('TECHNICAL_RESPONSE_SCHEMA drift guard', () => {
                 { sessions: 60, symbolPct: 9.8, benchmarkPct: 5 },
             ],
         },
+        instrumentNotice: null,
         indicatorResults: [indicatorSample],
         riskLevel: 'medium',
         keyLevels: keyLevelsSample,
@@ -735,6 +736,8 @@ describe('TECHNICAL_RESPONSE_SCHEMA drift guard', () => {
                 // `computeMarketBackdrop`), never asked of the model.
                 key !== 'higherTimeframe' &&
                 key !== 'marketBackdrop' &&
+                // Set by core from the caller's `instrument`.
+                key !== 'instrumentNotice' &&
                 // Built by core from the prompt's own lines (`buildIndicatorCards`), not asked of the model.
                 key !== 'indicatorResults' &&
                 key !== 'chartOverlays' &&

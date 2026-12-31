@@ -6,12 +6,14 @@ import {
     normalizeCachedAnalysisResponse,
 } from '@/domain/analysis/confidence';
 import { filterAnalysisResult } from '@/domain/analysis/filterAnalysisResult';
+import { cachedInstrumentNotice } from '@/domain/analysis/instrumentContext';
 import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import { DEFAULT_TIER, TIER_CONFIG, isTimeframeAllowed } from '@/domain/tier';
 import type {
     AnalysisResponse,
     AssetClass,
     FilteredAnalysisResult,
+    InstrumentKind,
     ModelId,
     PositionBucket,
     Tier,
@@ -74,6 +76,11 @@ export interface PeekAnalysisOptions extends CacheOptions {
     assetClass?: AssetClass;
     /** The writer's `includesExtendedHours`; omitted reads the regular-session analysis (`:ext=`). */
     includesExtendedHours?: boolean;
+    /**
+     * `instrument.kind` the writer was given; omitted reads the analysis written for a stock (or
+     * without an `instrument`). Any other kind has its own pointer (`:inst=`).
+     */
+    instrumentKind?: InstrumentKind;
 }
 
 /**
@@ -145,7 +152,7 @@ export interface PeekAnalysisOptions extends CacheOptions {
  *
  * @see runAnalysis
  *
- * @param options - Optional `{ cache, benchmarkSymbol, marketContext, now, assetClass, includesExtendedHours }`. `marketContext` / `now` /
+ * @param options - Optional `{ cache, benchmarkSymbol, marketContext, now, assetClass, includesExtendedHours, instrumentKind }`. `marketContext` / `now` /
  *   `assetClass` must match the writer's: the peek key carries the digest of the rendered block (`:mctx=`), so a
  *   peek without the writer's context misses a context-bearing entry. `cache`: injection; omitted → the Upstash
  *   cache from env, `null` → no cache (see {@link CacheOptions}). `benchmarkSymbol`: the `symbol` of the
@@ -171,6 +178,7 @@ export async function peekAnalysisCache(
     if (cache === null) return null;
 
     const effectiveModelId = modelId ?? DEFAULT_ANALYSIS_MODEL_ID;
+    const kind = options?.instrumentKind;
     const { fingerprint: marketContextFingerprint } =
         prepareAnalysisMarketContext(options?.marketContext, {
             kind: 'chart',
@@ -190,7 +198,8 @@ export async function peekAnalysisCache(
         locale,
         options?.benchmarkSymbol,
         marketContextFingerprint,
-        options?.includesExtendedHours
+        options?.includesExtendedHours,
+        kind
     );
 
     const cached = await cache
@@ -207,7 +216,17 @@ export async function peekAnalysisCache(
         // returns null, so a corrupt/empty payload becomes a content-free
         // shape — treat that as a miss instead of serving an empty body.
         if (isEmptyAnalysis(result)) return null;
-        return filterAnalysisResult(result, tier, tierConfig);
+        return filterAnalysisResult(
+            {
+                ...result,
+                instrumentNotice: cachedInstrumentNotice(
+                    result.instrumentNotice,
+                    kind === undefined ? undefined : { kind }
+                ),
+            },
+            tier,
+            tierConfig
+        );
     } catch (error) {
         // Corrupt string payload (e.g. invalid JSON) — normalizeCachedAnalysisResponse
         // can throw via extractJsonFromLlmResponse. Surface as a miss.

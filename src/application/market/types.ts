@@ -23,6 +23,7 @@ import type { OverallHandoffDone } from '@/application/overall/types';
 import { getAllowedTimeframes } from '@/domain/tier';
 import type {
     AnalysisDataAsOf,
+    AnalysisInstrument,
     AnalysisResponse,
     AssembledPromptRecord,
     AssetClass,
@@ -206,30 +207,80 @@ export interface SubmitAnalysisOptions
      * its own store — core has no news storage of its own.
      *
      * Core narrows this list twice before it reaches the LLM: once for the
-     * cache key (impact filter, an upper time horizon for `1Day` on a
+     * cache key (impact filter, an upper time horizon for `1Day` and `1Week` on a
      * `scheduled` {@link SubmitAnalysisOptions.session}, then capped at
      * `MARKET_EVENT_CACHE_KEY_CAP` — bars are not available yet, see
      * `narrowMarketEventsForCacheKey` and `marketEventHorizonMs`), then
      * again for the prompt itself (bar-window cut, capped at
-     * `MARKET_EVENT_LIMIT` — see `selectMarketEvents`). Both cuts use the same
+     * `MARKET_EVENT_LIMIT`; events after the last bar are selected separately
+     * under `### After the last bar`, capped at `AFTER_LAST_BAR_EVENT_LIMIT` —
+     * see `selectMarketEvents`). All three cuts use the same
      * impact-first ordering, so the second never has to reach past what the
      * first kept. Both narrowings are internal; the consumer only supplies the
      * raw list.
      *
-     * The time horizon cuts news published after the latest daily bar the prompt
-     * could hold (weekend and holiday news), so it no longer changes the
-     * `:evt=` key segment. It applies only when `session` is supplied — without
+     * The time horizon cuts news published after the latest daily bar that could
+     * exist (weekend and holiday news), so it does not change the `:evt=` key
+     * segment; pass such news in {@link freshMarketEvents} to print it. It applies only when `session` is supplied — without
      * it the key is unbounded, as before.
      *
-     * Only the classification travels — never the headline or body. Reading
-     * the article is the news and overall axes' job; this axis needs the fact
-     * to explain a bar move.
+     * Only the classification and the optional one-line `headline` travel —
+     * never the body. Reading the article is the news and overall axes' job;
+     * this axis needs the fact to explain a bar move. The headline is printed
+     * but is not in the cache key: the key covers the publish time and the
+     * classification.
      *
      * Omitting this field (or supplying `[]`) produces a prompt AND a cache key
      * that are BYTE-IDENTICAL to what this call produced before the field
      * existed — no `## Market Events` section, no `:evt=` key segment.
      */
     marketEvents?: readonly MarketEvent[];
+
+    /**
+     * Events read AFTER the cut the consumer applies to {@link marketEvents} to
+     * keep its cache key stable, up to the analysis instant (on a daily chart,
+     * today's news during the session). Same shape and same source as
+     * `marketEvents`; the two may overlap, and an event in both (same publish
+     * time and classification) prints once.
+     *
+     * **Rendered only, never folded into the cache key.** It is as-of-generation
+     * context like the price: bars are not in the key either, so a cache hit
+     * returns the analysis as it was written and a newer event does not
+     * regenerate it. Do not work around that by moving these events into
+     * `marketEvents`: every new article would then start a new generation.
+     *
+     * With a {@link session} a bar's end follows the market's hours (`barEndMs`:
+     * on a scheduled market no later than the close of the session the bar belongs
+     * to): an event joins the first bar that ends after it, and one published after
+     * the last bar ended goes under `### After the last bar`. An earnings, guidance
+     * or regulation event of high or medium impact that is not bullish, on one of
+     * the last three bars or after the last bar, also suspends the short-term
+     * sell-off verdict. Fresh events do not move `riskLevel`, which reads `marketEvents` alone. An event dated
+     * after the analysis instant is dropped. Weekend and holiday news belongs
+     * here: on daily and weekly charts the key cut of `marketEvents` drops it.
+     *
+     * Omitted or `[]`: the prompt is byte-identical to a run without the option.
+     */
+    freshMarketEvents?: readonly MarketEvent[];
+
+    /**
+     * What kind of product the symbol is, from the consumer's own catalog; core
+     * never infers it. For a fund (`etf`, `etn`, `leveraged_etf`, `inverse_etf`)
+     * the prompt states under the company name what its chart cannot show, and
+     * the result's `instrumentNotice` names the warning to display. A `leverage`
+     * other than 1 marks a product that resets daily, whatever its kind. The
+     * measured sell-off rates print with their scope for a plain ETF or ETN and
+     * not at all for a daily-reset product or `crypto`, and a kind other than
+     * `stock` prints no `## Company Schedule`.
+     *
+     * Cache: `kind` is the last segment of the analysis key and of the peek
+     * pointer (`:inst=<kind>`), absent for `stock` and for an omitted option, so
+     * stock keys keep their shape. `leverage` and `tracks` are NOT in the key:
+     * they are fixed properties of a symbol, so always pass the same ones for
+     * it. A reader passes the writer's `kind` as `peekAnalysisCache`'s
+     * `options.instrumentKind`.
+     */
+    instrument?: AnalysisInstrument;
 
     /**
      * `YYYY-MM-DD` report dates of THIS company, past and upcoming (e.g. from
@@ -241,6 +292,11 @@ export interface SubmitAnalysisOptions
      * failed calendar fetch may yield `[]`): no row is ever presented as the
      * company's report (rendered as "earnings-related news") and the washout
      * verdict is suspended on the safe side.
+     *
+     * The nearest date from today (in the time zone of {@link session}, UTC
+     * without one) that lies inside the chart's horizon also prints a
+     * `## Company Schedule` section, so the plan can name the report it is
+     * conditional on. It carries the date, never a count of days.
      *
      * Not part of the cache key: the dates change at most a few times a
      * year, and the prompt-version bump covers the wording change.
@@ -255,7 +311,7 @@ export interface SubmitAnalysisOptions
      * every market used before. Pass the spec the consumer already resolves for
      * the symbol — `US_EQUITY_SESSION`, `CRYPTO_SESSION`, or its own KRX spec.
      *
-     * It also bounds `marketEvents` for the cache key on `1Day` with a
+     * It also bounds `marketEvents` for the cache key on `1Day` and `1Week` with a
      * `scheduled` spec (see `marketEventHorizonMs`): news published after the
      * latest trading day's bar no longer changes the `:evt=` segment.
      *
@@ -494,7 +550,9 @@ export type TechnicalPromptOptions = Pick<
     | 'benchmark'
     | 'currency'
     | 'earningsDates'
+    | 'freshMarketEvents'
     | 'includesExtendedHours'
+    | 'instrument'
     | 'krxTickTable'
     | 'locale'
     | 'marketContext'
