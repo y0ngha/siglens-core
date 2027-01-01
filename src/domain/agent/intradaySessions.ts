@@ -226,8 +226,8 @@ export interface SessionWindowStats {
      * window in another zone can fall outside trading hours after a clock
      * change). With `dates` it is expected whenever the latest session was not
      * among the requested dates. Do not compare it with `sessionDate`, which
-     * names only the first session a window overlaps. `null` without bars, without a `sessionSpec`, and for an
-     * `always-open` one.
+     * names only the first session a window overlaps. `null` without bars,
+     * without a `sessionSpec`, and for an `always-open` one.
      */
     latestSessionDate: string | null;
 }
