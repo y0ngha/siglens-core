@@ -5041,7 +5041,11 @@ export interface BalanceSheetRow {
     cashAndShortTermInvestments: number | null;
     /** Total debt (short + long term); `null` when unavailable. */
     totalDebt: number | null;
-    /** Net debt (total debt − cash); negative means net cash; `null` when unavailable. */
+    /**
+     * Net debt as the provider reports it (total debt − cash); negative means net cash; `null` when
+     * unavailable. Providers differ on whether short-term investments count as cash, so read a row
+     * through `readNetDebt` instead of testing this field.
+     */
     netDebt: number | null;
     /** Total stockholders' equity; `null` when unavailable. */
     totalStockholdersEquity: number | null;
@@ -5214,6 +5218,7 @@ export type ScoreMetricId =
     | 'accrualRatio'
     | 'currentRatio'
     | 'debtRatio'
+    /** The value of `readNetDebt` for the latest balance row; negative means net cash. */
     | 'netDebt'
     | 'fcfMargin'
     | 'fcfConversion'
