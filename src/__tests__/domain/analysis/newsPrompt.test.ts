@@ -13,6 +13,7 @@ import type {
     NewsPromptItem,
     Skill,
 } from '@/domain/types';
+import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import newsPromptPreMacroCalendarGolden from './fixtures/newsPromptPreMacroCalendar.golden.json';
 
 import { selectSkills } from '@/domain/analysis/selectSkills';
@@ -762,7 +763,8 @@ describe('buildNewsAnalysisPrompt — macro calendar', () => {
     describe('backward compatibility — byte-identical to the pre-macro-calendar baseline', () => {
         // Captured by running the 9-arg overload BEFORE macroCalendar existed
         // — same fixtures as
-        // the top-level describe block above.
+        // the top-level describe block above. Edited since only where the template itself
+        // changed on purpose (news template versions, see `config.ts`).
         const GOLDEN = newsPromptPreMacroCalendarGolden;
 
         it('omitting macroCalendar produces byte-identical output to the captured baseline', () => {
@@ -1355,5 +1357,51 @@ describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
                 [NEWS_SKILL_HIGH]
             )
         );
+    });
+});
+
+describe('buildNewsAnalysisPrompt — localized amounts', () => {
+    const build = (
+        locale: AnalysisLocale,
+        calendar: readonly EarningsCalendarItem[] = [UPCOMING_EARNINGS]
+    ): string =>
+        buildNewsAnalysisPromptRaw(
+            TEST_SYMBOL,
+            'Apple Inc.',
+            [NEWS_ITEM_1, NEWS_ITEM_2],
+            calendar,
+            [NEWS_SKILL_HIGH],
+            'equity',
+            locale,
+            'USD',
+            new Date('2025-04-28T12:00:00Z')
+        ).dynamic;
+
+    it('the English prompt keeps the bytes it had before amounts were localized', () => {
+        expect(build('en')).toMatchSnapshot();
+    });
+
+    it('ko: prints the revenue estimate in Korean units, with the copy rule', () => {
+        const prompt = build('ko');
+        expect(prompt).toContain('| Rev est. 940억 달러\n');
+        expect(prompt).not.toMatch(/Rev est\. [^\n]*\d[KMBT]\b/);
+        expect(prompt).toContain(
+            '\n- Every revenue estimate in the earnings calendar is already printed the way Korean writes it (large units 조, 억, 만). Copy it exactly as printed, currency included. Never convert it, and never write it with a K, M, B or T suffix. When it is printed without a currency, do not add one.\n'
+        );
+    });
+
+    it('ja and zh: print the estimate in their own units', () => {
+        expect(build('ja')).toContain('| Rev est. 940億ドル\n');
+        expect(build('zh')).toContain('| Rev est. 940亿美元\n');
+    });
+
+    it('leaves the rule out when the calendar prints no revenue amount', () => {
+        const rule = 'Every revenue estimate in the earnings calendar';
+        expect(build('ko', [])).not.toContain(rule);
+        const noEstimate = build('ko', [
+            { ...UPCOMING_EARNINGS, revenueEstimated: null },
+        ]);
+        expect(noEstimate).toContain('Rev est. N/A');
+        expect(noEstimate).not.toContain(rule);
     });
 });

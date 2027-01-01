@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { expectNoDottedOrDashedKorean } from '@/__tests__/helpers/koreanProseGuard';
 import { buildFinancialsAnalysisPrompt as buildFinancialsAnalysisPromptRaw } from '@/domain/analysis/financialsPrompt';
 import { computeFinancialsScorecard } from '@/domain/analysis/financialsScorecard';
+import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import type {
     CashFlowGrowthRow,
     FinancialsSnapshot,
@@ -261,7 +262,7 @@ describe('buildFinancialsAnalysisPrompt', () => {
         );
         expect(p).toContain('2023');
         // fmtBillion: revenue ~383B
-        expect(p).toContain('383.');
+        expect(p).toContain('Revenue 3,833억');
         // fmtPct: gross margin 44.13%
         expect(p).toContain('44.1%');
         // fmt: eps 6.16
@@ -275,7 +276,7 @@ describe('buildFinancialsAnalysisPrompt', () => {
             []
         );
         // totalAssets ~352B
-        expect(p).toContain('352.');
+        expect(p).toContain('Total Assets 3,526억');
         // currentRatio 0.99
         expect(p).toContain('0.99');
     });
@@ -287,7 +288,7 @@ describe('buildFinancialsAnalysisPrompt', () => {
             []
         );
         // operatingCashFlow ~110B
-        expect(p).toContain('110.');
+        expect(p).toContain('Operating Cash Flow 1,105억');
         // FCF margin 25.94%
         expect(p).toContain('25.9%');
     });
@@ -451,7 +452,7 @@ describe('buildFinancialsAnalysisPrompt — currency and non-finite values', () 
                 scorecard,
                 []
             )
-        ).toContain('Revenue 383.3B USD');
+        ).toContain('Revenue 3,833억 달러');
         // An ADR files in its home currency: TSM's statements are TWD, not its USD listing.
         expect(
             buildFinancialsAnalysisPrompt(
@@ -460,7 +461,7 @@ describe('buildFinancialsAnalysisPrompt — currency and non-finite values', () 
                 scorecard,
                 []
             )
-        ).toContain('Revenue 383.3B TWD');
+        ).toContain('Revenue 3,833억 대만달러');
     });
 
     it('leaves statement amounts unlabelled when the reporting currency is unknown', () => {
@@ -471,7 +472,7 @@ describe('buildFinancialsAnalysisPrompt — currency and non-finite values', () 
             scorecard,
             []
         );
-        expect(p).toContain('Revenue 383.3B,');
+        expect(p).toContain('Revenue 3,833억,');
         expect(p).not.toMatch(/383\.3B (USD|KRW)/);
     });
 
@@ -753,7 +754,7 @@ describe('buildFinancialsAnalysisPrompt — balance sheet line', () => {
         );
     };
     const line = (debtAndCash: string): string =>
-        `  2023 (FY): Total Assets 352.6B USD, Total Liabilities 290.4B USD, ${debtAndCash}, Equity 62.1B USD, Current Ratio 0.99\n`;
+        `  2023 (FY): Total Assets 3,526억 달러, Total Liabilities 2,904억 달러, ${debtAndCash}, Equity 621억 달러, Current Ratio 0.99\n`;
 
     it('names every printed column in the heading', () => {
         expect(build([{}])).toContain(
@@ -769,22 +770,22 @@ describe('buildFinancialsAnalysisPrompt — balance sheet line', () => {
                 cashAndShortTermInvestments: 265_098_000_000,
                 netDebt: 86_599_000_000,
             },
-            'Total Debt 142.9B USD, Cash & Short-term Investments 265.1B USD, Net Cash 122.2B USD (cash and short-term investments minus total debt)',
+            'Total Debt 1,429억 달러, Cash & Short-term Investments 2,651억 달러, Net Cash 1,222억 달러 (cash and short-term investments minus total debt)',
         ],
         [
             'net debt counted from the two columns',
             {},
-            'Total Debt 123.9B USD, Cash & Short-term Investments 61.6B USD, Net Debt 62.4B USD (total debt minus cash and short-term investments)',
+            'Total Debt 1,239억 달러, Cash & Short-term Investments 616억 달러, Net Debt 624억 달러 (total debt minus cash and short-term investments)',
         ],
         [
             'exactly zero, counted',
             { totalDebt: 61_555_000_000, netDebt: 12 },
-            'Total Debt 61.6B USD, Cash & Short-term Investments 61.6B USD, Net Debt 0 USD (total debt minus cash and short-term investments)',
+            'Total Debt 616억 달러, Cash & Short-term Investments 616억 달러, Net Debt 0 달러 (total debt minus cash and short-term investments)',
         ],
         [
             'net debt from the provider',
             { totalDebt: null, netDebt: 47_476_000_000 },
-            'Total Debt N/A, Cash & Short-term Investments 61.6B USD, Net Debt 47.5B USD (as reported)',
+            'Total Debt N/A, Cash & Short-term Investments 616억 달러, Net Debt 475억 달러 (as reported)',
         ],
         [
             'net cash from the provider',
@@ -793,17 +794,17 @@ describe('buildFinancialsAnalysisPrompt — balance sheet line', () => {
                 cashAndShortTermInvestments: 0,
                 netDebt: -30_000_000_000,
             },
-            'Total Debt 10.0B USD, Cash & Short-term Investments 0 USD, Net Cash 30.0B USD (as reported)',
+            'Total Debt 100억 달러, Cash & Short-term Investments 0 달러, Net Cash 300억 달러 (as reported)',
         ],
         [
             'exactly zero, from the provider',
             { cashAndShortTermInvestments: null, netDebt: 0 },
-            'Total Debt 123.9B USD, Cash & Short-term Investments N/A, Net Debt 0 USD (as reported)',
+            'Total Debt 1,239억 달러, Cash & Short-term Investments N/A, Net Debt 0 달러 (as reported)',
         ],
         [
             'nothing to read',
             { totalDebt: null, netDebt: null },
-            'Total Debt N/A, Cash & Short-term Investments 61.6B USD, Net Debt N/A',
+            'Total Debt N/A, Cash & Short-term Investments 616억 달러, Net Debt N/A',
         ],
     ])('prints %s', (_case, row, printed) => {
         expect(build([row])).toContain(line(printed));
@@ -813,9 +814,9 @@ describe('buildFinancialsAnalysisPrompt — balance sheet line', () => {
         const prompt = build([{}, { totalDebt: null, netDebt: -5_000_000 }]);
 
         expect(prompt).toContain(
-            'Net Debt 62.4B USD (total debt minus cash and short-term investments)'
+            'Net Debt 624억 달러 (total debt minus cash and short-term investments)'
         );
-        expect(prompt).toContain('Net Cash 5.0M USD (as reported)');
+        expect(prompt).toContain('Net Cash 500만 달러 (as reported)');
     });
 
     it('prints the net cash signal for the row whose line says Net Cash', () => {
@@ -978,5 +979,50 @@ describe('buildFinancialsAnalysisPrompt — axes without data', () => {
 
           "
         `);
+    });
+});
+
+describe('buildFinancialsAnalysisPrompt — localized amounts', () => {
+    const build = (locale: AnalysisLocale): string =>
+        buildFinancialsAnalysisPrompt(
+            'AAPL',
+            {
+                ...richSnapshot,
+                income: [{ ...incomeRow, reportedCurrency: 'USD' }],
+                balance: [{ ...balanceRow, reportedCurrency: 'USD' }],
+                cashFlow: [{ ...cashFlowRow, reportedCurrency: 'USD' }],
+            },
+            computeFinancialsScorecard(richSnapshot),
+            [],
+            locale
+        );
+
+    it('the English prompt keeps the bytes it had before amounts were localized', () => {
+        expect(build('en')).toMatchSnapshot();
+    });
+
+    it.each(['ko', 'ja', 'zh'] as const)(
+        '%s: no amount carries a K, M, B or T suffix',
+        locale => {
+            expect(build(locale)).not.toMatch(/\d\.\d[KMBT]\b/);
+        }
+    );
+
+    it('ko: prints statement amounts in Korean units, a negative one included, with the copy rule', () => {
+        const prompt = build('ko');
+        expect(prompt).toContain(
+            '  2023 (FY): Revenue 3,833억 달러, Gross Profit 1,691억 달러, Operating Income 1,143억 달러, Net Income 970억 달러, EPS 6.16'
+        );
+        expect(prompt).toContain(
+            'Operating Cash Flow 1,105억 달러, CapEx -111억 달러, Free Cash Flow 995억 달러'
+        );
+        expect(prompt).toContain(
+            '\n- Every statement amount above is already printed the way Korean writes it (large units 조, 억, 만). Copy it exactly as printed, currency included. Never convert it, and never write it with a K, M, B or T suffix. When it is printed without a currency, do not add one.\n'
+        );
+    });
+
+    it('ja and zh: print the amounts in their own units', () => {
+        expect(build('ja')).toContain('Revenue 3,833億ドル, ');
+        expect(build('zh')).toContain('Revenue 3833亿美元, ');
     });
 });

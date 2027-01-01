@@ -16,6 +16,7 @@ vi.mock('@/domain/analysis/newsPrompt', async importOriginal => {
 
 import { gatedSkillCapForTier } from '@/domain/analysis/skillTierCap';
 import { buildNewsAnalysisPrompt } from '@/domain/analysis/newsPrompt';
+import { newsSystemPrompt } from '@/domain/analysis/systemPrompt';
 import { runNewsAnalysis } from '@/application/news/runNewsAnalysis';
 import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
 import { createCacheProvider } from '@/infrastructure/cache/redis';
@@ -144,6 +145,22 @@ describe('runNewsAnalysis', () => {
             expect(await capFor('member')).toBeNull();
         });
     });
+
+    it.each(['', 'mock-stable'])(
+        'ja: 스킬 블록이 %j여도 시스템 프롬프트가 일본어 단위 금액을 $1.2B 규칙에서 뺀다',
+        async stable => {
+            vi.mocked(buildNewsAnalysisPrompt).mockReturnValueOnce({
+                stable,
+                dynamic: 'mock-dynamic',
+            });
+            await runNewsAnalysis({ ...baseArgs(), locale: 'ja' });
+            const [sent] = mockCallAnalysisAi.mock.calls.at(-1) ?? [];
+            const system = newsSystemPrompt('ja', 'localized');
+            expect(sent.system).toBe(
+                stable === '' ? system : `${system}\n\n${stable}`
+            );
+        }
+    );
 
     describe('empty news guard', () => {
         it('뉴스가 없으면 LLM 전에 거른다', async () => {
@@ -594,7 +611,7 @@ describe('runNewsAnalysis', () => {
 
         describe('marketContext', () => {
             const NO_CONTEXT_KEY =
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20';
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:3fc13d9bc9585d20';
             const fomc = (outcomes: string) => ({
                 events: [
                     {
@@ -657,7 +674,7 @@ describe('runNewsAnalysis', () => {
             await runNewsAnalysis(baseArgs());
 
             expect(mockCacheGet).toHaveBeenCalledWith(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:3fc13d9bc9585d20'
             );
         });
 
@@ -668,7 +685,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const keyOf = (tierPart: string) =>
-                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:${hashAnalysisInput(
+                `v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:${hashAnalysisInput(
                     `${tierPart}|news-001|2026-07-25|[]`
                 )}`;
 
@@ -691,13 +708,13 @@ describe('runNewsAnalysis', () => {
             };
             const estimated = await keyFor(false);
             expect(estimated).not.toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:3fc13d9bc9585d20'
             );
             expect(await keyFor(true)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:3fc13d9bc9585d20'
             );
             expect(await keyFor(undefined)).toBe(
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20'
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:3fc13d9bc9585d20'
             );
         });
 
@@ -724,7 +741,7 @@ describe('runNewsAnalysis', () => {
                 return mockCacheGet.mock.calls.at(-1)![0] as string;
             };
             const base =
-                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p14:3fc13d9bc9585d20';
+                'v1:analysis:news:AAPL:gemini-3.5-flash-lite:p15:3fc13d9bc9585d20';
             expect(await keyFor({ instrumentKind: 'company' })).toBe(base);
             expect(await keyFor({ instrumentKind: 'fund' })).not.toBe(base);
             expect(

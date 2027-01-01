@@ -12,6 +12,10 @@ import {
     NO_CHART_SELECTION_CONTEXT,
     selectSkills,
 } from '@/domain/analysis/selectSkills';
+import {
+    formatLocalizedAmount,
+    localizedAmountRule,
+} from '@/domain/analysis/localizedAmount';
 import { median } from '@/domain/indicators/utils';
 import type {
     AssembledPrompt,
@@ -24,7 +28,6 @@ import type {
 } from '@/domain/types';
 import {
     calendarDayDiff,
-    formatLargeAmount,
     formatNullableNumber as fmt,
     formatPrice,
     formatSignedNumber,
@@ -44,8 +47,12 @@ function fmtPct(n: number | null | undefined): string {
  * Market cap, or `N/A` when non-positive — the KRX adapter reports a missing cap as `0`,
  * which used to render as a real `0B USD`.
  */
-function formatMarketCap(n: number, currency: CurrencyCode): string {
-    return n > 0 ? formatLargeAmount(n, currency) : 'N/A';
+function formatMarketCap(
+    n: number,
+    currency: CurrencyCode,
+    locale: AnalysisLocale
+): string {
+    return n > 0 ? formatLocalizedAmount(n, currency, locale) : 'N/A';
 }
 
 const PEER_METRIC_DECIMAL_PLACES = 1;
@@ -349,7 +356,7 @@ export function buildFundamentalAnalysisPrompt(
             ? peers
                   .map(
                       p =>
-                          `  - ${p.symbol} (${p.companyName}): Market Cap ${formatMarketCap(p.marketCap, currency)}, PER ${formatPeerMetric(p.per)}, PSR ${formatPeerMetric(p.psr)}`
+                          `  - ${p.symbol} (${p.companyName}): Market Cap ${formatMarketCap(p.marketCap, currency, locale)}, PER ${formatPeerMetric(p.per)}, PSR ${formatPeerMetric(p.psr)}`
                   )
                   .join('\n')
             : '  None';
@@ -373,7 +380,7 @@ ${skillsSection}`;
 - Name: ${profile.companyName}
 - Sector: ${profile.sector}
 - Industry: ${profile.industry}
-- Market Cap: ${formatMarketCap(profile.marketCap, currency)}
+- Market Cap: ${formatMarketCap(profile.marketCap, currency, locale)}
 - CEO: ${profile.ceo ?? 'N/A'}
 - Description: ${profile.description ?? 'N/A'}
 
@@ -401,14 +408,14 @@ ${peerLines}
 ## Financial Health
 - Debt Ratio (total debt / total assets): ${fmtPct(health.debtRatio)}
 - Current Ratio: ${fmt(health.currentRatio)}
-- Operating Cash Flow: ${formatLargeAmount(health.operatingCashFlow, reported)}
+- Operating Cash Flow: ${formatLocalizedAmount(health.operatingCashFlow, reported, locale)}
 - Altman Z-Score: ${fmt(health.altmanZScore)}
 - Piotroski Score: ${health.piotroskiScore != null ? `${health.piotroskiScore}/${PIOTROSKI_MAX_SCORE}` : 'N/A'}
 
 ## Forward / Analyst Outlook
 - Next Earnings: ${futureDirection.nextEarningsAt ?? 'N/A'}
 - Analyst EPS Estimate${reported ? ` (${reported})` : ''}: ${fmt(futureDirection.analystEstimateEps)}
-- Analyst Revenue Estimate: ${formatLargeAmount(futureDirection.analystEstimateRevenue, reported)}
+- Analyst Revenue Estimate: ${formatLocalizedAmount(futureDirection.analystEstimateRevenue, reported, locale)}
 - Analyst Grades: ${formatGrades(futureDirection.gradesConsensus)}
 - Price Target: ${formatPriceTarget(futureDirection.priceTargetConsensus, currency)}
 - Price Target Trend: ${formatPriceTargetSummary(futureDirection.priceTargetSummary, currency)}
@@ -436,7 +443,7 @@ ${CORE_SKILL_REFERENCE_POINTER}
 
 Rules:
 - Respond with valid JSON only. No markdown fences.
-${localizedFieldDirective(locale)}
+${localizedFieldDirective(locale)}${localizedAmountRule(locale, 'Every market cap, cash flow and revenue amount above')}
 - categoryAssessments must include all 5 categories in any order.
 - overallSentiment must reflect the balance of all 5 category sentiments.`;
 
