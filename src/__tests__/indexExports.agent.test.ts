@@ -40,6 +40,7 @@ import {
     minusCalendarMonths,
     priceStatsEarliestDate,
     readPutCallRatio,
+    resolveAgentTimeZone,
     scanLongTermMaCrosses,
     selectToolSetSpecs,
     tallyEarningsReactions,
@@ -192,6 +193,13 @@ describe('index — agent exports', () => {
         });
         expect(SESSION_WINDOW_SESSIONS).toEqual({ min: 1, max: 10 });
         expect('SESSION_WINDOW_SESSIONS' in clientApi).toBe(false);
+    });
+
+    // 서버 진입점 전용이다: 브라우저는 시간대를 보낼 뿐 해석하지 않는다. 기본 시간대 표는 공개하지 않는다.
+    it('resolveAgentTimeZone을 서버 진입점으로만 내보내고 기본 시간대 표는 내보내지 않는다', () => {
+        expect(resolveAgentTimeZone(undefined, 'ko')).toBe('Asia/Seoul');
+        expect('resolveAgentTimeZone' in clientApi).toBe(false);
+        expect('DEFAULT_TIME_ZONE' in serverApi).toBe(false);
     });
 
     it('findUngroundedNumbers를 값으로 내보낸다', () => {

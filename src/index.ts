@@ -993,6 +993,8 @@ export {
     composeAgentUserMessage,
     AGENT_PROMPT_VERSION,
 } from './domain/agent/buildAgentSystemPrompt';
+// Server entry only: a browser sends its zone as a header and never resolves it.
+export { resolveAgentTimeZone } from './domain/agent/userTimeZone';
 export {
     selectHistoryWindow,
     estimateTokens,
