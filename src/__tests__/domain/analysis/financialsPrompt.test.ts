@@ -735,6 +735,105 @@ describe('buildFinancialsAnalysisPrompt — Margin Trend + Liabilities/Equity', 
     });
 });
 
+describe('buildFinancialsAnalysisPrompt — balance sheet line', () => {
+    const build = (rows: readonly Partial<BalanceSheetRow>[]): string => {
+        const snapshot: FinancialsSnapshot = {
+            ...empty,
+            balance: rows.map(row => ({
+                ...balanceRow,
+                reportedCurrency: 'USD',
+                ...row,
+            })),
+        };
+        return buildFinancialsAnalysisPrompt(
+            'AAPL',
+            snapshot,
+            computeFinancialsScorecard(snapshot),
+            []
+        );
+    };
+    const line = (debtAndCash: string): string =>
+        `  2023 (FY): Total Assets 352.6B USD, Total Liabilities 290.4B USD, ${debtAndCash}, Equity 62.1B USD, Current Ratio 0.99\n`;
+
+    it('names every printed column in the heading', () => {
+        expect(build([{}])).toContain(
+            '## Balance Sheet (Total Assets / Total Liabilities / Total Debt / Cash & Short-term Investments / Net Debt or Net Cash / Equity / Current Ratio)\n'
+        );
+    });
+
+    it.each<[string, Partial<BalanceSheetRow>, string]>([
+        [
+            'net cash counted from the two columns',
+            {
+                totalDebt: 142_933_000_000,
+                cashAndShortTermInvestments: 265_098_000_000,
+                netDebt: 86_599_000_000,
+            },
+            'Total Debt 142.9B USD, Cash & Short-term Investments 265.1B USD, Net Cash 122.2B USD (cash and short-term investments minus total debt)',
+        ],
+        [
+            'net debt counted from the two columns',
+            {},
+            'Total Debt 123.9B USD, Cash & Short-term Investments 61.6B USD, Net Debt 62.4B USD (total debt minus cash and short-term investments)',
+        ],
+        [
+            'exactly zero, counted',
+            { totalDebt: 61_555_000_000, netDebt: 12 },
+            'Total Debt 61.6B USD, Cash & Short-term Investments 61.6B USD, Net Debt 0 USD (total debt minus cash and short-term investments)',
+        ],
+        [
+            'net debt from the provider',
+            { totalDebt: null, netDebt: 47_476_000_000 },
+            'Total Debt N/A, Cash & Short-term Investments 61.6B USD, Net Debt 47.5B USD (as reported)',
+        ],
+        [
+            'net cash from the provider',
+            {
+                totalDebt: 10_000_000_000,
+                cashAndShortTermInvestments: 0,
+                netDebt: -30_000_000_000,
+            },
+            'Total Debt 10.0B USD, Cash & Short-term Investments 0 USD, Net Cash 30.0B USD (as reported)',
+        ],
+        [
+            'exactly zero, from the provider',
+            { cashAndShortTermInvestments: null, netDebt: 0 },
+            'Total Debt 123.9B USD, Cash & Short-term Investments N/A, Net Debt 0 USD (as reported)',
+        ],
+        [
+            'nothing to read',
+            { totalDebt: null, netDebt: null },
+            'Total Debt N/A, Cash & Short-term Investments 61.6B USD, Net Debt N/A',
+        ],
+    ])('prints %s', (_case, row, printed) => {
+        expect(build([row])).toContain(line(printed));
+    });
+
+    it('reads each row on its own', () => {
+        const prompt = build([{}, { totalDebt: null, netDebt: -5_000_000 }]);
+
+        expect(prompt).toContain(
+            'Net Debt 62.4B USD (total debt minus cash and short-term investments)'
+        );
+        expect(prompt).toContain('Net Cash 5.0M USD (as reported)');
+    });
+
+    it('prints the net cash signal for the row whose line says Net Cash', () => {
+        const prompt = build([
+            {
+                totalDebt: 142_933_000_000,
+                cashAndShortTermInvestments: 265_098_000_000,
+                netDebt: 86_599_000_000,
+            },
+        ]);
+
+        // base avg(current ratio 35, debt ratio 30) = 32.5, +15 net cash.
+        expect(prompt).toContain(
+            '  - solvency: Grade D, Score 48/100 | Signals: 순현금 기업\n'
+        );
+    });
+});
+
 describe('buildFinancialsAnalysisPrompt — 티어 상한', () => {
     const { catalog, alwaysOnNames, gatedNames } = tierCapCatalog(
         'fundamental',

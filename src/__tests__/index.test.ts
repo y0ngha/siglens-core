@@ -78,6 +78,8 @@ import {
     isTimeframeAllowed,
     normalizeFinancialsAnalysisResponse,
     normalizeFinancialsSnapshot,
+    readNetDebt,
+    type NetDebtReading,
     POC_WINDOW_DEFAULT,
     requestChatCompletion,
     RSI_DEFAULT_PERIOD,
@@ -509,6 +511,16 @@ describe('public API exports', () => {
         expect(typeof normalizeFinancialsAnalysisResponse).toBe('function');
         expect(typeof normalizeFinancialsSnapshot).toBe('function');
 
+        const reading: NetDebtReading | null = readNetDebt({
+            totalDebt: 40,
+            cashAndShortTermInvestments: 65,
+            netDebt: 12,
+        });
+        expect(reading).toEqual({
+            value: -25,
+            basis: 'cash_and_short_term_investments',
+        });
+
         // Compile-time check: FinancialSignalType must be exported.
         const signalType: FinancialSignalType = 'net_cash';
         void signalType;
@@ -811,6 +823,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'computePriceStats',
         'priceStatsEarliestDate',
         'tallyEarningsReactions',
+        'readNetDebt',
         'readPutCallRatio',
         'buildLevelLadder',
         'alignNewsWithPriceMoves',
