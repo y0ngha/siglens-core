@@ -292,6 +292,10 @@ export {
 
 // Financials domain building blocks
 export { computeFinancialsScorecard } from './domain/analysis/financialsScorecard';
+export {
+    readNetDebt,
+    type NetDebtReading,
+} from './domain/analysis/netDebtReading';
 export { normalizeFinancialsAnalysisResponse } from './domain/analysis/normalizeFinancials';
 export { normalizeFinancialsSnapshot } from './domain/analysis/normalizeFinancialsSnapshot';
 

@@ -1,3 +1,4 @@
+import { readNetDebt } from '@/domain/analysis/netDebtReading';
 import type {
     AxisScore,
     FinancialSignal,
@@ -432,7 +433,7 @@ function scoreQuality(s: FinancialsSnapshot): AxisScore {
         },
         {
             id: 'accrualRatio',
-            labelKo: '발생액 비율',
+            labelKo: '순이익 대비 영업현금',
             value: acc,
             unit: 'ratio',
         },
@@ -501,6 +502,8 @@ function scoreSolvency(s: FinancialsSnapshot): AxisScore {
     const fg = s.financialGrowth[0];
 
     const debtRatio = ratio(bs?.totalLiabilities, bs?.totalAssets);
+    // The metric and the net_cash signal read the same figure, so they cannot disagree.
+    const netDebt = readNetDebt(bs)?.value ?? null;
 
     const metrics: ScoreMetric[] = [
         {
@@ -518,7 +521,7 @@ function scoreSolvency(s: FinancialsSnapshot): AxisScore {
         {
             id: 'netDebt',
             labelKo: '순부채',
-            value: bs?.netDebt ?? null,
+            value: netDebt,
             unit: 'usd',
         },
     ];
@@ -530,7 +533,7 @@ function scoreSolvency(s: FinancialsSnapshot): AxisScore {
     if (base === null) return insufficientAxis(metrics);
 
     const netCash = contribute(
-        bs?.netDebt != null && bs.netDebt < 0,
+        netDebt !== null && netDebt < 0,
         NET_CASH_DELTA,
         {
             type: 'net_cash',
