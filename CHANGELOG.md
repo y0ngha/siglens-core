@@ -1,5 +1,12 @@
 # Changelog
 
+# [3.31.0](https://github.com/y0ngha/siglens-core/compare/v3.30.0...v3.31.0) (2027-01-01)
+
+### Features
+
+* 분봉 분석이 정규장 마감 전에 끝나는 봉을 알아보고 세션 블록에 적는다 ([#552](https://github.com/y0ngha/siglens-core/issues/552)) ([6b7b1cc](https://github.com/y0ngha/siglens-core/commit/6b7b1cc53c857e0f4e13eafb4529aee8e71712a1)), closes [#548](https://github.com/y0ngha/siglens-core/issues/548)
+* 분석 본문의 큰 금액을 출력 언어 단위로 찍고 종합 결론이 합산값을 인용하지 않게 한다 ([#550](https://github.com/y0ngha/siglens-core/issues/550)) ([1f6bdba](https://github.com/y0ngha/siglens-core/commit/1f6bdba648e61f37db9453275ba7376d86e2e605)), closes [#547](https://github.com/y0ngha/siglens-core/issues/547)
+
 # [3.30.0](https://github.com/y0ngha/siglens-core/compare/v3.29.0...v3.30.0) (2027-01-01)
 
 ### Features
