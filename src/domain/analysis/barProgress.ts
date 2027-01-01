@@ -6,7 +6,7 @@
 export const BAR_IN_PROGRESS_TAG =
     '(bar in progress: its close is the latest price, its volume is partial)';
 
-/** @internal The note on a candle pattern or a newly lit signal read from a bar that is still forming. */
+/** @internal The note on a candle pattern, a newly lit signal or a newly entered cycle stage read from a bar that is still forming. */
 export const NOT_FINAL_NOTE = '(bar in progress: not final until it closes)';
 
 /** @internal Appended to `Timeframe interpretation:` when the last row carries {@link BAR_IN_PROGRESS_TAG}. */
@@ -22,5 +22,5 @@ export const BAR_IN_PROGRESS_CONTEXT =
 export const UNFINISHED_BAR_RULE = [
     '',
     '### Unfinished Bar',
-    '- The last bar of ## Recent Bar Data carries a bar-in-progress tag: its high, low, close, volume and candle shape can still change before it closes. In summary, say once that the last bar is not finished yet. In every field, never describe its volume as high or low, and never present its candle shape, a candle pattern that includes it or a signal newly lit on it as confirmed.',
+    '- The last bar of ## Recent Bar Data carries a bar-in-progress tag: its high, low, close, volume and candle shape can still change before it closes. In summary, say once that the last bar is not finished yet. In every field, never describe its volume as high or low, and never present its candle shape, a candle pattern that includes it, a signal newly lit on it or a cycle stage entered on it as confirmed.',
 ].join('\n');

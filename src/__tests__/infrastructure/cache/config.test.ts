@@ -673,7 +673,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
-        // The technical version (p42, whole-number group counts) and the financials version (p13,
+        // The technical version (p43, computed cycle timing and 52-week position) and the financials version (p13,
         // net cash counts short-term investments) have moved on since, and so have the two news versions
         // (p14 / p11, summary instead of body); the other eight families still carry their
         // p37-set versions.
@@ -1240,7 +1240,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 p42다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p43이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1308,7 +1308,9 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // p41 (#524): 같은 점수의 조건부 스킬을 이름순 대신 confidenceWeight 높은 순으로 싣는다.
         // p42 (2027-01-01): 지표 합의 줄이 완성 신호 지표군과 예고 신호만 있는 지표군을 정수로 따로 찍고, %B 표기에서 "band tag"를 뺀다.
         // 세는 단위를 group 하나로 부르고, 해당 없는 전략·없음으로 나온 급락 점검·"engine"을 본문에 쓰지 않게 한다.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p42');
+        // p43 (2027-01-01): 대순환 두 줄이 단계가 시작된 시점을, 52주 줄 다음 줄이 범위 안의 위치를 찍는다.
+        // 급락 점검이 Not measurable일 때도 본문이 말하지 않고, 기준율 줄의 family를 pattern으로 바꾼다.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p43');
     });
 });
 

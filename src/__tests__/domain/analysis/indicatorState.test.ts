@@ -244,6 +244,47 @@ describe('buildIndicatorStateSection', () => {
         });
     });
 
+    describe('since when the cycle stage holds', () => {
+        const timed = {
+            ...baseInput,
+            maCycleTiming: ', entered 3 bars ago from stage 6',
+            macdCycleTiming: ', no stage change in the last 120 bars',
+        };
+
+        it('follows the stage on both lines', () => {
+            const lines = buildIndicatorStateSection(timed).split('\n');
+            expect(lines).toContain(
+                '- MA cycle (MA5/MA20/MA60): MA5>MA20>MA60; stage 1, entered 3 bars ago from stage 6'
+            );
+            expect(lines).toContain(
+                '- MACD cycle (EMA9/21/60): upper (EMA9−EMA21) +3.00, middle (EMA9−EMA60) +8.00, lower (EMA21−EMA60) +5.00; stage 1, no stage change in the last 120 bars'
+            );
+        });
+
+        it('ends the lines at the stage when omitted', () => {
+            const lines = buildIndicatorStateSection(baseInput).split('\n');
+            expect(lines).toContain(
+                '- MA cycle (MA5/MA20/MA60): MA5>MA20>MA60; stage 1'
+            );
+            expect(lines).toContain(
+                '- MACD cycle (EMA9/21/60): upper (EMA9−EMA21) +3.00, middle (EMA9−EMA60) +8.00, lower (EMA21−EMA60) +5.00; stage 1'
+            );
+        });
+
+        it('never joins an N/A line', () => {
+            const missing = { ma: { 5: [1] }, ema: { 9: [1] } };
+            const tied = {
+                ma: { 5: [2], 20: [2], 60: [1] },
+                ema: { 9: [2], 21: [2], 60: [1] },
+            };
+            [missing, tied].forEach(series =>
+                expect(
+                    buildIndicatorStateSection({ ...timed, ...series })
+                ).toBe(buildIndicatorStateSection({ ...baseInput, ...series }))
+            );
+        });
+    });
+
     describe('RSI zone', () => {
         it('labels the zone from the 70/30 thresholds (PLTR 2026-10-02: 64.83 is not overbought)', () => {
             expect(

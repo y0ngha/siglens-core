@@ -140,7 +140,8 @@ function normalizeNumberRecord(raw: unknown): Record<string, number> | null {
 /**
  * @internal A stored `StrategyResult.cycle`, or `undefined` when it is not one the builder
  * writes: an unknown kind, a stage outside 1..6, a previous stage or progression that is not
- * `null` or valid, a count that is not a non-negative integer, a value that is not a finite
+ * `null` or valid, a count that is not a non-negative integer (`barsSinceStageChange` may also be
+ * absent: results cached before it existed), a value that is not a finite
  * number, or a slope that is not a direction or `null`.
  */
 export function normalizeCycleReading(raw: unknown): CycleReading | undefined {
@@ -159,6 +160,7 @@ export function normalizeCycleReading(raw: unknown): CycleReading | undefined {
             ? null
             : asOptionalEnum(o.progression, PROGRESSIONS);
     const values = normalizeNumberRecord(o.values);
+    const { barsSinceStageChange } = o;
     const slopeEntries = Object.entries(asObject(o.slopes) ?? {}).map(
         ([key, value]) => [key, normalizeSlope(value)] as const
     );
@@ -172,6 +174,9 @@ export function normalizeCycleReading(raw: unknown): CycleReading | undefined {
         slopeEntries.some(([, slope]) => slope === undefined) ||
         !isNonNegativeInteger(o.stageChanges) ||
         (o.barsInStage !== null && !isNonNegativeInteger(o.barsInStage)) ||
+        (barsSinceStageChange !== undefined &&
+            barsSinceStageChange !== null &&
+            !isNonNegativeInteger(barsSinceStageChange)) ||
         (orderRoles !== undefined &&
             orderRoles.some(role => role === undefined))
     ) {
@@ -183,6 +188,7 @@ export function normalizeCycleReading(raw: unknown): CycleReading | undefined {
         stage,
         previousStage,
         barsInStage: o.barsInStage as number | null,
+        ...(barsSinceStageChange === undefined ? {} : { barsSinceStageChange }),
         progression,
         stageChanges: o.stageChanges,
         values,

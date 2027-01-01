@@ -1185,7 +1185,8 @@ CANDLE_MIN_SETUP_BODY_ATR = 0.25  — 2·3봉 반전 첫 봉의 몸통 하한 (A
 
 `strategies/ma-cycle.md`(`computed_card: ma_cycle`)와 `strategies/macd-cycle.md`(`computed_card: macd_cycle`)가 선택되면 모델이 아니라 `buildCycleCards`가 `StrategyResult` 하나를 만든다. 두 스킬의 요약(digest)은 프롬프트에 싣지 않고 `Strategy skill list to analyze:`에서도 뺀다(그 `AI instructions`가 코드가 만드는 카드를 쓰라고 시키기 때문이다). 선택된 대순환만 전략 블록의 한 줄(`The MA cycle card is built by code from the \`- MA cycle\` line of ## Indicator State; do not add a strategyResults entry for it.`)로 이름이 올라온다. 모델이 쓴 같은 이름의 `strategyResults` 항목은 버린다. 카드는 모델의 전략 항목 뒤에 붙고, `id`는 패턴·전략이 함께 쓰는 번호(`<이름>_<n>`), `confidenceWeight`는 스킬의 값이다.
 
-- `cycle`(`CycleReading`): `stage`는 프롬프트의 `- MA cycle (MA5/MA20/MA60)` / `- MACD cycle (EMA9/21/60)` 줄이 찍은 단계(두 줄과 카드가 같은 표를 쓴다), 이력은 같은 봉별 단계 계열에서 읽는다. 창은 마지막 120봉(`CYCLE_LOOKBACK_BARS`, 현재 봉 포함), 단계가 없는 봉(전환)은 어디서도 무시한다(런을 끊지도 변화로 세지도 않는다). `previousStage`는 현재 런 이전 런의 단계, `barsInStage`는 현재 런의 단계가 있는 봉 수로 런이 창(또는 시계열)의 첫 봉에 닿으면 `null`, `progression`은 이전 → 현재가 1→2→…→6→1의 다음 걸음이면 `forward`, 이전 걸음이면 `reverse`, `stageChanges`는 연속한 두 단계 사이 변화 횟수다. `values`는 `ma_cycle`의 MA5/20/60(가격축 소수), `macd_cycle`의 상(EMA9−EMA21)·중(EMA9−EMA60)·하(EMA21−EMA60)(차이값 소수), `slopes`는 프롬프트의 추세 표본(`trendSampleCount`)으로 본 각 선의 방향이다. 그랜빌 신호와 "횡보" 판정은 계산하지 않는다.
+- `cycle`(`CycleReading`): `stage`는 프롬프트의 `- MA cycle (MA5/MA20/MA60)` / `- MACD cycle (EMA9/21/60)` 줄이 찍은 단계(두 줄과 카드가 같은 표를 쓴다), 이력은 같은 봉별 단계 계열에서 읽는다. 창은 마지막 120봉(`CYCLE_LOOKBACK_BARS`, 현재 봉 포함), 단계가 없는 봉(전환)은 어디서도 무시한다(런을 끊지도 변화로 세지도 않는다). `previousStage`는 현재 런 이전 런의 단계, `barsInStage`는 현재 런의 단계가 있는 봉 수로 런이 창(또는 시계열)의 첫 봉에 닿으면 `null`, `barsSinceStageChange`는 지금 단계가 시작된 봉부터 마지막 봉까지의 봉 수(단계가 없는 봉도 센다, 마지막 봉에서 시작했으면 0)로 창 안에 이전 단계가 없으면 `null`(이 필드가 생기기 전 캐시에는 없다), `progression`은 이전 → 현재가 1→2→…→6→1의 다음 걸음이면 `forward`, 이전 걸음이면 `reverse`, `stageChanges`는 연속한 두 단계 사이 변화 횟수다. `values`는 `ma_cycle`의 MA5/20/60(가격축 소수), `macd_cycle`의 상(EMA9−EMA21)·중(EMA9−EMA60)·하(EMA21−EMA60)(차이값 소수), `slopes`는 프롬프트의 추세 표본(`trendSampleCount`)으로 본 각 선의 방향이다. 그랜빌 신호와 "횡보" 판정은 계산하지 않는다.
+- 두 줄의 끝(`formatCycleTiming`)과 카드는 한 번 계산한 이력(`readCycles`)을 함께 쓴다. `; stage N` 뒤에 `, entered on this bar from stage M`, `, entered K bars ago from stage M`, `, no stage change in the last 120 bars`, `, no stage change in the K bars that have a stage`(창의 첫 봉에 아직 단계가 없어 120봉을 다 보지 못한 경우) 중 하나가 붙고, 마지막 봉이 진행 중일 때 그 봉에서 들어선 단계에는 미확정 표기가 붙는다. `N/A` 줄에는 아무것도 붙지 않는다. 규칙은 단계의 시작 시점과 이어진 기간을 이 부분으로만 말하게 한다.
 - `trend`는 단계로 정한다(1·6 강세, 3·4 약세, 2·5 중립). `summary`는 영어 정본 한 줄이고 표시는 `cycle`에서 렌더링한다. 단계 줄이 `N/A`면 카드가 없다. 무료 티어에서도 카드는 선택된 스킬을 따른다. 필터링은 `strategyResults`와 같다.
 
 ---
@@ -1562,8 +1563,8 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 - **진행 중인 마지막 봉**: `isLastBarFinished`가 판정한다(24시간 시장의 일봉은 그 UTC 날짜 동안만 진행 중. 확장 시간 봉이 섞인 분봉은 정규장 마감과 무관하게 제 길이를 채워야 끝난다). 미완성이면 `## Recent Bar Data` 마지막 행에
   `(bar in progress: its close is the latest price, its volume is partial)`가 붙고(주봉은 일봉 원본이 있으면 기존 week-in-progress 꼬리표),
   `Timeframe interpretation`이 그 꼬리표를 가리키며, 거래량 줄들은 partial로만 적는다. `## Indicator State`의 `Volume` 배수는
-  `computeRelativeVolume`이 읽는 마지막 **완성** 봉(뒤에서부터 찾은 첫 완성 봉)의 값이고 그 봉의 시각을 함께 찍는다. 그 봉에서 잡힌 캔들 패턴과 `Newly lit on this bar`
-  신호에는 `(bar in progress: not final until it closes)`가 붙는다. 스킬 선택은 바뀌지 않는다. 꼬리표가 있을 때만 Analysis Request에
+  `computeRelativeVolume`이 읽는 마지막 **완성** 봉(뒤에서부터 찾은 첫 완성 봉)의 값이고 그 봉의 시각을 함께 찍는다. 그 봉에서 잡힌 캔들 패턴, `Newly lit on this bar`
+  신호와 그 봉에서 들어선 대순환 단계에는 `(bar in progress: not final until it closes)`가 붙는다. 스킬 선택은 바뀌지 않는다. 꼬리표가 있을 때만 Analysis Request에
   `### Unfinished Bar` 규칙이 들어간다(DOM-15).
 - **`### Session (computed)`**(5Min·15Min·30Min·1Hour, 정규장이 있는 시장): 로드된 분봉만으로 최근 세션의 시가·고가·저가와 시각, 봉 수,
   직전 세션의 고가·저가·종가, 시가 갭(%와 ATR 배수: 일봉 ATR, 없으면 차트 자신의 ATR임을 밝힌다), 시초 범위(첫 30분, 1시간봉은 첫 봉),
@@ -1581,7 +1582,10 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 - **`## Loaded Window (N bars, ≈ <기간>)`**(시계와 무관): 분봉은 거래일 수(24시간 시장은 일수), 일봉·주봉은 첫 봉부터 마지막 봉까지의
   일·개월·년이다. 고점·저점은 window high/low라고 부른다. 52주 줄(`- 52-week high … / low …`)은 일봉이면 자기 봉(52주 신호와 같은
   365일 창·358일 최소 이력에 마지막 봉을 더한다), 분봉이면 상위 시간대용 일봉(마지막 일봉 날짜를 밝힌다), 주봉이면 마지막 52개 주봉에서
-  나오고, 이력이 모자라면 없다.
+  나오고, 이력이 모자라면 없다. 바로 다음 줄 `- 52-week position: …`은 찍힌 가격으로 낸 범위 안의 위치다(`fiftyTwoWeekPosition`:
+  저점에서 고점까지의 정수 퍼센트와 가까운 쪽, 50은 어느 쪽도 아님). 고점·저점 그 자체면 `at the 52-week high/low`, 범위 밖이면 퍼센트 없이
+  `above the 52-week high` / `below the 52-week low`이고 분봉은 `of the daily bars through <날짜>`가 붙는다. 종가를 쓸 수 없거나 범위의 폭이
+  없으면 이 줄만 빠진다. 규칙은 어느 쪽에 가까운지를 이 줄로만 말하게 하고, 52주 고점 줄의 두 퍼센트(기준이 서로 다르다)를 견주지 못하게 한다.
 
 ---
 
@@ -1614,6 +1618,9 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 - **상품 특성**: 펀드와 ETN이면 `Company:` 아래에 한 줄이 붙는다(ETN은 자산이 없는 발행사 채무라고 적는다). 레버리지·인버스와 1이 아닌 배수가
   주어진 상품은 매일 재조정된다는 문장과 짧은 지평만 보라는 문장이 더해지고, 가이드라인 `### Fund Limits`가 Long-term 지평 블록과
   Wider Structure 레벨을 진입·목표의 근거로 쓰지 못하게 한다. 배수나 기초지수가 없으면 지어내지 않고 이름 없이 적는다.
+- **급락 점검을 잴 수 없을 때**: 일봉 블록은 `Reading:` 줄 대신 `Not measurable: …`을 찍는다. 봉이 200개 미만이면 받은 봉 수를, 봉이 충분하면
+  무엇이 필요한지만 적고 원인을 단정하지 않는다(DOM-12). 규칙은 판정이 `none`일 때와 똑같이 본문에서 점검을 말하지 않게 하고, 자기 형식이
+  그 판정을 묻는 전략 항목만 이 차트에서 판정할 수 없다고 적는다.
 - **급락 매수 기준율의 범위**(`SellOffRateScope`): 측정 문구는 미국 대형주 일봉에서 잰 값이다. 원화 종목과 배수 없는 ETF·ETN에는 그 사실을
   덧붙이고, 코인과 매일 재조정되는 상품에는 값과 읽기만 찍는다. 진입 판정도 같은 측정에 기대므로 함께 뺀다.
 

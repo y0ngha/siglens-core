@@ -282,6 +282,21 @@ describe('printedCycle', () => {
         });
     });
 
+    it.each([
+        ', entered on this bar from stage 6',
+        ', entered on this bar from stage 6 (bar in progress: not final until it closes)',
+        ', entered 59 bars ago from stage 2',
+        ', no stage change in the last 120 bars',
+        ', no stage change in the 41 bars that have a stage',
+    ])('reads the current stage in front of "%s"', timing => {
+        const prompt = PROMPT.replaceAll('; stage 4', `; stage 4${timing}`);
+        (['ma_cycle', 'macd_cycle'] as const).forEach(kind =>
+            expect(printedCycle(prompt, kind)).toEqual(
+                printedCycle(PROMPT, kind)
+            )
+        );
+    });
+
     it('has no stage for N/A, a transition or a missing line', () => {
         expect(
             printedCycle('- MA cycle (MA5/MA20/MA60): N/A', 'ma_cycle').stage

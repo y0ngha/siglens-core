@@ -1,4 +1,7 @@
-import { hasUsablePrices } from '@/domain/analysis/analysisUtils';
+import {
+    hasUsablePrices,
+    isUsablePrice,
+} from '@/domain/analysis/analysisUtils';
 import type { SessionKey } from '@/domain/analysis/marketReference';
 import { isDailyOrLonger } from '@/domain/constants/market';
 import { DAYS_PER_WEEK, SECONDS_PER_DAY } from '@/domain/constants/time';
@@ -88,5 +91,51 @@ export function fiftyTwoWeekRange(
         high: window.reduce((h, bar) => (bar.high >= h.high ? bar : h)),
         low: window.reduce((l, bar) => (bar.low <= l.low ? bar : l)),
         last,
+    };
+}
+
+/** @internal Where a price stands in the 52-week range. */
+export interface FiftyTwoWeekPosition {
+    /** `at_*` is the extreme itself; a price that only rounds to 0 or 100 percent is `inside`. */
+    readonly place:
+        'above_high' | 'at_high' | 'inside' | 'at_low' | 'below_low';
+    /** Whole percent of the way from the low up to the high; `null` outside the range. */
+    readonly percent: number | null;
+    /** The nearer extreme by that percent (above 50, below 50), or `null` at exactly 50. */
+    readonly nearer: 'high' | 'low' | null;
+}
+
+const PERCENT = 100;
+const MIDWAY_PERCENT = 50;
+
+/**
+ * @internal
+ *
+ * The position of `close` between the 52-week low and high. Pass the prices as printed, so the
+ * position matches the range line above it. The distances on that line have different bases (a
+ * share of the high, a share of the low), so they cannot say which extreme is nearer; this can.
+ *
+ * @returns `null` for a close or an extreme that is not a usable price, or a range with no width.
+ */
+export function fiftyTwoWeekPosition(
+    high: number,
+    low: number,
+    close: number
+): FiftyTwoWeekPosition | null {
+    if (![high, low, close].every(isUsablePrice) || high <= low) return null;
+    if (close > high)
+        return { place: 'above_high', percent: null, nearer: 'high' };
+    if (close < low)
+        return { place: 'below_low', percent: null, nearer: 'low' };
+    const percent = Math.round((PERCENT * (close - low)) / (high - low));
+    return {
+        place: close === high ? 'at_high' : close === low ? 'at_low' : 'inside',
+        percent,
+        nearer:
+            percent === MIDWAY_PERCENT
+                ? null
+                : percent > MIDWAY_PERCENT
+                  ? 'high'
+                  : 'low',
     };
 }

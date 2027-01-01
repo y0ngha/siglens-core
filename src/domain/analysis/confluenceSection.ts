@@ -26,6 +26,7 @@ import {
     evaluatePullback,
     PULLBACK_BASE_RATES,
     PULLBACK_TREND_MA_PERIOD,
+    PULLBACK_WILLIAMS_R_PERIOD,
     type PullbackReading,
     type PullbackSnapshot,
 } from '@/domain/signals/pullback';
@@ -582,6 +583,20 @@ function formatPullback(
 }
 
 /**
+ * Why there is no reading. Only the bar count is a cause this code knows; with enough bars
+ * `evaluatePullback` returns `null` for several reasons, so the sentence names what the reading
+ * needs and not which part was missing (DOM-12). This form has no `Reading:` line: the guideline
+ * that keeps the check out of the summary tells the two forms apart by that.
+ */
+const pullbackNotMeasurable = (barCount: number): string => {
+    const need =
+        barCount < PULLBACK_TREND_MA_PERIOD
+            ? `${PULLBACK_TREND_MA_PERIOD} daily bars for MA200 and received ${barCount}`
+            : `a usable last close, MA200 (${PULLBACK_TREND_MA_PERIOD} daily bars) and Williams %R(${PULLBACK_WILLIAMS_R_PERIOD}), and at least one of them is unavailable here`;
+    return `Not measurable: the reading needs ${need}. This is an absence of measurement, not an absence of a sell-off.`;
+};
+
+/**
  * The washout block for a chart, or nothing on intraday timeframes. The measurement is on
  * daily bars, and MA200 on an intraday chart is a different object — rendering it there
  * would put an unmeasured claim in front of the model.
@@ -610,10 +625,7 @@ function formatPullbackSection(
               rateScope,
               barEndMs(bars[bars.length - 1], '1Day', session)
           )
-        : [
-              PULLBACK_HEADER,
-              `Not measurable: the reading needs ${PULLBACK_TREND_MA_PERIOD} daily bars for MA200 and received ${bars.length}. This is an absence of measurement, not an absence of a sell-off.`,
-          ];
+        : [PULLBACK_HEADER, pullbackNotMeasurable(bars.length)];
 }
 
 const ENTRY_ZONE_HEADER = '### Entry Zone vs Last Close';

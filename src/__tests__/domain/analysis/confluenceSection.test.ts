@@ -998,8 +998,29 @@ describe('formatDeterministicMetricsSection — Short-Term Washout', () => {
         );
         expect(out).toContain('### Short-term sell-off check');
         expect(out).toContain(
-            `the reading needs 200 daily bars for MA200 and received ${shortDaily.length}`
+            `Not measurable: the reading needs 200 daily bars for MA200 and received ${shortDaily.length}. This is an absence of measurement, not an absence of a sell-off.`
         );
+        // The guideline tells this form from a reading of `none` by the missing line.
+        expect(out).not.toMatch(/^Reading:/m);
+    });
+
+    it('names what the reading needs, not a cause, when there are enough bars', () => {
+        const daily = washoutBars();
+        const bars = [
+            ...daily.slice(0, -1),
+            { ...daily[daily.length - 1], close: Number.NaN },
+        ];
+        expect(bars.length).toBeGreaterThanOrEqual(200);
+        const out = formatDeterministicMetricsSection(
+            bars,
+            '1Day',
+            reference()
+        );
+        expect(out).toContain(
+            'Not measurable: the reading needs a usable last close, MA200 (200 daily bars) and Williams %R(14), and at least one of them is unavailable here. This is an absence of measurement, not an absence of a sell-off.'
+        );
+        expect(out).not.toContain('for MA200 and received');
+        expect(out).not.toMatch(/^Reading:/m);
     });
 
     it('is not rendered on intraday charts, where it was never measured', () => {
