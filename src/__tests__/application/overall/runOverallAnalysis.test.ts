@@ -1421,6 +1421,64 @@ describe('runOverallAnalysis', () => {
         });
     });
 
+    describe('축별 usage는 버린다 (overall 한 번 = 사용량 한 건)', () => {
+        /** Every axis gets its own `usage`; the top level gets another one. */
+        function runWithAxisUsage(usage: RunOverallAnalysisOptions['usage']) {
+            const axisUsage = makeUsage();
+            return runOverallAnalysis({
+                ...equityOptions(),
+                optionsSnapshot: futureOptionsSnapshot,
+                tier: 'member',
+                usage,
+                technical: { usage: axisUsage, positionBucket: 'profit' },
+                fundamental: { usage: axisUsage, reasoning: true },
+                news: { usage: axisUsage, reasoning: true },
+                options: {
+                    usage: axisUsage,
+                    modelId: 'deepseek-v4.1-flash',
+                    reasoning: true,
+                },
+            });
+        }
+
+        it('technical 축에 usage를 넘기지 않고 나머지 옵션은 넘긴다', async () => {
+            await runWithAxisUsage(undefined);
+
+            const received = mockRunAnalysisForOverall.mock.calls[0]?.[5];
+            expect(received).toMatchObject({ positionBucket: 'profit' });
+            expect(received).not.toHaveProperty('usage');
+        });
+
+        it.each([
+            { axis: 'fundamental', mock: mockRunFundamentalAnalysis },
+            { axis: 'news', mock: mockRunNewsAnalysis },
+            { axis: 'options', mock: mockRunOptionsAnalysis },
+        ])(
+            '$axis 축에 usage를 넘기지 않고 나머지 옵션은 넘긴다',
+            async ({ mock }) => {
+                await runWithAxisUsage(undefined);
+
+                const received = mock.mock.calls[0]?.[0];
+                expect(received).toMatchObject({ reasoning: true });
+                expect(received).not.toHaveProperty('usage');
+            }
+        );
+
+        it('최상위 usage는 그대로 한 번 확인하고 한 번 기록한다', async () => {
+            const usage = makeUsage();
+            await runWithAxisUsage(usage);
+
+            expect(mockCheckAnalysisUsageAllowed).toHaveBeenCalledTimes(1);
+            expect(mockCheckAnalysisUsageAllowed.mock.calls[0]?.[0]).toBe(
+                usage
+            );
+            expect(mockRecordAnalysisUsageSafely).toHaveBeenCalledTimes(1);
+            expect(mockRecordAnalysisUsageSafely.mock.calls[0]?.[0]).toBe(
+                usage
+            );
+        });
+    });
+
     describe('equity 경로 — fundamental·options 축', () => {
         it('options 스냅샷이 없으면 options 축을 건너뛰고 fundamental 축만 추가로 돈다', async () => {
             const result = await runOverallAnalysis(equityOptions());
