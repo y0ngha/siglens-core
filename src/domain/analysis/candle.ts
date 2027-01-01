@@ -60,7 +60,8 @@ const isNearPrice = (a: number, b: number): boolean =>
 
 /**
  * @internal Whether two prices mark the same level: the lows (highs) of
- * tweezers, and an on-neck close against the prior low.
+ * tweezers, the two closes of a counterattack line, and an on-neck close
+ * against the prior low.
  *
  * The gap must be within 0.2% of the price and, when `atr` is usable, within
  * 0.1 ATR as well, so the smaller tolerance decides (both inclusive). The price
@@ -243,7 +244,7 @@ function detect2CandlePattern(
         prevLong &&
         currBull &&
         isLongBody(curr) &&
-        isNearPrice(curr.close, prev.close)
+        isPriceLevelMatch(curr.close, prev.close, atrBeforePrev)
     )
         return 'bullish_counterattack_line';
     if (
@@ -251,7 +252,7 @@ function detect2CandlePattern(
         prevLong &&
         currBear &&
         isLongBody(curr) &&
-        isNearPrice(curr.close, prev.close)
+        isPriceLevelMatch(curr.close, prev.close, atrBeforePrev)
     )
         return 'bearish_counterattack_line';
 
@@ -735,8 +736,9 @@ function satisfiesContextRule(
 
 /**
  * Geometric match of the last `length` bars (no context rule applied). `atr` is
- * aligned with `bars`. Only the two-bar tweezers and on-neck read it, at the
- * bar before the pattern's first bar, which is the bar the context rule reads.
+ * aligned with `bars`. Only the two-bar counterattack lines, tweezers and
+ * on-neck read it, at the bar before the pattern's first bar, which is the bar
+ * the context rule reads.
  */
 function detectGeometry(
     bars: readonly Bar[],
@@ -789,9 +791,9 @@ const PATTERN_LENGTHS_LONGEST_FIRST = [5, 4, 3, 2] as const;
  * tried; there is no fallback to a lower-precedence label of the same length.
  * Returns `null` when nothing passes or when fewer than 2 bars are provided.
  *
- * Tweezers lows (highs), and an on-neck close against the prior low, match
- * within 0.2% of the price or 0.1 ATR, whichever is smaller, with the ATR read
- * at the bar before the pattern.
+ * Tweezers lows (highs), the two closes of a counterattack line, and an on-neck
+ * close against the prior low, match within 0.2% of the price or 0.1 ATR,
+ * whichever is smaller, with the ATR read at the bar before the pattern.
  *
  * @param bars - OHLCV bars sorted oldest-first, ending at the pattern's last
  *   bar. The pattern's bars and the 11 bars before them are read

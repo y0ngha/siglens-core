@@ -424,6 +424,69 @@ describe('candle-detection', () => {
                 expect(multiWith(1.25)).toEqual(['tweezers_bottom']);
                 expect(multiWith(1.2)).toEqual([]);
             });
+
+            describe('counterattack의 종가 허용 오차', () => {
+                const LAST_INDEX = CANDLE_PATTERN_DETECTION_BARS - 1;
+                const lastEntries = (
+                    bars: Bar[],
+                    atr: number
+                ): CandlePatternEntry[] =>
+                    detectCandlePatternEntries(bars, {
+                        atr: bars.map(() => atr),
+                    }).filter(e => e.barIndex === LAST_INDEX);
+
+                it('넘겨받은 ATR의 0.1배가 경계이고, 넘으면 in_neck으로 내려간다', () => {
+                    // 종가 차이 0.125: 가격의 0.2% 안이고 ATR 1.25가 경계다
+                    const bars: Bar[] = [
+                        ...makeTrendLead('decline', 110),
+                        makeBar(0, {
+                            open: 110,
+                            high: 111,
+                            low: 99,
+                            close: 100,
+                        }),
+                        makeBar(1, {
+                            open: 90,
+                            high: 101,
+                            low: 89,
+                            close: 100.125,
+                        }),
+                    ];
+                    const multiWith = (atr: number): (string | null)[] =>
+                        lastEntries(bars, atr).map(e => e.multiPattern);
+                    expect(multiWith(1.25)).toEqual([
+                        'bullish_counterattack_line',
+                    ]);
+                    expect(multiWith(1.2)).toEqual(['in_neck']);
+                });
+
+                it('다른 2봉 패턴에도 맞지 않는 쌍은 마지막 봉의 단봉 라벨만 남는다', () => {
+                    // 분봉 크기: 둘째 종가가 가격의 0.2% 안이지만 1.9 ATR(ATR 0.1) 낮다
+                    const bars: Bar[] = [
+                        ...makeTrendLead('decline', 100.5),
+                        makeBar(0, {
+                            open: 100.5,
+                            high: 100.51,
+                            low: 99.98,
+                            close: 100,
+                        }),
+                        makeBar(1, {
+                            open: 99.4,
+                            high: 99.9,
+                            low: 99.38,
+                            close: 99.81,
+                        }),
+                    ];
+                    expect(lastEntries(bars, 0.1)).toEqual([
+                        {
+                            barIndex: LAST_INDEX,
+                            patternType: 'single',
+                            singlePattern: 'bullish_belt_hold',
+                            multiPattern: null,
+                        },
+                    ]);
+                });
+            });
         });
     });
 
