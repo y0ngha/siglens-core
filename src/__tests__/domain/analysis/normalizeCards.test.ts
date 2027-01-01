@@ -190,6 +190,17 @@ describe('normalizeCycleReading', () => {
         expect(normalizeCycleReading(macd)).toEqual(macd);
     });
 
+    it('keeps the bars since the stage change, absent on a card cached before it existed', () => {
+        expect(normalizeCycleReading(CYCLE)).not.toHaveProperty(
+            'barsSinceStageChange'
+        );
+        [0, 59, null].forEach(barsSinceStageChange =>
+            expect(
+                normalizeCycleReading({ ...CYCLE, barsSinceStageChange })
+            ).toEqual({ ...CYCLE, barsSinceStageChange })
+        );
+    });
+
     it('drops what is not one', () => {
         const bad = (patch: Record<string, unknown>) =>
             normalizeCycleReading({ ...CYCLE, ...patch });
@@ -202,6 +213,8 @@ describe('normalizeCycleReading', () => {
         expect(bad({ progression: undefined })).toBeUndefined();
         expect(bad({ barsInStage: -2 })).toBeUndefined();
         expect(bad({ barsInStage: 'x' })).toBeUndefined();
+        expect(bad({ barsSinceStageChange: -1 })).toBeUndefined();
+        expect(bad({ barsSinceStageChange: 1.5 })).toBeUndefined();
         expect(bad({ stageChanges: 1.2 })).toBeUndefined();
         expect(bad({ values: { ma5: 'x' } })).toBeUndefined();
         expect(bad({ values: null })).toBeUndefined();

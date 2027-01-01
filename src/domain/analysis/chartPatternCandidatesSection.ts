@@ -248,15 +248,15 @@ function patternNamePlural(row: MeasuredBaseRate, id: string): string {
  * @internal
  * `- Measured by SIGLENS on past charts (65 symbols, daily 2018–2026): the measured target came before
  * the invalidation in 22.6% of 612 double bottoms; a target at the same distance on other
- * dates came first in 22.4%. …` — what the engine measured for the family, from a row of
+ * dates came first in 22.4%. …` — what the engine measured for the pattern, from a row of
  * the generated table (one source, CP-11), and what that licenses: a measured distance,
- * never a likely outcome unless the family beat its placebo.
+ * never a likely outcome unless the pattern beat its placebo.
  */
 export function formatBaseRateLine(row: MeasuredBaseRate, id: string): string {
     const { scope } = row;
     const advice: Record<MeasuredBaseRate['verdict'], string> = {
         beats_placebo:
-            'This family beat the placebo; the measured distance is still not a promise.',
+            'This pattern beat its placebo; the measured distance is still not a promise.',
         no_edge:
             'No edge: present the target as a measured distance, not as a likely outcome.',
         insufficient_sample:

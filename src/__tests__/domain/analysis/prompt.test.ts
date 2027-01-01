@@ -29,7 +29,10 @@ import {
     BOOK_FIGURE_MARKER,
 } from '@/domain/analysis/prompt';
 import { INDICATOR_STATE_SECTION_HEADER } from '@/domain/analysis/indicatorState';
-import { CHART_PATTERN_CANDIDATES_SECTION_HEADER } from '@/domain/analysis/chartPatternCandidatesSection';
+import {
+    CHART_PATTERN_CANDIDATES_SECTION_HEADER,
+    formatBaseRateLine,
+} from '@/domain/analysis/chartPatternCandidatesSection';
 import {
     CHART_OVERLAY_CANDIDATES_SECTION_HEADER,
     CHART_OVERLAY_CANDIDATES_SECTION_INTRO,
@@ -123,6 +126,7 @@ import {
     CANDLE_POOLED_BASE_RATE,
     PATTERN_BASE_RATES,
     PATTERN_POOLED_BASE_RATE,
+    type MeasuredBaseRate,
     PRICE_LEVEL_BASE_RATE,
 } from '@/domain/analysis/measuredBaseRates';
 import { formatLevelHoldFraming } from '@/domain/analysis/priceLevelBaseRate';
@@ -5391,7 +5395,7 @@ describe('prompt', () => {
             expect(result.split('\n')).toContain(rule);
         });
 
-        it('keeps silent about a sell-off check that reads none, in the same rule that asks to cite any other reading', () => {
+        it('keeps silent about a sell-off check that reads none or is not measurable, in the same rule that asks to cite any other reading', () => {
             const rule = buildAnalysisPrompt({
                 symbol: TEST_SYMBOL,
                 companyName: TEST_COMPANY_NAME,
@@ -5401,11 +5405,11 @@ describe('prompt', () => {
                 .split('\n')
                 .find(line =>
                     line.startsWith(
-                        '- When ## Deterministic Metrics shows a Short-term sell-off check reading other than none, state it next to the tally'
+                        '- When ## Deterministic Metrics shows a Short-term sell-off check with a Reading line other than none, state it next to the tally'
                     )
                 );
             expect(rule).toMatch(
-                /When a reading other than none prints no Measured line, state the reading only and quote no rate for it\. When the Reading line of the check is none, do not mention the check at all: no sentence saying that it found nothing\. Only a strategy entry whose own format asks for the reading still gives it\.$/
+                /When a reading other than none prints no Measured line, state the reading only and quote no rate for it\. When the Reading line of the check is none, or the block says Not measurable instead of a Reading line, do not mention the check at all: no sentence saying that it found nothing or could not be measured, and do not judge such a reading yourself\. Only a strategy entry whose own format asks for the reading still gives it, and for Not measurable says that it cannot be judged on this chart\.$/
             );
         });
 
@@ -5418,6 +5422,24 @@ describe('prompt', () => {
             });
             expect(result).toContain('Counting unit: indicator groups.');
             expect(result).not.toMatch(/\bfamil(?:y|ies)\b/i);
+        });
+
+        it('has no "family" in the base-rate line of any verdict, printed today or not', () => {
+            const verdicts: Record<MeasuredBaseRate['verdict'], true> = {
+                beats_placebo: true,
+                no_edge: true,
+                insufficient_sample: true,
+            };
+            for (const verdict of Object.keys(
+                verdicts
+            ) as MeasuredBaseRate['verdict'][]) {
+                const line = formatBaseRateLine(
+                    { ...PATTERN_POOLED_BASE_RATE, verdict },
+                    'double_top'
+                );
+                expect(line).toContain('- Measured by SIGLENS on past charts');
+                expect(line).not.toMatch(/\bfamil(?:y|ies)\b/i);
+            }
         });
 
         it('actually renders the deterministic block the instruction points at', () => {
@@ -5462,7 +5484,7 @@ describe('prompt', () => {
                 'never as the reason for a verdict on its own'
             );
             expect(result).toContain(
-                'When ## Deterministic Metrics shows a Short-term sell-off check reading other than none, state it next to the tally with its Measured line'
+                'When ## Deterministic Metrics shows a Short-term sell-off check with a Reading line other than none, state it next to the tally with its Measured line'
             );
             expect(result).toContain(
                 "a bearish tally is that reading's normal state rather than evidence against it"
@@ -6572,6 +6594,16 @@ describe('prompt', () => {
             );
             expect(result).toContain(
                 '- Current vs Low: 100.00% above the window low'
+            );
+        });
+
+        it('takes the timing of a cycle stage from the end of its line alone', () => {
+            const prompt = buildRealisticPrompt();
+            expect(prompt).toContain(
+                'quote both when you mention the cycle; do not read the order off the MA values yourself. Say when the stage began, or how long it has lasted, only from the end of that line: "no stage change in ..." is said as such, never as a start date or an exact length. An `N/A` line gives no timing.'
+            );
+            expect(prompt).toMatch(
+                /^- MA cycle \(MA5\/MA20\/MA60\): .*; stage \d, (?:entered|no stage change in) /m
             );
         });
 

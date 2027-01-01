@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    fiftyTwoWeekPosition,
     fiftyTwoWeekRange,
     loadedWindowSpan,
 } from '@/domain/analysis/loadedWindow';
@@ -115,5 +116,68 @@ describe('fiftyTwoWeekRange', () => {
 
     it('is null without bars', () => {
         expect(fiftyTwoWeekRange([], 'daily')).toBeNull();
+    });
+});
+
+describe('fiftyTwoWeekPosition', () => {
+    const position = (close: number) => fiftyTwoWeekPosition(200, 100, close);
+
+    it.each([
+        // 33% below the high and 34% above the low, yet nearer the low.
+        [134, 34, 'low'],
+        [149.4, 49, 'low'],
+        [149.5, 50, null],
+        [150, 50, null],
+        [150.4, 50, null],
+        [150.5, 51, 'high'],
+        [184, 84, 'high'],
+    ] as const)('%s is %s percent up the range', (close, percent, nearer) => {
+        expect(position(close)).toEqual({ place: 'inside', percent, nearer });
+    });
+
+    it('tells an extreme from a price that only rounds to it', () => {
+        expect(position(200)).toEqual({
+            place: 'at_high',
+            percent: 100,
+            nearer: 'high',
+        });
+        expect(position(199.9)).toEqual({
+            place: 'inside',
+            percent: 100,
+            nearer: 'high',
+        });
+        expect(position(100)).toEqual({
+            place: 'at_low',
+            percent: 0,
+            nearer: 'low',
+        });
+        expect(position(100.1)).toEqual({
+            place: 'inside',
+            percent: 0,
+            nearer: 'low',
+        });
+    });
+
+    it('gives no percentage outside the range', () => {
+        expect(position(200.01)).toEqual({
+            place: 'above_high',
+            percent: null,
+            nearer: 'high',
+        });
+        expect(position(99.99)).toEqual({
+            place: 'below_low',
+            percent: null,
+            nearer: 'low',
+        });
+    });
+
+    it('is null without a usable price or a range with a width', () => {
+        [0, -1, Number.NaN, Number.POSITIVE_INFINITY].forEach(bad => {
+            expect(fiftyTwoWeekPosition(200, 100, bad)).toBeNull();
+            expect(fiftyTwoWeekPosition(bad, 100, 150)).toBeNull();
+            expect(fiftyTwoWeekPosition(200, bad, 150)).toBeNull();
+        });
+        expect(fiftyTwoWeekPosition(100, 100, 100)).toBeNull();
+        expect(fiftyTwoWeekPosition(100, 200, 150)).toBeNull();
     });
 });

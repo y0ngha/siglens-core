@@ -16,6 +16,7 @@ import {
 import { computeIntradaySession } from '@/domain/analysis/intradaySession';
 import { formatIntradaySessionBlock } from '@/domain/analysis/intradaySessionSection';
 import {
+    fiftyTwoWeekPosition,
     fiftyTwoWeekRange,
     loadedWindowSpan,
 } from '@/domain/analysis/loadedWindow';
@@ -100,7 +101,11 @@ import {
 } from '@/domain/analysis/skillGatingPredicates';
 import { isCycleCardKind } from '@/domain/analysis/computedCardKinds';
 import { buildIndicatorCards } from '@/domain/analysis/indicatorCards';
-import { buildCycleCards } from '@/domain/analysis/cycleReadings';
+import {
+    buildCycleCards,
+    formatCycleTiming,
+    readCycles,
+} from '@/domain/analysis/cycleReadings';
 import {
     detectTrend,
     type IndicatorTrend,
@@ -463,10 +468,47 @@ export const distanceFromExtreme = (
 };
 
 /**
- * `- 52-week high <price> (<date>, price <distance> it) / low ...`, or nothing when the history
- * does not cover 52 weeks. Daily and weekly charts read their own bars. An intraday chart reads
- * the daily series the higher-timeframe block uses, and the line names the last daily bar: that
- * series can end before the chart does, so its extreme can lie inside today's price (DOM-13).
+ * The `- 52-week position:` line: how far up the range the price stands, so the model never
+ * compares the two distances of the line above (each has its own base). Read from the prices as
+ * printed (DOM-8). A close outside the range prints no percentage; `through` names the last
+ * daily bar of an intraday chart's range, which can end before the chart does (DOM-13). On a
+ * daily or weekly chart a close is outside only when its own bar's high or low is unusable or
+ * does not contain it.
+ */
+const formatFiftyTwoWeekPosition = (
+    high: number,
+    low: number,
+    close: number,
+    quoting: PriceQuoting,
+    through: string | null
+): string[] => {
+    const printed = (price: number): number =>
+        Number(formatQuotedPrice(price, quoting));
+    const position = fiftyTwoWeekPosition(
+        printed(high),
+        printed(low),
+        printed(close)
+    );
+    if (position === null) return [];
+    const { place, percent, nearer } = position;
+    const basis =
+        through === null ? '' : ` of the daily bars through ${through}`;
+    const text = {
+        above_high: `above the 52-week high${basis}`,
+        at_high: 'at the 52-week high',
+        inside: `${percent}% of the way from the low up to the high (${nearer === null ? 'midway between the two' : `nearer the ${nearer}`})`,
+        at_low: 'at the 52-week low',
+        below_low: `below the 52-week low${basis}`,
+    }[place];
+    return [`- 52-week position: ${text}`];
+};
+
+/**
+ * `- 52-week high <price> (<date>, price <distance> it) / low ...` and the position line, or
+ * nothing when the history does not cover 52 weeks. Daily and weekly charts read their own bars.
+ * An intraday chart reads the daily series the higher-timeframe block uses, and the line names
+ * the last daily bar: that series can end before the chart does, so its extreme can lie inside
+ * today's price (DOM-13).
  */
 const formatFiftyTwoWeekLine = (
     bars: readonly Bar[],
@@ -494,6 +536,13 @@ const formatFiftyTwoWeekLine = (
         `- 52-week high ${side(range.high.high, range.high)} / low ${side(range.low.low, range.low)}${
             own ? '' : `; from daily bars through ${dateOf(range.last)}`
         }`,
+        ...formatFiftyTwoWeekPosition(
+            range.high.high,
+            range.low.low,
+            close,
+            quoting,
+            own ? null : dateOf(range.last)
+        ),
     ];
 };
 
@@ -2260,21 +2309,21 @@ const analysisGuidelines = (locale: AnalysisLocale): string =>
         '- The tally is descriptive (read its Reliability line): cite it as how many indicator groups agree, never as the reason for a verdict on its own.',
         '- In every output field give indicator group counts as whole numbers, as the "Agreeing indicator groups" line prints them; never write a fractional count. When that line lists groups with anticipated signals only, mention them separately, as signals that are anticipated, not completed. In Korean call a group "지표군".',
         // The 66-75% meaning is shared with the agent pullback rule and PULLBACK_BASE_RATES: PULLBACK_MEASURED_RATE_MEANING.
-        "- When ## Deterministic Metrics shows a Short-term sell-off check reading other than none, state it next to the tally with its Measured line, describing it as a short-term sell-off that has run its course rather than naming the label, and say plainly that a bearish tally is that reading's normal state rather than evidence against it. When you cite its Measured line, say it is SIGLENS's backtest across many stocks since 2000, not this stock's own history, and state the exit condition with it: the " +
+        "- When ## Deterministic Metrics shows a Short-term sell-off check with a Reading line other than none, state it next to the tally with its Measured line, describing it as a short-term sell-off that has run its course rather than naming the label, and say plainly that a bearish tally is that reading's normal state rather than evidence against it. When you cite its Measured line, say it is SIGLENS's backtest across many stocks since 2000, not this stock's own history, and state the exit condition with it: the " +
             PULLBACK_MEASURED_RATE_MEANING +
-            '. Never call it a win rate (승률) or a holding-period result; in Korean write it as "수익으로 끝난 비율" together with the MA5 exit condition. When the Measured line names the market its figures come from, name it too. When a reading other than none prints no Measured line, state the reading only and quote no rate for it. When the Reading line of the check is none, do not mention the check at all: no sentence saying that it found nothing. Only a strategy entry whose own format asks for the reading still gives it.',
+            '. Never call it a win rate (승률) or a holding-period result; in Korean write it as "수익으로 끝난 비율" together with the MA5 exit condition. When the Measured line names the market its figures come from, name it too. When a reading other than none prints no Measured line, state the reading only and quote no rate for it. When the Reading line of the check is none, or the block says Not measurable instead of a Reading line, do not mention the check at all: no sentence saying that it found nothing or could not be measured, and do not judge such a reading yourself. Only a strategy entry whose own format asks for the reading still gives it, and for Not measurable says that it cannot be judged on this chart.',
         '',
         '### Indicator State',
         '- ## Indicator State is computed; do not re-derive these comparisons. Every line below already holds the answer — cite it, never recompute it, and never contradict it:',
         "  - `Price vs MA` / `Price vs EMA`: the price's distance from each average — not a gap between two averages.",
         '  - `MA spreads`: the only gaps between two MAs. Quote this figure or say nothing about an MA-to-MA gap.',
         '  - `MA stack` / `EMA stack`: the full order. Only `bullish` is a full bullish alignment (정배열) and only `bearish` a full bearish one (역배열); `mixed` is neither and its parenthesized order is the real order. The `price/EMA9/EMA20` label on ## Market Reference `Structure:` lines covers only those three values.',
-        '  - `MA cycle (MA5/MA20/MA60)`: the order and stage of the MA cycle — quote both when you mention the cycle; do not read the order off the MA values yourself.',
+        '  - `MA cycle (MA5/MA20/MA60)`: the order and stage of the MA cycle — quote both when you mention the cycle; do not read the order off the MA values yourself. Say when the stage began, or how long it has lasted, only from the end of that line: "no stage change in ..." is said as such, never as a start date or an exact length. An `N/A` line gives no timing.',
         '  - `MACD cycle`: the same for the MACD cycle.',
         '  - `RSI zone`, `Stochastic` zone, `Bollinger` position: call an oscillator overbought or oversold only when its line says so.',
         '  - `Gap (last bar vs previous bar)`: whether the last bar gapped and by how much of ATR — the gap strategy quotes this verdict instead of comparing bars itself.',
         '- Other computed lines elsewhere in the prompt follow the same rule:',
-        '  - ## Loaded Window `Current vs High/Low`: distances from the window high and low (e.g. "15.26% below the window high"), not ratios. The window is only as long as its heading says: never call its high or low a long-term, yearly or all-time one. For a 52-week extreme quote the `52-week high` line when it is printed.',
+        '  - ## Loaded Window `Current vs High/Low`: distances from the window high and low (e.g. "15.26% below the window high"), not ratios. The window is only as long as its heading says: never call its high or low a long-term, yearly or all-time one. For a 52-week extreme quote the `52-week high` line when it is printed. Say which of the two extremes the price is nearer to only from the `52-week position` line, and never compare the two percentages of the `52-week high` line with each other. When these lines are not printed, say nothing about a 52-week range.',
         '  - ## Market Reference `Fib anchor` lines end with how far the price has retraced that leg — quote it; do not work out a retracement percentage.',
         "  - ## Chart Pattern Candidates `Spacing (bars)`: bars between the pattern's peaks/troughs/shoulders — quote it for any spacing rule; do not count bars from dates.",
         '  - ## Detected Candle Patterns: each line names the bar the pattern was detected on; describe that bar (its row is in ## Recent Bar Data), and keep the prose consistent with its `[trend: …]` label.',
@@ -3417,7 +3466,9 @@ export function buildAnalysisPrompt({
     // writing-rule instructions into one atomic block (see its own doc
     // comment) — this always renders the "## Analysis Request" header, so
     // unlike the pre-fix `requestDynamicPart` it is never the empty string.
-    const cycleCards = buildCycleCards(injectedSkills, indicators, cardPrint);
+    // One reading for the cards and for the end of the two cycle lines (DOM-8).
+    const cycles = readCycles(indicators, cardPrint);
+    const cycleCards = buildCycleCards(injectedSkills, cycles);
     // One computation for the bar-row tag and the Analysis Request rule that tells the model to
     // say so (DOM-8): the rule prints only when the tag does.
     const weekProgress =
@@ -3611,6 +3662,14 @@ export function buildAnalysisPrompt({
             rsi: lastOf(indicators.rsi),
             lastBar: bars.at(-1),
             prevBar: bars.at(-2),
+            maCycleTiming: formatCycleTiming(
+                cycles.ma_cycle,
+                lastBarInProgress
+            ),
+            macdCycleTiming: formatCycleTiming(
+                cycles.macd_cycle,
+                lastBarInProgress
+            ),
         }),
         formatProIndicatorSection(indicators, config, precision),
         formatSMCSection(indicators, bars, quoting, atrForPatternGeometry),

@@ -2151,6 +2151,13 @@ export interface CycleReading {
     readonly previousStage: CycleStage | null;
     /** Bars with a stage in the current run; `null` when the run reaches the first bar of the window (or of the series). */
     readonly barsInStage: number | null;
+    /**
+     * Bars from the one the current stage began on to the last one, every bar counted (one
+     * without a stage too, unlike `barsInStage`): 0 when it began on the last bar. `null` when no
+     * earlier stage lies inside the window, so the bar it began on is not known. Absent on
+     * results cached before the field existed.
+     */
+    readonly barsSinceStageChange?: number | null;
     /** previous → current is the next step of 1→2→…→6→1 (`'forward'`), the previous step (`'reverse'`), else `null`. */
     readonly progression: 'forward' | 'reverse' | null;
     /** Changes between consecutive stages inside the window (no verdict attached). */
@@ -2229,9 +2236,24 @@ export interface CyclePrintContext {
 export interface CycleHistory {
     readonly previousStage: CycleStage | null;
     readonly barsInStage: number | null;
+    readonly barsSinceStageChange: number | null;
     readonly progression: 'forward' | 'reverse' | null;
     readonly stageChanges: number;
 }
+
+/** @internal A cycle read once for both of its surfaces: the card and the end of the prompt line. */
+export interface CycleSnapshot {
+    readonly reading: CycleReading;
+    /** Bars of the lookback window that have a stage. */
+    readonly stagedBars: number;
+    /** The window holds `CYCLE_LOOKBACK_BARS` bars and its first one has a stage. */
+    readonly coversLookback: boolean;
+}
+
+/** @internal Both cycles of a chart; `null` where the prompt line reads `N/A`. */
+export type CycleSnapshots = Readonly<
+    Record<CycleCardKind, CycleSnapshot | null>
+>;
 
 /** @internal One of the three lines of the MA cycle. */
 export type MaCycleRole = 'short' | 'medium' | 'long';
@@ -2264,6 +2286,13 @@ export interface MaAlignmentReading {
     readonly order: readonly MaCycleLineName[];
     /** Full alignment only; transitions between the two are `mixed`. */
     readonly alignment: MaAlignment;
+    /** The stage before the current one within the last `CYCLE_LOOKBACK_BARS` bars, or `null` when there is none. */
+    readonly previousStage: CycleStage | null;
+    /**
+     * Bars since the current stage began (0 = on the last bar), or `null` when no earlier stage
+     * lies inside that window, so the bar it began on is not known.
+     */
+    readonly barsSinceStageChange: number | null;
 }
 
 /** @internal Options of `enrichAnalysisWithConfidence`. */

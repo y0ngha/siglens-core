@@ -979,7 +979,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
             );
         });
 
-        it('says the family beat the placebo, and not "No edge", for a beats_placebo row', () => {
+        it('says the pattern beat its placebo, and not "No edge", for a beats_placebo row', () => {
             const row: MeasuredBaseRate = {
                 ...PATTERN_POOLED_BASE_RATE,
                 key: 'double_top',
@@ -987,7 +987,7 @@ describe('the measured base-rate line of a block (WP-18 C4)', () => {
             };
             const line = formatBaseRateLine(row, 'double_top');
             expect(line).toContain(
-                'This family beat the placebo; the measured distance is still not a promise.'
+                'This pattern beat its placebo; the measured distance is still not a promise.'
             );
             expect(line).not.toContain('No edge');
         });

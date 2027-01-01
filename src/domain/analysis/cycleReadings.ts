@@ -1,3 +1,4 @@
+import { NOT_FINAL_NOTE } from '@/domain/analysis/barProgress';
 import { detectTrend } from '@/domain/analysis/indicatorTrendTag';
 import {
     CYCLE_LOOKBACK_BARS,
@@ -23,12 +24,15 @@ import type {
     CyclePrintContext,
     CycleLineSlope,
     CycleReading,
+    CycleSnapshot,
+    CycleSnapshots,
     CycleStage,
     IndicatorResult,
     MaAlignment,
     MaAlignmentReading,
     MaCycleLineName,
     MaCycleRole,
+    MaCycleStage,
     RawStrategyResult,
     Skill,
     Trend,
@@ -77,7 +81,9 @@ interface StageRun {
  * @internal The stage history of a window of per-bar stages (oldest first, the current bar
  * last): bars with no stage (a transition) neither end a run nor count as a change; `previousStage`
  * is the stage of the run before the current one; `barsInStage` counts the bars with a stage in
- * the current run and is `null` when the run starts at the first bar of the window; `progression`
+ * the current run and is `null` when the run starts at the first bar of the window;
+ * `barsSinceStageChange` counts every bar after the run's first one and is `null` without a
+ * previous stage; `progression`
  * is `'forward'` when previous → current is the next step of 1→2→…→6→1, `'reverse'` the previous
  * step. `stages` is the whole series; the window is its last `lookback` bars.
  */
@@ -104,6 +110,10 @@ export function cycleHistory(
         previousStage: previous,
         barsInStage:
             current === undefined || current.first === 0 ? null : current.bars,
+        barsSinceStageChange:
+            current === undefined || previous === null
+                ? null
+                : window.length - 1 - current.first,
         progression: step === 1 ? 'forward' : step === 5 ? 'reverse' : null,
         stageChanges: Math.max(0, runs.length - 1),
     };
@@ -118,6 +128,16 @@ const windowStages = (
     return Array.from({ length: size }, (_, k) => stageAt(barCount - size + k));
 };
 
+/** A reading with what the end of its prompt line needs about the window it was read from. */
+const snapshotOf = (
+    reading: CycleReading,
+    stages: readonly (CycleStage | null)[]
+): CycleSnapshot => ({
+    reading,
+    stagedBars: stages.filter(stage => stage !== null).length,
+    coversLookback: stages.length === CYCLE_LOOKBACK_BARS && stages[0] !== null,
+});
+
 const slopeOf = (
     series: (number | null)[] | undefined,
     sampleCount: number
@@ -129,10 +149,10 @@ const printedPrice = (value: number | null, quoting: PriceQuoting): number =>
 const printedDifference = (value: number, dp: number): number =>
     Number(formatNullableNumber(value, dp));
 
-function maCycleReading(
+function maCycleSnapshot(
     indicators: IndicatorResult,
     print: CyclePrintContext
-): CycleReading | null {
+): CycleSnapshot | null {
     const { short, medium, long } = MA_CYCLE_PERIODS;
     const series = indicators.ma;
     const current = maCycleStageOf(
@@ -142,42 +162,42 @@ function maCycleReading(
     );
     if (current === null) return null;
     const barCount = series[short]?.length ?? 0;
-    const history = cycleHistory(
-        windowStages(
-            barCount,
-            i =>
-                maCycleStageOf(
-                    series[short]?.[i] ?? null,
-                    series[medium]?.[i] ?? null,
-                    series[long]?.[i] ?? null
-                )?.stage ?? null
-        ),
-        CYCLE_LOOKBACK_BARS
+    const stages = windowStages(
+        barCount,
+        i =>
+            maCycleStageOf(
+                series[short]?.[i] ?? null,
+                series[medium]?.[i] ?? null,
+                series[long]?.[i] ?? null
+            )?.stage ?? null
     );
     const price = (period: number): number =>
         printedPrice(lastValueOf(series[period]), print.quoting);
-    return {
-        kind: 'ma_cycle',
-        stage: current.stage,
-        ...history,
-        values: {
-            ma5: price(short),
-            ma20: price(medium),
-            ma60: price(long),
+    return snapshotOf(
+        {
+            kind: 'ma_cycle',
+            stage: current.stage,
+            ...cycleHistory(stages, CYCLE_LOOKBACK_BARS),
+            values: {
+                ma5: price(short),
+                ma20: price(medium),
+                ma60: price(long),
+            },
+            order: current.order,
+            slopes: {
+                ma5: slopeOf(series[short], print.trendSampleCount),
+                ma20: slopeOf(series[medium], print.trendSampleCount),
+                ma60: slopeOf(series[long], print.trendSampleCount),
+            },
         },
-        order: current.order,
-        slopes: {
-            ma5: slopeOf(series[short], print.trendSampleCount),
-            ma20: slopeOf(series[medium], print.trendSampleCount),
-            ma60: slopeOf(series[long], print.trendSampleCount),
-        },
-    };
+        stages
+    );
 }
 
-function macdCycleReading(
+function macdCycleSnapshot(
     indicators: IndicatorResult,
     print: CyclePrintContext
-): CycleReading | null {
+): CycleSnapshot | null {
     const series = indicators.ema;
     const [short, mid, long] = [
         lastValueOf(series[MACD_CYCLE_EMA_SHORT]),
@@ -190,48 +210,83 @@ function macdCycleReading(
     const barCount = series[MACD_CYCLE_EMA_SHORT]?.length ?? 0;
     const at = (period: number, i: number): number | null =>
         series[period]?.[i] ?? null;
-    const history = cycleHistory(
-        windowStages(barCount, i => {
-            const [s, m, l] = [
-                at(MACD_CYCLE_EMA_SHORT, i),
-                at(MACD_CYCLE_EMA_MID, i),
-                at(MACD_CYCLE_EMA_LONG, i),
-            ];
-            return s === null || m === null || l === null
-                ? null
-                : macdCycleStageOf(s, m, l);
-        }),
-        CYCLE_LOOKBACK_BARS
+    const stages = windowStages(barCount, i => {
+        const [s, m, l] = [
+            at(MACD_CYCLE_EMA_SHORT, i),
+            at(MACD_CYCLE_EMA_MID, i),
+            at(MACD_CYCLE_EMA_LONG, i),
+        ];
+        return s === null || m === null || l === null
+            ? null
+            : macdCycleStageOf(s, m, l);
+    });
+    const slope = (period: number): CycleLineSlope =>
+        slopeOf(series[period], print.trendSampleCount);
+    return snapshotOf(
+        {
+            kind: 'macd_cycle',
+            stage,
+            ...cycleHistory(stages, CYCLE_LOOKBACK_BARS),
+            values: {
+                upper: printedDifference(short - mid, print.differenceDp),
+                middle: printedDifference(short - long, print.differenceDp),
+                lower: printedDifference(mid - long, print.differenceDp),
+            },
+            slopes: {
+                ema9: slope(MACD_CYCLE_EMA_SHORT),
+                ema21: slope(MACD_CYCLE_EMA_MID),
+                ema60: slope(MACD_CYCLE_EMA_LONG),
+            },
+        },
+        stages
     );
+}
+
+/**
+ * @internal Both cycles of a chart, read once: the prompt prints the end of its two cycle lines
+ * from them ({@link formatCycleTiming}) and {@link buildCycleCards} makes the cards from them.
+ */
+export function readCycles(
+    indicators: IndicatorResult,
+    print: CyclePrintContext
+): CycleSnapshots {
     return {
-        kind: 'macd_cycle',
-        stage,
-        ...history,
-        values: {
-            upper: printedDifference(short - mid, print.differenceDp),
-            middle: printedDifference(short - long, print.differenceDp),
-            lower: printedDifference(mid - long, print.differenceDp),
-        },
-        slopes: {
-            ema9: slopeOf(series[MACD_CYCLE_EMA_SHORT], print.trendSampleCount),
-            ema21: slopeOf(series[MACD_CYCLE_EMA_MID], print.trendSampleCount),
-            ema60: slopeOf(series[MACD_CYCLE_EMA_LONG], print.trendSampleCount),
-        },
+        ma_cycle: maCycleSnapshot(indicators, print),
+        macd_cycle: macdCycleSnapshot(indicators, print),
     };
 }
 
 /**
- * @internal The cycle reading of `kind` on this chart, or `null` when the prompt's own line
- * reads `N/A` (a missing value, a tie, or — for the MACD cycle — a zero difference).
+ * Whether the window says anything about when the stage began; the line and the card's summary
+ * both decide by this. It does not when no bar of it has a stage: a non-finite close older than
+ * the window leaves only the stage before it.
  */
-export function readCycle(
-    kind: CycleCardKind,
-    indicators: IndicatorResult,
-    print: CyclePrintContext
-): CycleReading | null {
-    return kind === 'ma_cycle'
-        ? maCycleReading(indicators, print)
-        : macdCycleReading(indicators, print);
+const hasStageTiming = (snapshot: CycleSnapshot): boolean =>
+    snapshot.stagedBars > 0;
+
+/**
+ * @internal The end of a cycle line, after `; stage N`: since when the chart has been in the
+ * stage, or that no change lies in the bars looked at. "The last 120 bars" is said only when the
+ * window's first bar already had a stage; while the averages were still warming up inside the
+ * window it names the bars that have one. `undefined` without a reading (the line reads `N/A`),
+ * and when the window has no timing to give ({@link hasStageTiming}).
+ */
+export function formatCycleTiming(
+    snapshot: CycleSnapshot | null,
+    lastBarInProgress: boolean
+): string | undefined {
+    if (snapshot === null || !hasStageTiming(snapshot)) return undefined;
+    const { reading, stagedBars, coversLookback } = snapshot;
+    const { previousStage, barsSinceStageChange: since } = reading;
+    if (previousStage === null || since === undefined || since === null) {
+        return coversLookback
+            ? `, no stage change in the last ${CYCLE_LOOKBACK_BARS} bars`
+            : `, no stage change in the ${stagedBars === 1 ? '1 bar that has' : `${stagedBars} bars that have`} a stage`;
+    }
+    if (since === 0) {
+        return `, entered on this bar from stage ${previousStage}${lastBarInProgress ? ` ${NOT_FINAL_NOTE}` : ''}`;
+    }
+    return `, entered ${since} ${since === 1 ? 'bar' : 'bars'} ago from stage ${previousStage}`;
 }
 
 const MA_CYCLE_LINE_NAME: Readonly<Record<MaCycleRole, MaCycleLineName>> = {
@@ -250,16 +305,35 @@ const MA_STAGE_ALIGNMENT: Readonly<Record<CycleStage, MaAlignment>> = {
     6: 'mixed',
 };
 
+/** The MA cycle at the last of the first `end` bars, each average summed from its own closes alone. */
+function maStageAt(bars: readonly Bar[], end: number): MaCycleStage | null {
+    // Not `calculateMA`: its running sum keeps rounding noise from every earlier close, which
+    // after an extreme fall in price is large enough to hide a tie.
+    const maOf = (period: number): number | null => {
+        if (end < period) return null;
+        const closes = bars.slice(end - period, end).map(bar => bar.close);
+        const average = closes.reduce((sum, close) => sum + close, 0) / period;
+        return Number.isFinite(average) ? average : null;
+    };
+    const { short, medium, long } = MA_CYCLE_PERIODS;
+    return maCycleStageOf(maOf(short), maOf(medium), maOf(long));
+}
+
 /**
- * The order of MA5, MA20 and MA60 at the last bar, the MA-cycle stage that order gives, and
- * whether the lines are fully aligned. The stage comes from the same table as the analysis
- * prompt's `MA cycle` line and the MA cycle card. The averages are summed here from the last
- * closes alone, so an older non-finite close or the rounding noise of a long series, either of
- * which can change the card, does not reach this reading.
+ * The order of MA5, MA20 and MA60 at the last bar, the MA-cycle stage that order gives, whether
+ * the lines are fully aligned, and since when the chart has been in that stage. The stage comes
+ * from the same table as the analysis prompt's `MA cycle` line and the MA cycle card. The
+ * averages are summed here from the last closes alone, so an older non-finite close or the
+ * rounding noise of a long series, either of which can change the card, does not reach this
+ * reading.
  *
  * `alignment` is `bullish` only for stage 1 and `bearish` only for stage 4. Stages 3 and 6 count
  * as falling and rising on the cycle card's `trend`, but their lines are not aligned, so they
  * read `mixed` here.
+ *
+ * `previousStage` and `barsSinceStageChange` look back over the last `CYCLE_LOOKBACK_BARS` bars,
+ * like the card. Both are `null` when no earlier stage lies inside them: when the stage began is
+ * then not known.
  *
  * @param bars - Bars oldest-first, any timeframe. The last bar counts as given, so a bar that is
  *   still forming gives a reading that can still change.
@@ -269,24 +343,19 @@ const MA_STAGE_ALIGNMENT: Readonly<Record<CycleStage, MaAlignment>> = {
 export function readMaAlignment(
     bars: readonly Bar[]
 ): MaAlignmentReading | null {
-    // Not `calculateMA`: its running sum keeps rounding noise from every earlier close, which
-    // after an extreme fall in price is large enough to hide a tie.
-    const lastMa = (period: number): number | null => {
-        const closes = bars.slice(-period).map(bar => bar.close);
-        const average = closes.reduce((sum, close) => sum + close, 0) / period;
-        return closes.length === period && Number.isFinite(average)
-            ? average
-            : null;
+    const current = maStageAt(bars, bars.length);
+    if (current === null) return null;
+    const { previousStage, barsSinceStageChange } = cycleHistory(
+        windowStages(bars.length, i => maStageAt(bars, i + 1)?.stage ?? null),
+        CYCLE_LOOKBACK_BARS
+    );
+    return {
+        stage: current.stage,
+        order: current.order.map(role => MA_CYCLE_LINE_NAME[role]),
+        alignment: MA_STAGE_ALIGNMENT[current.stage],
+        previousStage,
+        barsSinceStageChange,
     };
-    const { short, medium, long } = MA_CYCLE_PERIODS;
-    const current = maCycleStageOf(lastMa(short), lastMa(medium), lastMa(long));
-    return current === null
-        ? null
-        : {
-              stage: current.stage,
-              order: current.order.map(role => MA_CYCLE_LINE_NAME[role]),
-              alignment: MA_STAGE_ALIGNMENT[current.stage],
-          };
 }
 
 const PROGRESSION_TEXT = {
@@ -296,10 +365,12 @@ const PROGRESSION_TEXT = {
 
 /**
  * @internal The English canonical line of a cycle card (`StrategyResult.summary`): the facts
- * the reading holds, no verdict. Display text in the reader's language is rendered from
+ * the reading holds, no verdict. The duration and the change count are left out when the window
+ * has no timing to give ({@link hasStageTiming}). Display text in the reader's language is rendered from
  * `StrategyResult.cycle`.
  */
-export function describeCycleReading(reading: CycleReading): string {
+export function describeCycleReading(snapshot: CycleSnapshot): string {
+    const { reading } = snapshot;
     const lines = Object.entries(reading.values).map(
         ([key, value]) => `${key} ${value}`
     );
@@ -315,19 +386,21 @@ export function describeCycleReading(reading: CycleReading): string {
         reading.barsInStage === null
             ? `The stage has held since the start of the available window (at most ${CYCLE_LOOKBACK_BARS} bars).`
             : `${reading.barsInStage} bars in the stage.`;
-    return `${CYCLE_TITLE[reading.kind]}: stage ${reading.stage} (${CYCLE_STAGE_NAME[reading.stage]}).${order} ${previous} ${duration} ${reading.stageChanges} stage changes in the last ${CYCLE_LOOKBACK_BARS} bars. Values: ${lines.join(', ')}.`;
+    const timing = hasStageTiming(snapshot)
+        ? ` ${duration} ${reading.stageChanges} stage changes in the last ${CYCLE_LOOKBACK_BARS} bars.`
+        : '';
+    return `${CYCLE_TITLE[reading.kind]}: stage ${reading.stage} (${CYCLE_STAGE_NAME[reading.stage]}).${order} ${previous}${timing} Values: ${lines.join(', ')}.`;
 }
 
 /**
  * @internal One cycle card per injected strategy skill that carries a cycle `computed_card`
  * tag and whose stage line is not `N/A`, in the skills' order. `strategyName` is the skill's
  * name, `trend` follows the stage, `summary` is {@link describeCycleReading}, `candidateIds`
- * is empty.
+ * is empty. `cycles` is the chart's {@link readCycles}, the same one the prompt lines end with.
  */
 export function buildCycleCards(
     skills: readonly Skill[],
-    indicators: IndicatorResult,
-    print: CyclePrintContext
+    cycles: CycleSnapshots
 ): readonly RawStrategyResult[] {
     return skills.flatMap(skill => {
         const kind = skill.computedCard;
@@ -337,17 +410,17 @@ export function buildCycleCards(
         ) {
             return [];
         }
-        const cycle = readCycle(kind, indicators, print);
-        return cycle === null
-            ? []
-            : [
-                  {
-                      strategyName: skill.name,
-                      trend: CYCLE_STAGE_TREND[cycle.stage],
-                      summary: describeCycleReading(cycle),
-                      candidateIds: [],
-                      cycle,
-                  },
-              ];
+        const snapshot = cycles[kind];
+        if (snapshot === null) return [];
+        const cycle = snapshot.reading;
+        return [
+            {
+                strategyName: skill.name,
+                trend: CYCLE_STAGE_TREND[cycle.stage],
+                summary: describeCycleReading(snapshot),
+                candidateIds: [],
+                cycle,
+            },
+        ];
     });
 }
