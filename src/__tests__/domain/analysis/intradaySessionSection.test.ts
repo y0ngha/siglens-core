@@ -5,7 +5,7 @@ import {
 } from '@/domain/analysis/intradaySession';
 import { formatIntradaySessionBlock } from '@/domain/analysis/intradaySessionSection';
 import { isRegularSessionOpen, US_EQUITY_SESSION } from '@/domain/session';
-import type { Bar, Timeframe } from '@/domain/types';
+import type { Bar, EarlySessionEnd, Timeframe } from '@/domain/types';
 import {
     intradayBars,
     KRX_SESSION,
@@ -33,22 +33,28 @@ describe('formatIntradaySessionBlock', () => {
             high: 103,
             low: 98,
             close: 100,
+            closingBarLoaded: false,
+            earlyEndTime: null,
             adjacent: true,
         },
         openingRange: { minutes: 30, high: 104, low: 101, status: 'complete' },
         volumePace: { ratio: 1.5, sessions: 6, throughBarTime: OPEN },
+        earlyEndTime: null,
+        earlyEnd: null,
     };
     const DAILY = { value: 4, basis: 'daily' } as const;
     const format = (
         over: Partial<IntradaySessionReading> = {},
         price = 104.5,
-        atr: Parameters<typeof formatIntradaySessionBlock>[2] = DAILY
+        atr: Parameters<typeof formatIntradaySessionBlock>[2] = DAILY,
+        dailyBars: readonly Bar[] = []
     ): string[] =>
         formatIntradaySessionBlock(
             { ...reading, ...over },
             price,
             atr,
-            QUOTING
+            QUOTING,
+            dailyBars
         );
 
     it('prints the block', () => {
@@ -127,6 +133,8 @@ describe('formatIntradaySessionBlock', () => {
                 high: 103,
                 low: 98,
                 close: 100,
+                closingBarLoaded: false,
+                earlyEndTime: null,
                 adjacent: false,
             },
         }).join('\n');
@@ -142,6 +150,8 @@ describe('formatIntradaySessionBlock', () => {
             high: 0.001,
             low: 0.001,
             close: 0.001,
+            closingBarLoaded: false,
+            earlyEndTime: null,
             adjacent: true,
         };
         expect(format({ prior }).join('\n')).not.toContain('Opening gap:');
@@ -151,6 +161,182 @@ describe('formatIntradaySessionBlock', () => {
         const text = format({ prior: null, volumePace: null }).join('\n');
         expect(text).not.toMatch(/Prior session 2|Opening gap|Cumulative/);
         expect(text).toContain('Opening range');
+    });
+
+    describe('when the bars stop early', () => {
+        const EARLY: EarlySessionEnd = {
+            timeZone: 'America/New_York',
+            lastBarEndMinute: 930,
+            lastBarEndTime: '15:30',
+            closeMinute: 960,
+            closeTime: '16:00',
+            closesDiffer: false,
+            sessions: 5,
+            finishedSessions: 5,
+            closingPointLoaded: false,
+        };
+        const PRIOR = {
+            date: '2026-12-21',
+            high: 103,
+            low: 98,
+            close: 100,
+            closingBarLoaded: false,
+            earlyEndTime: '15:30',
+            adjacent: true,
+        };
+        const daily = (date: string, close: number): Bar => ({
+            time: Date.parse(`${date}T00:00:00Z`) / 1000,
+            open: 100,
+            high: 110,
+            low: 90,
+            close,
+            volume: 1,
+        });
+        const DAILY_BARS = [
+            daily('2026-12-18', 90),
+            daily('2026-12-21', 101),
+            daily('2026-12-22', 95),
+        ];
+
+        it('says so after the prior session and names the early price as the base of the gap', () => {
+            const block = format({ earlyEnd: EARLY, prior: PRIOR });
+            expect(block).toHaveLength(8);
+            expect(block[3]).toBe(
+                "In all 5 finished sessions loaded here the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of a finished session, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close."
+            );
+            expect(block[4]).toBe(
+                "Opening gap: +2.00% against the prior session's last loaded bar, which ends at 15:30 exchange time, not its official close, +0.50 times daily ATR(14) 4.00."
+            );
+        });
+
+        it("measures the gap against the daily bar of the prior session's date", () => {
+            expect(
+                format(
+                    { earlyEnd: EARLY, prior: PRIOR },
+                    104.5,
+                    DAILY,
+                    DAILY_BARS
+                )
+            ).toContain(
+                "Opening gap: +0.99% against the prior session's official close 101.00 (from the daily bars), +0.25 times daily ATR(14) 4.00."
+            );
+        });
+
+        it.each([
+            ['has no bar of that date', [DAILY_BARS[0], DAILY_BARS[2]]],
+            [
+                'has no usable price on that date',
+                [daily('2026-12-21', 0), DAILY_BARS[2]],
+            ],
+            // It may have been read before the prior session closed.
+            ['ends at that date', DAILY_BARS.slice(0, 2)],
+        ])('keeps the early price when the daily series %s', (_, bars) => {
+            expect(
+                format({ earlyEnd: EARLY, prior: PRIOR }, 104.5, DAILY, bars)[4]
+            ).toContain("+2.00% against the prior session's last loaded bar,");
+        });
+
+        it("names the end of the prior session's own bars, not the common one", () => {
+            expect(
+                format({
+                    earlyEnd: EARLY,
+                    prior: { ...PRIOR, earlyEndTime: '14:00' },
+                })[4]
+            ).toContain('last loaded bar, which ends at 14:00 exchange time,');
+        });
+
+        it('keeps the released wording for a prior session that reaches its close', () => {
+            const block = format(
+                {
+                    earlyEnd: { ...EARLY, finishedSessions: 6 },
+                    prior: { ...PRIOR, earlyEndTime: null },
+                },
+                104.5,
+                DAILY,
+                DAILY_BARS
+            );
+            expect(block[3]).toBe(
+                'In 5 of the 6 finished sessions loaded here the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time. Their bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of one of those sessions, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.'
+            );
+            expect(block[4]).toBe(
+                "Opening gap: +2.00% against the prior session's last close, +0.50 times daily ATR(14) 4.00."
+            );
+        });
+
+        it('keeps the released wording when only the prior session ends early', () => {
+            expect(format({ prior: PRIOR }, 104.5, DAILY, DAILY_BARS)).toEqual(
+                format()
+            );
+        });
+
+        it('does not read the daily bars when the sessions are loaded to the close', () => {
+            expect(format({}, 104.5, DAILY, DAILY_BARS)).toEqual(format());
+        });
+
+        it('keeps the close of a prior session that has a point at its close', () => {
+            const block = format(
+                {
+                    earlyEnd: { ...EARLY, closingPointLoaded: true },
+                    prior: { ...PRIOR, closingBarLoaded: true },
+                },
+                104.5,
+                DAILY,
+                DAILY_BARS
+            );
+            expect(block[3]).toBe(
+                'In all 5 finished sessions loaded here the bars end at 15:30 exchange time, apart from a price-only point at the close where one is loaded, while the regular session closes at 16:00 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of a finished session, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.'
+            );
+            expect(block[4]).toBe(
+                "Opening gap: +2.00% against the prior session's last close, +0.50 times daily ATR(14) 4.00."
+            );
+        });
+
+        it.each([
+            [
+                'closed and ending with the others',
+                { closed: true, earlyEndTime: '15:30' },
+                'loaded here, the newest session among them, the bars end',
+            ],
+            [
+                'closed and loaded to its close',
+                { closed: true, earlyEndTime: null },
+                'loaded here, the newest session not among them, the bars end',
+            ],
+            [
+                'closed and ending at another early minute',
+                { closed: true, earlyEndTime: '14:00' },
+                'loaded here, the newest session not among them, the bars end',
+            ],
+            [
+                'still open',
+                { closed: false, earlyEndTime: '15:30' },
+                'loaded here the bars end',
+            ],
+        ])(
+            'says whether a newest session is counted when it is %s',
+            (_, newest, expected) => {
+                expect(
+                    format({
+                        ...newest,
+                        earlyEnd: { ...EARLY, finishedSessions: 6 },
+                    })[3]
+                ).toContain(expected);
+            }
+        );
+
+        it('does not name one close when the counted sessions close at different minutes', () => {
+            expect(
+                format({ earlyEnd: { ...EARLY, closesDiffer: true } })[3]
+            ).toContain(
+                'the regular session closes at 16:00 exchange time or later. The bars'
+            );
+        });
+
+        it('says nothing about a prior close that is not printed', () => {
+            expect(
+                format({ earlyEnd: EARLY, prior: null }).join('\n')
+            ).not.toContain("The prior session's close");
+        });
     });
 });
 
@@ -203,7 +389,8 @@ describe('the block rendered from bars', () => {
             reading,
             bars[bars.length - 1].close,
             { value: null, basis: 'chart' },
-            QUOTING
+            QUOTING,
+            []
         );
     };
     const startingWith = (block: string[], prefix: string): string[] =>
@@ -328,6 +515,81 @@ describe('the block rendered from bars', () => {
                 startingWith(lines(bars, now, '30Min', KRX_SESSION), 'Cumul')[0]
             ).toContain('1.00× the average of 4 earlier');
         });
+    });
+
+    describe('a Korean chart whose source stops at 15:00', () => {
+        const now = '2026-12-21T09:00:00Z';
+        const loaded = (step: number): Bar[] =>
+            uniform(KRX_SESSION, '2026-12-14', now, step);
+        const early = (step: number): Bar[] =>
+            loaded(step).filter(bar => isoOf(bar).slice(11) < '06:00');
+
+        it.each([
+            ['5Min', 5, '72 of 78'],
+            ['15Min', 15, '24 of 26'],
+            ['30Min', 30, '12 of 13'],
+            ['1Hour', 60, '6 of 7'],
+        ] as const)(
+            '%s: adds the line, whose times match the bars',
+            (timeframe, step, count) => {
+                const block = lines(early(step), now, timeframe, KRX_SESSION);
+                expect(block[1]).toContain(
+                    `Session 2026-12-21 (closed): ${count} bars.`
+                );
+                expect(startingWith(block, 'In all')).toEqual([
+                    "In all 6 finished sessions loaded here the bars end at 15:00 exchange time while the regular session closes at 15:30 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of a finished session, say once that it runs to 15:00 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close.",
+                ]);
+            }
+        );
+
+        it('says that a newest session loaded to the close is not among them', () => {
+            const bars = loaded(5).filter(
+                bar =>
+                    isoOf(bar).startsWith('2026-12-21') ||
+                    isoOf(bar).slice(11) < '06:00'
+            );
+            expect(
+                startingWith(lines(bars, now, '5Min', KRX_SESSION), 'In ')[0]
+            ).toContain(
+                'In 5 of the 6 finished sessions loaded here, the newest session not among them, the bars end at 15:00'
+            );
+        });
+
+        it('counts a deviating session and keeps the notice', () => {
+            const bars = loaded(5).filter(
+                bar =>
+                    isoOf(bar).startsWith('2026-12-16') ||
+                    isoOf(bar).slice(11) < '06:00'
+            );
+            const block = lines(bars, now, '5Min', KRX_SESSION);
+            expect(startingWith(block, 'In ')).toEqual([
+                "In 5 of the 6 finished sessions loaded here, the newest session among them, the bars end at 15:00 exchange time while the regular session closes at 15:30 exchange time. Their bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of one of those sessions, say once that it runs to 15:00 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close.",
+            ]);
+        });
+
+        it.each([
+            ['5Min', 5],
+            ['15Min', 15],
+            ['30Min', 30],
+            ['1Hour', 60],
+        ] as const)(
+            '%s: a chart loaded to the close keeps its lines',
+            (timeframe, step) => {
+                const block = lines(loaded(step), now, timeframe, KRX_SESSION);
+                expect(block.map(line => line.split(/[ :]/)[0])).toEqual([
+                    '###',
+                    'Session',
+                    'Prior',
+                    'Opening',
+                    'Opening',
+                    'Cumulative',
+                    'Descriptive',
+                ]);
+                expect(startingWith(block, 'Opening gap')[0]).toMatch(
+                    /^Opening gap: [+-][\d.]+% against the prior session's last close\.$/
+                );
+            }
+        );
     });
 
     it('does not count a live point inside an hour that has its bar', () => {

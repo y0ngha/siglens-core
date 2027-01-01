@@ -391,6 +391,7 @@ describe('client entrypoint export presence (API-1)', () => {
 
     const FUNCTION_EXPORTS: readonly string[] = [
         'instrumentNoticeOf',
+        'detectEarlySessionEnd',
         'isDailyOrLonger',
         'isIntraday',
         'calculateIchimokuFutureCloud',

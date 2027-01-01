@@ -3420,7 +3420,8 @@ export function buildAnalysisPrompt({
                   dailyAtr === null
                       ? { value: atrForPatternGeometry, basis: 'chart' }
                       : { value: dailyAtr, basis: 'daily' },
-                  quoting
+                  quoting,
+                  higherSeries?.kind === 'daily' ? higherSeries.bars : []
               );
     const hourly =
         higherContext === undefined

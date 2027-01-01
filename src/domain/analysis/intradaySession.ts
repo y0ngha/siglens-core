@@ -1,13 +1,18 @@
 import { hasUsablePrices } from '@/domain/analysis/analysisUtils';
 import type { MarketReferenceClock } from '@/domain/analysis/marketReference';
 import { TIMEFRAME_MINUTES } from '@/domain/constants/market';
-import { MS_PER_SECOND } from '@/domain/constants/time';
+import { MINUTES_PER_HOUR, MS_PER_SECOND } from '@/domain/constants/time';
 import {
     localSessionParts,
     previousRegularSessionBoundaryMs,
     sessionOpenMinute,
 } from '@/domain/session';
-import type { Bar, MarketSessionSpec, Timeframe } from '@/domain/types';
+import type {
+    Bar,
+    EarlySessionEnd,
+    MarketSessionSpec,
+    Timeframe,
+} from '@/domain/types';
 
 type ScheduledSpec = Extract<MarketSessionSpec, { kind: 'scheduled' }>;
 
@@ -22,8 +27,20 @@ export const SESSION_BLOCK_TIMEFRAMES: readonly Timeframe[] = [
 /** The opening range is the first 30 minutes, or the first bar when a bar is longer. */
 const OPENING_RANGE_MINUTES = 30;
 
-/** @internal Earlier sessions the same-point cumulative volume needs before it is printed. */
-export const VOLUME_PACE_MIN_SESSIONS = 3;
+/**
+ * @internal Loaded sessions that must agree before one statement is made from them: the earlier
+ * ones averaged for the same-point cumulative volume, and the ones that stop at one early minute
+ * in {@link detectEarlySessionEnd}.
+ */
+export const MIN_COMPARABLE_SESSIONS = 3;
+
+/**
+ * Share of the finished loaded sessions that must stop early at one minute. A source that drops
+ * the end of the day does so every day, so a stray session (a special schedule the calendar does
+ * not know, a hole at the end of one day) must not switch the reading off; a chart loaded to the
+ * close on most days never qualifies, because its common end minute is the close.
+ */
+const EARLY_END_MIN_SHARE = 0.8;
 
 /** A bar with its place in its own session. */
 interface PlacedBar {
@@ -34,11 +51,14 @@ interface PlacedBar {
     readonly offset: number;
     /** Minutes the session of that day lasts (a half day is shorter). */
     readonly sessionMinutes: number;
+    /** That day's open, in minutes from local midnight. */
+    readonly openMinute: number;
 }
 
 interface LoadedSession {
     readonly date: string;
     readonly sessionMinutes: number;
+    readonly openMinute: number;
     readonly bars: readonly PlacedBar[];
     /**
      * The first loaded bar of every bar interval counted from the open (0 = the opening bar). A
@@ -99,6 +119,13 @@ export interface IntradaySessionReading {
         readonly high: number;
         readonly low: number;
         readonly close: number;
+        /** Whether `close` comes from a bar stamped at the close (a closing auction). */
+        readonly closingBarLoaded: boolean;
+        /**
+         * When this session ends before its own close, the end of its last regular bar as `HH:MM`
+         * exchange time; `null` when it reaches the close.
+         */
+        readonly earlyEndTime: string | null;
         /** `false` when the calendar schedules a session between the two that has no loaded bar. */
         readonly adjacent: boolean;
     } | null;
@@ -106,7 +133,21 @@ export interface IntradaySessionReading {
     readonly openingRange: OpeningRange | null;
     /** `null` with a hole in the current session's bars, too few comparable sessions or unusable volume. */
     readonly volumePace: SessionVolumePace | null;
+    /**
+     * When this session ends before its own close, the end of its last regular bar as `HH:MM`
+     * exchange time; `null` when it reaches the close. While the session is open it is
+     * only how far the bars have come.
+     */
+    readonly earlyEndTime: string | null;
+    /** See {@link detectEarlySessionEnd}; `null` when the sessions do not stop early as a rule. */
+    readonly earlyEnd: EarlySessionEnd | null;
 }
+
+const twoDigits = (n: number): string => String(n).padStart(2, '0');
+
+/** @internal Minutes from local midnight as `HH:MM`. */
+export const formatMinuteOfDay = (minute: number): string =>
+    `${twoDigits(Math.floor(minute / MINUTES_PER_HOUR))}:${twoDigits(minute % MINUTES_PER_HOUR)}`;
 
 const isoDate = (at: Date, timeZone: string): string => {
     const { year, month, day } = localSessionParts(at, timeZone);
@@ -131,6 +172,7 @@ function placeBar(bar: Bar, spec: ScheduledSpec): PlacedBar | null {
         date: isoDate(at, spec.timeZone),
         offset: minutesOfDay - open,
         sessionMinutes: close - open,
+        openMinute: open,
     };
 }
 
@@ -139,11 +181,12 @@ function toSession(
     bars: readonly PlacedBar[],
     barMinutes: number
 ): LoadedSession {
-    const { sessionMinutes } = bars[0];
+    const { sessionMinutes, openMinute } = bars[0];
     const regular = bars.filter(b => b.offset < sessionMinutes);
     return {
         date,
         sessionMinutes,
+        openMinute,
         bars,
         // Reversed so the first bar of an interval is the one the map keeps.
         slots: new Map(
@@ -197,6 +240,20 @@ const slotEnd = (
     session: LoadedSession,
     barMinutes: number
 ): number => Math.min((slot + 1) * barMinutes, session.sessionMinutes);
+
+/** Minutes of a session that have passed at `now`. */
+const elapsedMinutes = (
+    session: LoadedSession,
+    spec: ScheduledSpec,
+    now: Date
+): number =>
+    isoDate(now, spec.timeZone) > session.date
+        ? session.sessionMinutes
+        : Math.min(
+              session.sessionMinutes,
+              localSessionParts(now, spec.timeZone).minutesOfDay -
+                  sessionOpenMinute(spec, now)
+          );
 
 /** Whether the first `count` bar intervals of a session all have a loaded bar. */
 const hasFirstBars = (session: LoadedSession, count: number): boolean =>
@@ -282,7 +339,7 @@ function volumePaceOf(
                 (!withClosingBar || session.sessionMinutes === covered)
         )
         .flatMap(session => volumeOf(session, count, withClosingBar) ?? []);
-    if (volumes.length < VOLUME_PACE_MIN_SESSIONS) return null;
+    if (volumes.length < MIN_COMPARABLE_SESSIONS) return null;
     const average = volumes.reduce((sum, v) => sum + v, 0) / volumes.length;
     if (!(average > 0)) return null;
     return {
@@ -307,6 +364,169 @@ function isAdjacentSession(
     return (
         previousCloseMs === null ||
         isoDate(new Date(previousCloseMs), spec.timeZone) === prior.date
+    );
+}
+
+/**
+ * Whether a bar stamped at the close carries volume. It then holds the closing auction's trades,
+ * so the session is complete even when the order collection before the auction left no bars.
+ */
+const hasClosingVolume = (session: LoadedSession): boolean =>
+    session.bars.some(
+        ({ offset, bar }) =>
+            offset >= session.sessionMinutes &&
+            Number.isFinite(bar.volume) &&
+            bar.volume > 0
+    );
+
+/**
+ * The local minute at which a session's last regular bar ends, when that is before the session's
+ * own close; `null` when the session reaches its close (by its bars, or by a bar with volume
+ * stamped at the close) or holds no regular bar. The end is the
+ * bar's own start plus its length, not the end of its grid interval: hourly bars stamped on the
+ * clock sit across the grid of a session that opens at half past. A live point inside an interval
+ * that already has its bar is not that last bar.
+ */
+function earlyEndMinuteOf(
+    session: LoadedSession,
+    barMinutes: number
+): number | null {
+    const lastSlot = [...session.slots.keys()].reduce(
+        (latest, slot) => Math.max(latest, slot),
+        -1
+    );
+    const last = session.slots.get(lastSlot);
+    if (last === undefined || hasClosingVolume(session)) return null;
+    const end = last.offset + barMinutes;
+    return end >= session.sessionMinutes ? null : session.openMinute + end;
+}
+
+/** {@link earlyEndMinuteOf} as `HH:MM`. */
+function earlyEndTimeOf(
+    session: LoadedSession,
+    barMinutes: number
+): string | null {
+    const minute = earlyEndMinuteOf(session, barMinutes);
+    return minute === null ? null : formatMinuteOfDay(minute);
+}
+
+/** {@link detectEarlySessionEnd} on sessions that are already placed. */
+function earlyEndOf(
+    sessions: readonly LoadedSession[],
+    spec: ScheduledSpec,
+    now: Date,
+    barMinutes: number
+): EarlySessionEnd | null {
+    const today = isoDate(now, spec.timeZone);
+    const finished = sessions.filter(
+        session =>
+            session.date <= today &&
+            elapsedMinutes(session, spec, now) >= session.sessionMinutes
+    );
+    const ends = finished.map(session => earlyEndMinuteOf(session, barMinutes));
+    const countByEnd = ends.reduce(
+        (map, end) =>
+            end === null ? map : map.set(end, (map.get(end) ?? 0) + 1),
+        new Map<number, number>()
+    );
+    // The share is above one half, so at most one end minute can qualify: the most common one.
+    const common = [...countByEnd].find(
+        ([, count]) =>
+            count >= MIN_COMPARABLE_SESSIONS &&
+            count / finished.length >= EARLY_END_MIN_SHARE
+    );
+    if (common === undefined) return null;
+    const [lastBarEndMinute, sessionCount] = common;
+    const sharing = finished.filter((_, i) => ends[i] === lastBarEndMinute);
+    const closes = sharing.map(
+        session => session.openMinute + session.sessionMinutes
+    );
+    const closeMinute = closes.reduce((earliest, close) =>
+        Math.min(earliest, close)
+    );
+    return {
+        timeZone: spec.timeZone,
+        lastBarEndMinute,
+        lastBarEndTime: formatMinuteOfDay(lastBarEndMinute),
+        closeMinute,
+        closeTime: formatMinuteOfDay(closeMinute),
+        closesDiffer: closes.some(close => close !== closeMinute),
+        sessions: sessionCount,
+        finishedSessions: finished.length,
+        closingPointLoaded: sharing.some(
+            session => session.closingBar !== undefined
+        ),
+    };
+}
+
+/**
+ * Detect intraday bars that stop before the regular close as a rule, the shape a data source
+ * leaves when it does not deliver the end of the day.
+ *
+ * The answer is read from the bars and the schedule alone. It looks at the finished sessions
+ * whose last regular bar ends before the session's own close. It is positive when at least three
+ * of them end at the same local minute and they are at least four fifths of all finished loaded
+ * sessions; with three or four finished sessions that means all of them. The end of a bar is its
+ * start plus its length, cut at the close: an hourly chart whose last bar starts at 14:00 is
+ * positive when the session closes at 15:30, and one whose last bar starts at 15:00 is not.
+ *
+ * The few sessions that may end elsewhere (loaded to the close, a half day, a hole at the end)
+ * are only counted in `finishedSessions`; the other fields say nothing about them. Early
+ * sessions among mostly full ones are gaps in the data and give `null`.
+ *
+ * Not counted at all: a session still in progress at `now`, bars outside the regular session, and
+ * bars without usable prices. A session that holds only a point at its close counts as finished,
+ * not as ending early.
+ *
+ * A bar stamped at the close with volume above zero means the session reaches its close: an
+ * auction can follow a window in which orders are only collected and nothing trades, and the
+ * volume proves that the auction's trades are in the data. A price-only point there (volume 0 or
+ * not usable) proves no such thing; the session still ends early and `closingPointLoaded` reports
+ * the point.
+ *
+ * A schedule without an exchange calendar (`closeMinuteFor`) is accepted. Every session then has
+ * the schedule's plain close, so a half day that is fully loaded looks early; only a window in
+ * which equal half days make up four fifths of the sessions would be misread, and exchanges do
+ * not schedule half days that densely.
+ *
+ * The bars do not say why they stop. For a thinly traded symbol whose source sends no bar for an
+ * interval without trades, a quiet end of day can look the same when most sessions stop at one
+ * minute. Say where the bars end, not that trading is missing or that there was none.
+ *
+ * In a short window one stray point can switch the reading off: with four finished sessions, a
+ * late live point after the newest one's last bar leaves three of four, below four fifths.
+ *
+ * @param bars - The chart's bars, oldest first, regular session only.
+ * @param timeframe - The bars' timeframe. Only `5Min`, `15Min`, `30Min` and `1Hour` are read;
+ *   any other gives `null`.
+ * @param spec - The listing's session schedule; a 24/7 market gives `null`.
+ * @param now - The instant that decides which sessions are finished.
+ * @returns Where the bars end, where the session closes and how many sessions show it, or `null`.
+ *
+ * @example
+ * ```ts
+ * const early = detectEarlySessionEnd(bars, '5Min', spec, new Date());
+ * if (early) notify(`${early.lastBarEndTime} / ${early.closeTime}`); // "15:00 / 15:30"
+ * ```
+ */
+export function detectEarlySessionEnd(
+    bars: readonly Bar[],
+    timeframe: Timeframe,
+    spec: MarketSessionSpec,
+    now: Date
+): EarlySessionEnd | null {
+    if (
+        spec.kind === 'always-open' ||
+        !SESSION_BLOCK_TIMEFRAMES.includes(timeframe)
+    ) {
+        return null;
+    }
+    const barMinutes = TIMEFRAME_MINUTES[timeframe];
+    return earlyEndOf(
+        loadedSessions(bars, spec, barMinutes),
+        spec,
+        now,
+        barMinutes
     );
 }
 
@@ -346,14 +566,7 @@ export function computeIntradaySession(
     const prior = earlier.at(-1);
     const first = current.bars[0];
     // Minutes of the session that have passed at the clock's instant.
-    const elapsed =
-        isoDate(now, spec.timeZone) > current.date
-            ? current.sessionMinutes
-            : Math.min(
-                  current.sessionMinutes,
-                  localSessionParts(now, spec.timeZone).minutesOfDay -
-                      sessionOpenMinute(spec, now)
-              );
+    const elapsed = elapsedMinutes(current, spec, now);
     const slots = [...current.slots.keys()];
     return {
         date: current.date,
@@ -379,9 +592,13 @@ export function computeIntradaySession(
                       high: extremeOf(prior.bars, 'high').price,
                       low: extremeOf(prior.bars, 'low').price,
                       close: prior.bars[prior.bars.length - 1].bar.close,
+                      closingBarLoaded: prior.closingBar !== undefined,
+                      earlyEndTime: earlyEndTimeOf(prior, barMinutes),
                       adjacent: isAdjacentSession(prior, current, spec),
                   },
         openingRange: openingRangeOf(current, elapsed, barMinutes),
         volumePace: volumePaceOf(earlier, current, elapsed, barMinutes),
+        earlyEndTime: earlyEndTimeOf(current, barMinutes),
+        earlyEnd: earlyEndOf(sessions, spec, now, barMinutes),
     };
 }

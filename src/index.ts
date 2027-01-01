@@ -472,6 +472,8 @@ export { pullbackEventCaveat } from './domain/analysis/confluenceSection';
 export type { PullbackEventCaveatInput } from './domain/types';
 // The product notice a consumer shows before or beside an analysis (same rule as `instrumentNotice`).
 export { instrumentNoticeOf } from './domain/analysis/instrumentContext';
+// The notice a consumer shows when the loaded intraday bars stop before the regular close.
+export { detectEarlySessionEnd } from './domain/analysis/intradaySession';
 export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';
@@ -591,6 +593,7 @@ export {
 export type {
     AssetClass,
     CurrencyCode,
+    EarlySessionEnd,
     MarketSessionSpec,
     NewsInstrumentKind,
 } from './domain/types';

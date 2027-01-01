@@ -485,6 +485,28 @@ describe('the session block in a prompt', () => {
         expect(alone).not.toContain(METRICS_INTRO_WITH_CONTEXT_BLOCKS);
     });
 
+    it('takes the official close from the daily bars when the intraday bars stop early', () => {
+        // Nothing from 15:30 ET (20:30 UTC) on; the prior session is Monday 2026-12-21.
+        const bars = barsOf('5Min', OPEN_NOW).filter(
+            b => (b.time % SECONDS_PER_DAY) / 3600 < 20.5
+        );
+        const official = STANDARD_DAILY.find(
+            b => b.time === TODAY_TIME - SECONDS_PER_DAY
+        );
+        const text = render('5Min', { bars });
+        expect(text).toContain(
+            'the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time'
+        );
+        expect(lineOf(text, 'Opening gap:')).toContain(
+            `against the prior session's official close ${official?.close.toFixed(2)} (from the daily bars), `
+        );
+        expect(
+            lineOf(render('5Min', { bars, dailyFailed: true }), 'Opening gap:')
+        ).toContain(
+            "against the prior session's last loaded bar, which ends at 15:30 exchange time, not its official close, "
+        );
+    });
+
     it('is absent with extended hours, on a 24/7 market and without bars', () => {
         expect(render('5Min', { includesExtendedHours: true })).not.toContain(
             SESSION_BLOCK_HEADER
