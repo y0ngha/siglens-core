@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { EarningsCalendarItem, EnrichedNewsItem } from '@/domain/types';
+import type { CacheProvider } from '@/domain/ports/cache';
 import type { FundamentalDataProvider } from '@/domain/ports/fundamentalDataProvider';
 
 /** Minimal {@link EnrichedNewsItem} fixture for use in overall analysis tests. */
@@ -53,3 +54,23 @@ export const minimalProvider: FundamentalDataProvider = {
     getHistoricalSectorPerformance: vi.fn(),
     getEarningsReport: vi.fn(),
 };
+
+/** Redis stand-in: values round-trip through JSON like the real Upstash client. */
+export function createInMemoryCache(): CacheProvider & {
+    readonly store: Map<string, string>;
+} {
+    const store = new Map<string, string>();
+    return {
+        store,
+        get: async <T>(key: string) => {
+            const raw = store.get(key);
+            return raw === undefined ? null : (JSON.parse(raw) as T);
+        },
+        set: async (key, value) => {
+            store.set(key, JSON.stringify(value));
+        },
+        delete: async key => {
+            store.delete(key);
+        },
+    };
+}

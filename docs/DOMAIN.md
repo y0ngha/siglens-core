@@ -1654,7 +1654,7 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 - **결과 필드**: `AnalysisResponse.higherTimeframe` / `.marketBackdrop`은 프롬프트가 인쇄한 값과 같은 계산에서 나오며(한 번 계산) 모델 응답 뒤에 코드가 붙인다.
   빈 폴백에는 붙이지 않고, 캐시 읽기에서 검증해 깨진 값은 통째로 버린다(보정하지 않는다). `direction` 깊이로 필터링된다(free도 본다: 코드가 낸 사실).
   종합(overall) 분석은 읽지 않는다.
-- **캐시 키**: `benchmark.symbol`이 분석 키와 peek 키의 마지막 세그먼트(`:bm=<symbol>`, 벤치마크 없으면 접미 없음)다. 벤치마크가 프롬프트에 블록이 있는지를 정하므로 없음·SPY·KS11은 서로 다른 항목이다. peek 호출자는 `peekAnalysisCache`의 `benchmarkSymbol`로 쓰기 쪽과 같은 값을 넘겨야 한다. 지수 봉 조회가 일시 실패하면 그 항목은 `marketBackdrop` 없이 TTL 동안 캐시된다(블록은 선택적 맥락이라 재시도하지 않는다: 장애 때 재시도 폭주 방지).
+- **캐시 키**: `benchmark.symbol`이 분석 키와 peek 키의 마지막 세그먼트(`:bm=<symbol>`, 벤치마크 없으면 접미 없음)다. 벤치마크가 프롬프트에 블록이 있는지를 정하므로 없음·SPY·KS11은 서로 다른 항목이다. peek 호출자는 `peekAnalysisCache`의 `benchmarkSymbol`로, 종합 분석 호출자는 `runOverallAnalysis`의 `technical.benchmark`로 쓰기 쪽과 같은 값을 넘겨야 한다. 지수 봉 조회가 일시 실패하면 그 항목은 `marketBackdrop` 없이 TTL 동안 캐시된다(블록은 선택적 맥락이라 재시도하지 않는다: 장애 때 재시도 폭주 방지).
 
 ---
 
