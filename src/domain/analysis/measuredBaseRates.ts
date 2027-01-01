@@ -7,10 +7,10 @@
  * outcome on other dates of the same symbol) and says whether it beats it.
  *
  * Set: replay-v1, bars fingerprint 0ba4d6a50b731f880777cd867c6e472903d9c7311b2a2476fc588a3d87ec9f0e
- * Core: 6bc9a510d82ad763569fae4a48a6f3e973fa5401 (clean checkout)
+ * Core: 36463b329106092785fda1615c6a96ee2af83144 (clean checkout)
  * Definitions: outcome labels v1, constants d35da96c2a89
- * Generated: 2026-12-31
- * Command: npx tsx scripts/replay/baseRateTable.ts --engine issue516/geometry --candles issue516/c9 --levels issue516/levels --date 2026-12-31
+ * Generated: 2027-01-01
+ * Command: npx tsx scripts/replay/baseRateTable.ts --engine issue533/geometry --candles issue533/c9 --levels issue533/levels --date 2027-01-01
  */
 import type { ChartPatternId, Timeframe } from '@/domain/types';
 
@@ -92,13 +92,13 @@ export const PATTERN_POOLED_BASE_RATE: MeasuredBaseRate = {
 export const CANDLE_POOLED_BASE_RATE: MeasuredBaseRate = {
     subject: 'candle_pattern',
     key: 'pooled',
-    n: 23811,
-    eventShare: 0.493763,
-    placeboShare: 0.496294,
+    n: 23808,
+    eventShare: 0.493784,
+    placeboShare: 0.496306,
     difference: {
-        mean: -0.00253,
-        low: -0.016365,
-        high: 0.010899,
+        mean: -0.002522,
+        low: -0.016342,
+        high: 0.0109,
     },
     verdict: 'no_edge',
     scope: {
@@ -555,13 +555,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     advance_block: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -574,13 +574,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bearish_abandoned_baby: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -593,13 +593,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bearish_belt_hold: {
         subject: 'candle_pattern',
         key: 'bearish_belt_hold',
-        n: 1953,
-        eventShare: 0.477215,
-        placeboShare: 0.465438,
+        n: 1954,
+        eventShare: 0.47697,
+        placeboShare: 0.465404,
         difference: {
-            mean: 0.011777,
+            mean: 0.011566,
             low: -0.021082,
-            high: 0.044518,
+            high: 0.044395,
         },
         verdict: 'no_edge',
         scope: {
@@ -612,13 +612,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bearish_counterattack_line: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -707,13 +707,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bearish_three_line_strike: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -745,13 +745,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bullish_abandoned_baby: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -783,13 +783,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bullish_counterattack_line: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -878,13 +878,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     bullish_three_line_strike: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -916,13 +916,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     downside_gap_two_rabbits: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -954,13 +954,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     evening_doji_star: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -992,13 +992,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     falling_three_methods: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -1087,13 +1087,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     ladder_bottom: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -1106,13 +1106,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     morning_doji_star: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -1163,13 +1163,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     rising_three_methods: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -1201,13 +1201,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     three_black_crows: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -1296,13 +1296,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     three_white_soldiers: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {
@@ -1353,13 +1353,13 @@ export const CANDLE_BASE_RATES: Readonly<Record<string, MeasuredBaseRate>> = {
     upside_gap_two_crows: {
         subject: 'candle_pattern',
         key: 'pooled',
-        n: 23811,
-        eventShare: 0.493763,
-        placeboShare: 0.496294,
+        n: 23808,
+        eventShare: 0.493784,
+        placeboShare: 0.496306,
         difference: {
-            mean: -0.00253,
-            low: -0.016365,
-            high: 0.010899,
+            mean: -0.002522,
+            low: -0.016342,
+            high: 0.0109,
         },
         verdict: 'insufficient_sample',
         scope: {

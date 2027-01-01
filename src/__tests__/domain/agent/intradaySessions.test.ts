@@ -1243,6 +1243,464 @@ describe('computeSessionWindowStats', () => {
         });
     });
 
+    describe('with `dates`', () => {
+        const none = {
+            volumeVsAverage: null,
+            volumeVsPrevious: null,
+            sessionsCompared: 0,
+            previousDate: null,
+        };
+        const withoutWindowBars = (date: string): Bar[] => {
+            const from = at(date, '09:30', nyOffset(date));
+            return FIVE_MINUTE.filter(
+                b => b.time < from || b.time >= from + 30 * 60
+            );
+        };
+        const datesAndBars = (stats: ReturnType<typeof windowOf>) =>
+            stats.sessions.map(s => [s.date, s.sessionDate, s.bars]);
+
+        it('returns only the requested sessions, oldest first, without repeats', () => {
+            const { sessions } = windowOf(FIVE_MINUTE, {
+                dates: ['2026-11-06', '2026-10-27', '2026-11-06'],
+            });
+            expect(sessions.map(s => [s.sessionDate, s.volume])).toEqual([
+                ['2026-10-27', 1_200],
+                ['2026-11-06', 6_000],
+            ]);
+        });
+
+        it('compares two sessions that are not the latest', () => {
+            const { sessions, comparison, latestSessionDate } = windowOf(
+                FIVE_MINUTE,
+                { dates: ['2026-10-28', '2026-11-04'] }
+            );
+            expect(sessions.map(s => s.volume)).toEqual([1_800, 4_800]);
+            expect(comparison).toEqual({
+                volumeVsAverage: 2.67,
+                volumeVsPrevious: 2.67,
+                sessionsCompared: 1,
+                previousDate: '2026-10-28',
+            });
+            expect(latestSessionDate).toBe('2026-11-06');
+        });
+
+        it('averages the earlier two of three sessions', () => {
+            // 5400 against the mean of 600 and 1800 and against 1800.
+            expect(
+                windowOf(FIVE_MINUTE, {
+                    dates: ['2026-10-26', '2026-10-28', '2026-11-05'],
+                }).comparison
+            ).toEqual({
+                volumeVsAverage: 4.5,
+                volumeVsPrevious: 3,
+                sessionsCompared: 2,
+                previousDate: '2026-10-28',
+            });
+        });
+
+        it('has nothing to compare one session with', () => {
+            const stats = windowOf(FIVE_MINUTE, { dates: ['2026-11-04'] });
+            expect(datesAndBars(stats)).toEqual([
+                ['2026-11-04', '2026-11-04', 6],
+            ]);
+            expect(stats.comparison).toEqual(none);
+        });
+
+        it('leaves out a holiday and a weekend day', () => {
+            expect(
+                datesAndBars(
+                    windowOf(FIFTEEN_MINUTE, {
+                        dates: ['2026-11-25', '2026-11-26', '2026-11-28'],
+                        now: instant('2026-11-29', '12:00', '-05:00'),
+                    })
+                )
+            ).toEqual([['2026-11-25', '2026-11-25', 2]]);
+        });
+
+        it('keeps a trading day without bars and leaves it out of the comparison', () => {
+            const { sessions, comparison } = windowOf(
+                withoutWindowBars('2026-11-04'),
+                { dates: ['2026-11-03', '2026-11-04', '2026-11-05'] }
+            );
+            expect(sessions[1]).toEqual({
+                date: '2026-11-04',
+                sessionDate: '2026-11-04',
+                marketMinutes: 30,
+                sessionOffsetMinutes: 0,
+                bars: 0,
+                volume: null,
+                open: null,
+                high: null,
+                highAt: null,
+                low: null,
+                lowAt: null,
+                close: null,
+                firstBarAt: null,
+                lastBarAt: null,
+                complete: true,
+            });
+            // 5400 against 4200.
+            expect(comparison).toEqual({
+                volumeVsAverage: 1.29,
+                volumeVsPrevious: 1.29,
+                sessionsCompared: 1,
+                previousDate: '2026-11-03',
+            });
+        });
+
+        it('compares the later sessions when the oldest one has no bars', () => {
+            const stats = windowOf(withoutWindowBars('2026-11-03'), {
+                dates: ['2026-11-03', '2026-11-04', '2026-11-06'],
+            });
+            expect(stats.sessions.map(s => s.bars)).toEqual([0, 6, 6]);
+            expect(stats.comparison).toEqual({
+                volumeVsAverage: 1.25,
+                volumeVsPrevious: 1.25,
+                sessionsCompared: 1,
+                previousDate: '2026-11-04',
+            });
+        });
+
+        describe('while the latest window is running', () => {
+            const now = instant('2026-11-06', '09:45', '-05:00');
+            const bars = FIVE_MINUTE.filter(b => b.time * 1000 < now.getTime());
+
+            it('gives no ratio when the latest session is requested', () => {
+                const { sessions, comparison } = windowOf(bars, {
+                    dates: ['2026-11-05', '2026-11-06'],
+                    now,
+                });
+                expect(sessions.map(s => s.complete)).toEqual([true, false]);
+                expect(comparison).toEqual(none);
+            });
+
+            it('compares the requested sessions that are over', () => {
+                // 4800 against 4200.
+                expect(
+                    windowOf(bars, { dates: ['2026-11-03', '2026-11-04'], now })
+                        .comparison
+                ).toEqual({
+                    volumeVsAverage: 1.14,
+                    volumeVsPrevious: 1.14,
+                    sessionsCompared: 1,
+                    previousDate: '2026-11-03',
+                });
+            });
+        });
+
+        it('leaves out a session whose window has not started and a date to come', () => {
+            const sessionsAt = (clock: string) =>
+                windowOf(FIVE_MINUTE, {
+                    from: '15:00',
+                    to: '16:00',
+                    dates: ['2026-11-05', '2026-11-06', '2026-11-09'],
+                    now: instant('2026-11-06', clock, '-05:00'),
+                }).sessions.map(s => s.sessionDate);
+            expect(sessionsAt('14:59')).toEqual(['2026-11-05']);
+            expect(sessionsAt('15:00')).toEqual(['2026-11-05', '2026-11-06']);
+        });
+
+        it('matches `sessionDate` for a window in a zone ahead of the exchange', () => {
+            expect(
+                datesAndBars(
+                    windowOf(FIFTEEN_MINUTE, {
+                        timeZone: SEOUL,
+                        from: '00:00',
+                        to: '02:00',
+                        dates: ['2026-11-24', '2026-11-27'],
+                        now: instant('2026-11-28', '12:00', '+09:00'),
+                    })
+                )
+            ).toEqual([
+                ['2026-11-25', '2026-11-24', 8],
+                ['2026-11-28', '2026-11-27', 8],
+            ]);
+        });
+
+        it('matches `sessionDate` for a window that crosses midnight into the next session', () => {
+            expect(
+                datesAndBars(
+                    windowOf(FIVE_MINUTE, {
+                        from: '23:30',
+                        to: '10:00',
+                        dates: ['2026-11-02', '2026-11-04'],
+                    })
+                )
+            ).toEqual([
+                ['2026-11-01', '2026-11-02', 6],
+                ['2026-11-03', '2026-11-04', 6],
+            ]);
+        });
+
+        describe('with the zones furthest apart', () => {
+            const AHEAD = 'Pacific/Kiritimati'; // UTC+14
+            const BEHIND = 'Etc/GMT+12'; // UTC-12
+            const sessionIn = (
+                timeZone: string,
+                openMinute: number,
+                closeMinute: number
+            ): MarketSessionSpec => ({
+                kind: 'scheduled',
+                timeZone,
+                openMinute,
+                closeMinute,
+                weekendDays: [0, 6],
+            });
+
+            it('finds a session three days after the window starts', () => {
+                expect(
+                    datesAndBars(
+                        windowOf(
+                            [bar(at('2026-11-05', '00:30', '+14:00'), 5)],
+                            {
+                                timeZone: BEHIND,
+                                from: '23:30',
+                                to: '23:00',
+                                dates: ['2026-11-05'],
+                                sessionSpec: sessionIn(AHEAD, 30, 60),
+                            }
+                        )
+                    )
+                ).toEqual([['2026-11-02', '2026-11-05', 1]]);
+            });
+
+            it('finds a session two days before the window starts', () => {
+                expect(
+                    datesAndBars(
+                        windowOf(
+                            [bar(at('2026-11-03', '22:00', '-12:00'), 5)],
+                            {
+                                timeZone: AHEAD,
+                                from: '00:00',
+                                to: '01:00',
+                                dates: ['2026-11-03'],
+                                sessionSpec: sessionIn(
+                                    BEHIND,
+                                    22 * 60,
+                                    23 * 60
+                                ),
+                            }
+                        )
+                    )
+                ).toEqual([['2026-11-05', '2026-11-03', 1]]);
+            });
+        });
+
+        it('returns both windows that reach the same session first', () => {
+            const { sessions } = windowOf(FIVE_MINUTE, {
+                from: '12:00',
+                to: '11:00',
+                dates: ['2026-11-02'],
+            });
+            expect(sessions).toMatchObject([
+                {
+                    date: '2026-11-01',
+                    sessionDate: '2026-11-02',
+                    sessionOffsetMinutes: 0,
+                    volume: 10_800,
+                },
+                {
+                    date: '2026-11-02',
+                    sessionDate: '2026-11-02',
+                    sessionOffsetMinutes: 150,
+                    volume: 41_400,
+                },
+            ]);
+        });
+
+        it('reaches past the ten newest windows', () => {
+            const options = { now: instant('2026-11-27', '16:30', '-05:00') };
+            const dates = ['2026-10-30', '2026-11-03'];
+            expect(
+                windowOf(FIFTEEN_MINUTE, options).sessions[0].sessionDate
+            ).toBe('2026-11-13');
+            const { sessions, comparison } = windowOf(FIFTEEN_MINUTE, {
+                ...options,
+                dates,
+            });
+            expect(sessions.map(s => [s.sessionDate, s.volume])).toEqual([
+                ['2026-10-30', 20],
+                ['2026-11-03', 60],
+            ]);
+            expect(comparison).toEqual({
+                volumeVsAverage: 3,
+                volumeVsPrevious: 3,
+                sessionsCompared: 1,
+                previousDate: '2026-10-30',
+            });
+        });
+
+        it('leaves out dates before the first bar', () => {
+            expect(
+                datesAndBars(
+                    windowOf(FIFTEEN_MINUTE, {
+                        dates: ['2020-01-02', '2026-10-29', '2026-10-30'],
+                    })
+                )
+            ).toEqual([['2026-10-30', '2026-10-30', 2]]);
+        });
+
+        it('leaves out a date whose window starts trading before the first bar, even with bars inside it', () => {
+            expect(
+                datesAndBars(
+                    windowOf(
+                        FIVE_MINUTE.filter(
+                            b => b.time >= at('2026-11-05', '09:45', '-05:00')
+                        ),
+                        { dates: ['2026-11-05', '2026-11-06'] }
+                    )
+                )
+            ).toEqual([['2026-11-06', '2026-11-06', 6]]);
+        });
+
+        it('returns no sessions when every date is before the first bar', () => {
+            const stats = windowOf(FIVE_MINUTE, { dates: ['2020-01-02'] });
+            expect(stats.sessions).toEqual([]);
+            expect(stats.comparison).toEqual(none);
+        });
+
+        it('returns no sessions without bars', () => {
+            expect(windowOf([], { dates: ['2026-11-06'] })).toEqual({
+                sessions: [],
+                comparison: none,
+                latestSessionDate: null,
+            });
+        });
+
+        it.each([0, SESSION_WINDOW_SESSIONS.max + 1, Number.NaN])(
+            'ignores `sessions` of %s',
+            sessions => {
+                expect(
+                    windowOf(FIVE_MINUTE, {
+                        sessions,
+                        dates: ['2026-11-05', '2026-11-06'],
+                    }).sessions.map(s => s.sessionDate)
+                ).toEqual(['2026-11-05', '2026-11-06']);
+            }
+        );
+
+        it('counts distinct dates against the maximum', () => {
+            expect(DST_DATES).toHaveLength(SESSION_WINDOW_SESSIONS.max);
+            expect(
+                windowOf(FIVE_MINUTE, {
+                    dates: [...DST_DATES, DST_DATES[0]],
+                }).sessions.map(s => s.sessionDate)
+            ).toEqual(DST_DATES);
+        });
+
+        it.each([
+            ['an empty list', { dates: [] }],
+            [
+                'too many distinct dates',
+                { dates: [...DST_DATES, '2026-11-09'] },
+            ],
+            ['a wrong shape', { dates: ['2026-11-05', '2026-11-6'] }],
+            ['a date that does not exist', { dates: ['2026-11-31'] }],
+            ['an invalid window', { dates: ['2026-11-05'], from: '9:30' }],
+        ])('is null for %s', (_, options) => {
+            expect(
+                computeSessionWindowStats(FIVE_MINUTE, {
+                    timeZone: NY,
+                    from: '09:30',
+                    to: '10:00',
+                    sessions: 5,
+                    now: AFTER_CLOSE,
+                    sessionSpec: US_EQUITY_SESSION,
+                    ...options,
+                })
+            ).toBeNull();
+        });
+
+        it.each([
+            ['a nested array', ['2026-11-06']],
+            ['a number', 20261106],
+            ['null', null],
+        ])('is null when an element is %s', (_, element) => {
+            expect(
+                computeSessionWindowStats(FIVE_MINUTE, {
+                    timeZone: NY,
+                    from: '09:30',
+                    to: '10:00',
+                    sessions: 5,
+                    dates: [
+                        '2026-11-05',
+                        element,
+                    ] as unknown as readonly string[],
+                    now: AFTER_CLOSE,
+                    sessionSpec: US_EQUITY_SESSION,
+                })
+            ).toBeNull();
+        });
+
+        describe('omitted', () => {
+            const newestTwo = {
+                sessions: [
+                    {
+                        date: '2026-11-05',
+                        sessionDate: '2026-11-05',
+                        marketMinutes: 30,
+                        sessionOffsetMinutes: 0,
+                        bars: 6,
+                        volume: 5_400,
+                        open: 100,
+                        high: 106,
+                        highAt: at('2026-11-05', '09:55', '-05:00'),
+                        low: 99,
+                        lowAt: at('2026-11-05', '09:30', '-05:00'),
+                        close: 105.5,
+                        firstBarAt: at('2026-11-05', '09:30', '-05:00'),
+                        lastBarAt: at('2026-11-05', '09:55', '-05:00'),
+                        complete: true,
+                    },
+                    {
+                        date: '2026-11-06',
+                        sessionDate: '2026-11-06',
+                        marketMinutes: 30,
+                        sessionOffsetMinutes: 0,
+                        bars: 6,
+                        volume: 6_000,
+                        open: 100,
+                        high: 106,
+                        highAt: at('2026-11-06', '09:55', '-05:00'),
+                        low: 99,
+                        lowAt: at('2026-11-06', '09:30', '-05:00'),
+                        close: 105.5,
+                        firstBarAt: at('2026-11-06', '09:30', '-05:00'),
+                        lastBarAt: at('2026-11-06', '09:55', '-05:00'),
+                        complete: true,
+                    },
+                ],
+                comparison: {
+                    volumeVsAverage: 1.11,
+                    volumeVsPrevious: 1.11,
+                    sessionsCompared: 1,
+                    previousDate: '2026-11-05',
+                },
+                latestSessionDate: '2026-11-06',
+            };
+
+            it.each([
+                ['left out', {}],
+                ['`undefined`', { dates: undefined }],
+            ])('returns the newest windows when %s', (_, options) => {
+                // Serialized, so that the order of the fields is pinned too.
+                expect(
+                    JSON.stringify(
+                        windowOf(FIVE_MINUTE, { sessions: 2, ...options })
+                    )
+                ).toBe(JSON.stringify(newestTwo));
+            });
+
+            it('matches the result for the same two dates', () => {
+                expect(
+                    windowOf(FIVE_MINUTE, {
+                        dates: ['2026-11-05', '2026-11-06'],
+                    })
+                ).toEqual(newestTwo);
+            });
+        });
+    });
+
     it('leaves out bars with a non-finite value', () => {
         const [first, ...rest] = nySession('2026-11-06', 5, 100);
         const { sessions } = windowOf(

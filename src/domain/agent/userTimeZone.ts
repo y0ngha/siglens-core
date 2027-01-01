@@ -18,7 +18,7 @@ const KNOWN_LABELS: Readonly<Record<string, string>> = {
     'Asia/Tokyo': 'JST',
 };
 
-/** Longest IANA zone name accepted; real ones are well under this, anything longer is junk input. */
+/** Longest zone name accepted; real ones are well under this, anything longer is junk input. */
 const MAX_TIME_ZONE_LENGTH = 64;
 
 /** An ISO-8601 instant with an explicit zone (`Z` or `±HH:MM`) — what tool results carry. */
@@ -35,12 +35,22 @@ function isValidTimeZone(timeZone: string): boolean {
 }
 
 /**
- * @internal The IANA zone the agent writes times in: the browser's zone when it is a
- * valid IANA name, else a per-locale default.
+ * The time zone the agent writes times in: the reader's own zone when it can be
+ * used, else the locale's default.
+ *
+ * `raw` is accepted when `Intl.DateTimeFormat` takes it as a `timeZone` after
+ * surrounding whitespace is trimmed. That covers IANA names in any letter case
+ * and UTC offsets such as `+09:00`; the value is returned trimmed but otherwise
+ * as written. A missing, empty, overlong (more than 64 characters after
+ * trimming) or unaccepted value gives the default: `Asia/Seoul` for `ko`,
+ * `America/New_York` for `en`, `Asia/Tokyo` for `ja`, `Asia/Shanghai` for `zh`.
+ *
+ * Exported from the server entry only: a browser sends its zone and never
+ * resolves it.
  *
  * @param raw - Untrusted zone string from the consumer (e.g. a request header).
  * @param locale - The answer locale, for the fallback.
- * @returns A zone `Intl` accepts.
+ * @returns A zone `Intl.DateTimeFormat` accepts.
  */
 export function resolveAgentTimeZone(
     raw: string | undefined,
