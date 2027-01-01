@@ -5,7 +5,13 @@ import {
     normalizeCloses,
 } from '@/domain/agent/calendarPeriods';
 import { round2 } from '@/domain/agent/statsMath';
-import type { MarketDailyClose } from '@/domain/types';
+import { MINUTES_PER_DAY } from '@/domain/constants/time';
+import {
+    CRYPTO_SESSION,
+    isTradingDayAt,
+    wallClockInstantMs,
+} from '@/domain/session';
+import type { MarketDailyClose, MarketSessionSpec } from '@/domain/types';
 
 /** Named windows {@link computePriceStats} accepts, ending at the subject's last completed session. */
 export const AGENT_PRICE_STATS_PERIODS = [
@@ -86,13 +92,28 @@ export interface PriceStatsSubjectInput {
      * zone, UTC for crypto). It is per subject because markets can be on
      * different dates at the same instant. It fixes the year `ytd` means (so
      * between 1 January and the first session of the year `ytd` equals the
-     * current calendar year) and bounds which requested dates after the last
-     * close can be read as a weekend (`previous_session`) rather than as
-     * missing from the data (`after_last_close`). A value that is not a date
-     * falls back to the
-     * subject's last close date.
+     * current calendar year), bounds which requested dates after the last
+     * close can be read as a day without a session (`previous_session`) rather
+     * than as missing from the data (`after_last_close`), and separates a
+     * finished session whose close is missing from a period that still runs
+     * (only a trading day before `today` counts as finished). A value that is
+     * not a date falls back to the subject's last close date, and no requested
+     * date is then called a future one or resolved across a trading day.
      */
     readonly today: string;
+    /**
+     * The trading schedule of the subject's exchange, holidays included
+     * (`closeMinuteFor`). It decides which dates after the last close were
+     * trading days: a window whose remaining dates had no session carries no
+     * note, a finished session without a close is named, and a requested
+     * holiday reads as `previous_session`. Per subject, because subjects of one
+     * request can trade on different exchanges. When omitted, an `alwaysOpen`
+     * subject trades every day; for any other, holidays are unknown: window
+     * notes count weekdays and do not say why the window ends at the last close,
+     * and only a past weekend directly after the last close reads as
+     * `previous_session`.
+     */
+    readonly sessionSpec?: MarketSessionSpec;
 }
 
 export interface PriceStatsClose {
@@ -126,9 +147,9 @@ export interface PriceStatsDrawdown {
 /**
  * How a requested date's close was found:
  * - `exact`: a close dated that day.
- * - `previous_session`: no close that day, so the last close before it (a date inside the history that had no session, or a past Saturday or Sunday after the last close of a market that closes at weekends).
+ * - `previous_session`: no session that day, so the latest close in the data before it (a date inside the history without a close, or a date after the last close, up to and including `today`, that is not a trading day of the subject's `sessionSpec` (when `today` is not a valid date, only with no trading day since the last close); without a spec, a Saturday or Sunday before `today` with no weekday since the last close, in a market that closes at weekends). When a finished session in between has no close in the data, a note names it.
  * - `before_history`: the history starts after it.
- * - `after_last_close`: after the last close and not a known non-session: `today` or later, any weekday, or any date of an always-open market. The data has no close for it yet; the market is not claimed to have had no session, since a recent close may simply be unpublished.
+ * - `after_last_close`: after the last close and not a known non-session: any date after `today` (with a known schedule a note says it is in the future, and whether no session is scheduled), a trading day of the `sessionSpec`, any date of an always-open market, or, without a spec, `today`, any weekday, or a weekend with a weekday since the last close. The data has no close for it; the market is not claimed to have had no session, since a recent close may simply be unpublished.
  * - `unusable_price`: the date's row was dropped as unusable.
  * - `no_price_data`: the subject has no usable price rows at all and the date is not one of the unusable rows; no row is claimed to have existed for it.
  */
@@ -239,11 +260,33 @@ export const PRICE_STATS_NOTE_TEMPLATES = {
         requestedEnd: string,
         lastDate: string
     ): string =>
-        `${subject}: the window was requested to end on ${requestedEnd}, but the last completed close is ${lastDate}. The window ends there; say it covers the period only up to ${lastDate}.`,
-    noSessionInWindow: (subject: string, date: string): string =>
-        `${subject}: no session closed after the base date ${date}, so no change was measured; the 0 return is not a measured move.`,
+        `${subject}: the window was requested to end on ${requestedEnd} and runs up to the latest close in the data, ${lastDate}. Say it covers the period up to ${lastDate}.`,
+    windowEndCloseMissing: (
+        subject: string,
+        lastDate: string,
+        missingDate: string
+    ): string =>
+        `${subject}: the window ends at ${lastDate}. The exchange had a session on ${missingDate} and the data has no close for it. Say the window covers the period up to ${lastDate} and that the data has no close for ${missingDate}.`,
+    windowEndCauseUnknown: (
+        subject: string,
+        requestedEnd: string,
+        lastDate: string
+    ): string =>
+        `${subject}: the window was requested to end on ${requestedEnd} and ends at the close of ${lastDate}. Whether the later dates had no session or their closes are not in the data is not known here; say only that it covers the period up to ${lastDate}.`,
+    noSessionInWindow: (
+        subject: string,
+        date: string,
+        missingDate: string | null = null
+    ): string =>
+        `${subject}: the data has no close in the window after the base date ${date}, so no change was measured; the 0 return is not a measured move.${missingDate === null ? '' : ` The exchange had a session on ${missingDate} and the data has no close for it. Say the data has no close for ${missingDate}.`}`,
     datesPreviousSession: (subject: string, pairs: readonly string[]): string =>
-        `${subject}: closes with status previous_session (${pairs.join(', ')}): the requested date had no session, so the close is from the last session before it. Name both dates.`,
+        `${subject}: closes with status previous_session (${pairs.join(', ')}): the requested date had no session, so the close is the latest one in the data before it. Name both dates.`,
+    datesPreviousCloseMissing: (
+        subject: string,
+        pairs: readonly string[],
+        missingDate: string
+    ): string =>
+        `${subject}: closes with status previous_session (${pairs.join(', ')}): the requested date had no session, and the close is the latest one in the data. The exchange had a session on ${missingDate}, between the two dates, and the data has no close for it. Name both dates and say the data has no close for ${missingDate}.`,
     datesBeforeHistory: (
         subject: string,
         dates: readonly string[],
@@ -255,7 +298,19 @@ export const PRICE_STATS_NOTE_TEMPLATES = {
         dates: readonly string[],
         lastDate: string
     ): string =>
-        `${subject}: the data has no close for ${dates.join(', ')} yet (status after_last_close); the latest close is from ${lastDate}. Say the data has no close for that date yet and name ${lastDate}; never say there was no session, and never use a live price as a close.`,
+        `${subject}: the data has no close for ${dates.join(', ')} (status after_last_close); the latest close is from ${lastDate}. Say the data has no close for that date and name ${lastDate}; never say there was no session, and never use a live price as a close.`,
+    datesFuture: (
+        subject: string,
+        dates: readonly string[],
+        lastDate: string
+    ): string =>
+        `${subject}: no close for ${dates.join(', ')} (status after_last_close): in the future. The latest close in the data is from ${lastDate}. Say the date has not come yet; never estimate a close.`,
+    datesFutureNoSession: (
+        subject: string,
+        dates: readonly string[],
+        lastDate: string
+    ): string =>
+        `${subject}: no close for ${dates.join(', ')} (status after_last_close): in the future, with no session scheduled. The latest close in the data is from ${lastDate}. Say the date has not come yet and the exchange has no session scheduled on it; never estimate a close.`,
     datesNoPriceData: (subject: string, dates: readonly string[]): string =>
         `${subject}: no close for ${dates.join(', ')} (status no_price_data): the subject has no usable price rows at all. Say no close is available; never estimate one.`,
     datesUnusablePrice: (subject: string, dates: readonly string[]): string =>
@@ -281,7 +336,7 @@ export const PRICE_STATS_NOTE_TEMPLATES = {
     todayIgnored: (subject: string, lastDate: string): string =>
         `${subject}: the market date supplied was not a valid date, so the last close date ${lastDate} was used as today; "ytd" may then refer to the year of that close, not the current year.`,
     sessionInProgress: (subject: string, lastDate: string): string =>
-        `${subject}: a session is in progress and is excluded; the last completed close is ${lastDate}. The live price is a quote, not a close of this window.`,
+        `${subject}: a session is in progress and is excluded; the latest close in the data is ${lastDate}. The live price is a quote, not a close of this window.`,
     alwaysOpenCloses: (subject: string): string =>
         `${subject}: trades around the clock; the close dated D is the price at the end of that UTC date (00:00 UTC the next day), not an exchange close.`,
     argumentIgnored: (ignored: string, usedBy: string): string =>
@@ -392,22 +447,18 @@ function endLimitOf(
     return '9999-12-31';
 }
 
-function endTargetOf(
+/** The date the window was asked to end on; `null` when its end is the last close by definition. */
+function requestedEndOf(
     window: Exclude<PriceStatsWindowRequest, { kind: 'none' }>,
     lastDate: string,
     today: string
-): string {
+): string | null {
     if (window.kind === 'year') return `${window.year}-12-31`;
+    if (window.kind === 'range') return window.to;
     // No session yet this year: `ytd` is the current calendar year, same as `year`.
-    if (
-        window.kind === 'period' &&
-        window.period === 'ytd' &&
-        yearOf(lastDate) < yearOf(today)
-    ) {
-        return `${yearOf(today)}-12-31`;
-    }
-    if (window.kind === 'range') return window.to ?? lastDate;
-    return lastDate;
+    return window.period === 'ytd' && yearOf(lastDate) < yearOf(today)
+        ? `${yearOf(today)}-12-31`
+        : null;
 }
 
 /**
@@ -471,6 +522,95 @@ function closeAt(rows: readonly MarketDailyClose[], index: number): number {
     return rows[index]?.close ?? Number.NaN;
 }
 
+/**
+ * The schedule a subject's dates are read against: its spec, else every day for
+ * an always-open market, else `null` (weekdays, holidays unknown).
+ */
+function scheduleOf(input: PriceStatsSubjectInput): MarketSessionSpec | null {
+    return input.sessionSpec ?? (input.alwaysOpen ? CRYPTO_SESSION : null);
+}
+
+/** Whether an exchange-local calendar date is a trading day, read at the zone's noon; a `null` schedule trades every weekday. */
+function isTradingDate(
+    schedule: MarketSessionSpec | null,
+    date: string
+): boolean {
+    if (schedule === null) return !isWeekend(date);
+    if (schedule.kind === 'always-open') return true;
+    return isTradingDayAt(
+        schedule,
+        new Date(
+            wallClockInstantMs(
+                utcDay(date),
+                MINUTES_PER_DAY / 2,
+                schedule.timeZone
+            )
+        )
+    );
+}
+
+/** First trading day strictly between two dates, leaving out the dates in `except`; `null` when there is none. */
+function firstTradingDateBetween(
+    from: string,
+    to: string,
+    schedule: MarketSessionSpec | null,
+    except: ReadonlySet<string> = new Set()
+): string | null {
+    const offset = Array.from(
+        { length: Math.max(daysBetween(from, to) - 1, 0) },
+        (_, i) => i + 1
+    ).find(days => {
+        const date = isoPlusDays(from, days);
+        return !except.has(date) && isTradingDate(schedule, date);
+    });
+    return offset === undefined ? null : isoPlusDays(from, offset);
+}
+
+/**
+ * What a window with a close after its base says about its end. `missing` is the
+ * first finished trading day of the window after the last close. Nothing when
+ * the end was reached; else that the session has no close in the data (with no
+ * known schedule: that the cause is not known) or, for a requested end of
+ * `today` or later, where the window ends.
+ */
+function windowEndNotes(
+    label: string,
+    lastDate: string,
+    requestedEnd: string | null,
+    today: string,
+    missing: string | null,
+    schedule: MarketSessionSpec | null
+): string[] {
+    if (missing !== null && schedule !== null) {
+        return [
+            PRICE_STATS_NOTE_TEMPLATES.windowEndCloseMissing(
+                label,
+                lastDate,
+                missing
+            ),
+        ];
+    }
+    if (requestedEnd === null || requestedEnd <= lastDate) return [];
+    if (missing !== null) {
+        return [
+            PRICE_STATS_NOTE_TEMPLATES.windowEndCauseUnknown(
+                label,
+                requestedEnd,
+                lastDate
+            ),
+        ];
+    }
+    return requestedEnd < today
+        ? []
+        : [
+              PRICE_STATS_NOTE_TEMPLATES.windowEndsAtLastClose(
+                  label,
+                  requestedEnd,
+                  lastDate
+              ),
+          ];
+}
+
 interface ResolvedWindow {
     baseIdx: number;
     endIdx: number;
@@ -482,20 +622,24 @@ interface ResolvedWindow {
 /**
  * One start rule for every window: the base is the close of the last session on
  * or before the start date; the end is the last close on or before the end
- * date. A start before the history falls back to the first close, an end after
- * the last close to the last one, each with a note.
+ * date. A start before the history falls back to the first close with a note,
+ * an end after the last close to the last one with the note
+ * {@link windowEndNotes} picks, if any. A window with no close after its base
+ * says only that, never where it ends.
  */
 function resolveWindow(
     label: string,
     closes: readonly MarketDailyClose[],
     window: Exclude<PriceStatsWindowRequest, { kind: 'none' }>,
     today: string,
-    validUnusable: readonly string[]
+    validUnusable: readonly string[],
+    { schedule, missingDate }: DateContext
 ): ResolvedWindow {
     const firstDate = closes[0]?.date ?? '';
     const lastDate = closes.at(-1)?.date ?? '';
     const startTarget = startTargetOf(window, lastDate, today);
-    const endTarget = endTargetOf(window, lastDate, today);
+    const requestedEnd = requestedEndOf(window, lastDate, today);
+    const endTarget = requestedEnd ?? lastDate;
     const endIdx = closeOnOrBefore(closes, endTarget);
     if (endIdx < 0) {
         return {
@@ -513,8 +657,14 @@ function resolveWindow(
     }
     const rawBase =
         startTarget === null ? 0 : closeOnOrBefore(closes, startTarget);
+    const baseIdx = Math.min(Math.max(rawBase, 0), endIdx);
+    const missing =
+        missingDate !== null &&
+        (requestedEnd === null || missingDate <= requestedEnd)
+            ? missingDate
+            : null;
     return {
-        baseIdx: Math.min(Math.max(rawBase, 0), endIdx),
+        baseIdx,
         endIdx,
         baseInWindow: rawBase < 0 || startTarget === null,
         notes: [
@@ -528,15 +678,22 @@ function resolveWindow(
                       ),
                   ]
                 : []),
-            ...(endTarget > lastDate
+            ...(baseIdx === endIdx
                 ? [
-                      PRICE_STATS_NOTE_TEMPLATES.windowEndsAtLastClose(
+                      PRICE_STATS_NOTE_TEMPLATES.noSessionInWindow(
                           label,
-                          endTarget,
-                          lastDate
+                          closes[endIdx]?.date ?? '',
+                          schedule === null ? null : missing
                       ),
                   ]
-                : []),
+                : windowEndNotes(
+                      label,
+                      lastDate,
+                      requestedEnd,
+                      today,
+                      missing,
+                      schedule
+                  )),
         ],
     };
 }
@@ -627,15 +784,6 @@ function annualRatePct(
     return Number.isFinite(rate) ? round2(rate * RATIO_TO_PERCENT) : null;
 }
 
-/** A weekday strictly between the two dates: the market may have traded in between. */
-function hasWeekdayBetween(from: string, to: string): boolean {
-    // Five days in between always include a weekday, so a week of probes is enough.
-    const between = Math.min(Math.max(daysBetween(from, to) - 1, 0), 7);
-    return Array.from({ length: between }, (_, i) =>
-        isWeekend(isoPlusDays(from, i + 1))
-    ).some(weekend => !weekend);
-}
-
 function isoPlusDays(date: string, days: number): string {
     return new Date(utcDay(date) + days * MS_PER_DAY)
         .toISOString()
@@ -647,12 +795,46 @@ function isWeekend(date: string): boolean {
     return day === 0 || day === 6;
 }
 
+/** How a subject's requested dates are read: its schedule and its local date. */
+interface DateContext {
+    schedule: MarketSessionSpec | null;
+    today: string;
+    /** `false` when the input's `today` was not a date: nothing is then known to be in the future. */
+    todayKnown: boolean;
+    unusableDates: ReadonlySet<string>;
+    /** First finished trading day after the last close without a row in the data; `null` when there is none. */
+    missingDate: string | null;
+}
+
+function isFutureDate(context: DateContext, date: string): boolean {
+    return context.todayKnown && date > context.today;
+}
+
+/**
+ * Whether a date after the last close is known to have had no session. With no
+ * known schedule only a past Saturday or Sunday directly after the last close
+ * is: a weekday could be a close the provider has not published yet. With no
+ * valid `today` a trading day in between is not known to have passed, so only a
+ * date directly after the last close is.
+ */
+function isKnownNonSession(
+    context: DateContext,
+    lastDate: string,
+    date: string
+): boolean {
+    const { schedule, today, todayKnown } = context;
+    if (isTradingDate(schedule, date)) return false;
+    if (schedule !== null && todayKnown) return date <= today;
+    return (
+        (schedule !== null || date < today) &&
+        firstTradingDateBetween(lastDate, date, schedule) === null
+    );
+}
+
 function dateCloseOf(
     closes: readonly MarketDailyClose[],
     requestedDate: string,
-    today: string,
-    unusableDates: ReadonlySet<string>,
-    alwaysOpen: boolean
+    context: DateContext
 ): PriceStatsDateClose {
     const lastDate = closes.at(-1)?.date ?? '';
     const found = closes[closeOnOrBefore(closes, requestedDate)];
@@ -662,20 +844,18 @@ function dateCloseOf(
         close: null,
         status,
     });
-    if (found?.date !== requestedDate && unusableDates.has(requestedDate)) {
+    if (
+        found?.date !== requestedDate &&
+        context.unusableDates.has(requestedDate)
+    ) {
         return noClose('unusable_price');
     }
-    // After the last close the data has no close for the date. Only a past
-    // Saturday or Sunday of a market that closes at weekends is known to have
-    // had no session (it reads as the last close before it); a weekday could be
-    // a close the provider has not published yet, and an always-open market
-    // trades every day, so those stay "not in the data".
+    // After the last close the data has no close for the date. Only a date
+    // known to have had no session reads as the last close before it; the rest
+    // stay "not in the data".
     if (
         requestedDate > lastDate &&
-        (requestedDate >= today ||
-            alwaysOpen ||
-            !isWeekend(requestedDate) ||
-            hasWeekdayBetween(lastDate, requestedDate))
+        !isKnownNonSession(context, lastDate, requestedDate)
     ) {
         return noClose('after_last_close');
     }
@@ -688,18 +868,42 @@ function dateCloseOf(
     };
 }
 
+/**
+ * One note per status among the entries, with two splits. A date resolved
+ * across a finished session without a close names that session: its close is
+ * not from the last session before the date. A date in the future of a known
+ * schedule says so, and whether a session is scheduled on it.
+ */
 function datesNotes(
     label: string,
     closes: readonly MarketDailyClose[],
-    entries: readonly PriceStatsDateClose[]
+    entries: readonly PriceStatsDateClose[],
+    context: DateContext
 ): string[] {
     const firstDate = closes[0]?.date ?? '';
     const lastDate = closes.at(-1)?.date ?? '';
     const withStatus = (status: PriceStatsDateStatus) =>
         entries.filter(entry => entry.status === status);
-    const previous = withStatus('previous_session');
+    const pairsOf = (rows: readonly PriceStatsDateClose[]) =>
+        rows.map(entry => `${entry.requestedDate} → ${entry.date}`);
+    const resolved = withStatus('previous_session');
+    const { missingDate } = context;
+    const crossesMissing = (entry: PriceStatsDateClose) =>
+        missingDate !== null && entry.requestedDate > missingDate;
+    const previous = resolved.filter(entry => !crossesMissing(entry));
+    const acrossMissing = resolved.filter(crossesMissing);
     const before = withStatus('before_history');
-    const after = withStatus('after_last_close');
+    const unreached = withStatus('after_last_close');
+    const isSplitFuture = (entry: PriceStatsDateClose) =>
+        context.schedule !== null && isFutureDate(context, entry.requestedDate);
+    const after = unreached.filter(entry => !isSplitFuture(entry));
+    const future = unreached.filter(isSplitFuture);
+    const futureTrading = future.filter(entry =>
+        isTradingDate(context.schedule, entry.requestedDate)
+    );
+    const futureClosed = future.filter(
+        entry => !isTradingDate(context.schedule, entry.requestedDate)
+    );
     const unusable = withStatus('unusable_price');
     const noData = withStatus('no_price_data');
     return [
@@ -707,9 +911,16 @@ function datesNotes(
             ? [
                   PRICE_STATS_NOTE_TEMPLATES.datesPreviousSession(
                       label,
-                      previous.map(
-                          entry => `${entry.requestedDate} → ${entry.date}`
-                      )
+                      pairsOf(previous)
+                  ),
+              ]
+            : []),
+        ...(missingDate !== null && acrossMissing.length > 0
+            ? [
+                  PRICE_STATS_NOTE_TEMPLATES.datesPreviousCloseMissing(
+                      label,
+                      pairsOf(acrossMissing),
+                      missingDate
                   ),
               ]
             : []),
@@ -727,6 +938,24 @@ function datesNotes(
                   PRICE_STATS_NOTE_TEMPLATES.datesAfterLastClose(
                       label,
                       after.map(entry => entry.requestedDate),
+                      lastDate
+                  ),
+              ]
+            : []),
+        ...(futureTrading.length > 0
+            ? [
+                  PRICE_STATS_NOTE_TEMPLATES.datesFuture(
+                      label,
+                      futureTrading.map(entry => entry.requestedDate),
+                      lastDate
+                  ),
+              ]
+            : []),
+        ...(futureClosed.length > 0
+            ? [
+                  PRICE_STATS_NOTE_TEMPLATES.datesFutureNoSession(
+                      label,
+                      futureClosed.map(entry => entry.requestedDate),
                       lastDate
                   ),
               ]
@@ -787,7 +1016,7 @@ function windowSummary(
         returnPct === null ||
         fromHighestClosePct === null
     ) {
-        return `${head}: close ${window.endClose}, no session after the base date, so no change measured`;
+        return `${head}: close ${window.endClose}, no close in the window after the base date, so no change measured`;
     }
     const annual =
         cagrPct === null ? '' : ` (annual rate ${signedPct(cagrPct)})`;
@@ -808,7 +1037,7 @@ function dateCloseText(entry: PriceStatsDateClose): string {
     }
     return entry.status === 'before_history'
         ? `${entry.requestedDate} (before the price history) no close`
-        : `${entry.requestedDate} (not in the data yet) no close`;
+        : `${entry.requestedDate} (not in the data) no close`;
 }
 
 interface SubjectComputation {
@@ -860,6 +1089,17 @@ function computeSubject(
               ]
             : []),
     ];
+    const schedule = scheduleOf(input);
+    const contextOn = (
+        today: string,
+        missingDate: string | null
+    ): DateContext => ({
+        schedule,
+        today,
+        todayKnown: isIsoDate(input.today),
+        unusableDates,
+        missingDate,
+    });
     if (last === undefined) {
         // No usable row remains: each requested date still gets an answer.
         const lookups =
@@ -880,7 +1120,12 @@ function computeSubject(
                 ...dropNotes,
                 ...(lookups === undefined
                     ? []
-                    : datesNotes(label, closes, lookups)),
+                    : datesNotes(
+                          label,
+                          closes,
+                          lookups,
+                          contextOn(input.today, null)
+                      )),
             ],
             view: {
                 subject: label,
@@ -900,23 +1145,27 @@ function computeSubject(
     }
 
     const today = localToday(input.today, last.date);
+    // An unusable row has its own notes: its date is not a close the data lacks.
+    const context = contextOn(
+        today,
+        firstTradingDateBetween(last.date, today, schedule, unusableDates)
+    );
     const resolved =
         window.kind === 'none'
             ? null
-            : resolveWindow(label, closes, window, today, validUnusable);
+            : resolveWindow(
+                  label,
+                  closes,
+                  window,
+                  today,
+                  validUnusable,
+                  context
+              );
     const base = resolved === null ? undefined : closes[resolved.baseIdx];
     const end = resolved === null ? undefined : closes[resolved.endIdx];
     const entries =
         request.dates.length > 0
-            ? request.dates.map(date =>
-                  dateCloseOf(
-                      closes,
-                      date,
-                      today,
-                      unusableDates,
-                      input.alwaysOpen
-                  )
-              )
+            ? request.dates.map(date => dateCloseOf(closes, date, context))
             : undefined;
     const startTarget =
         window.kind === 'none' ? null : startTargetOf(window, last.date, today);
@@ -938,12 +1187,6 @@ function computeSubject(
             ? []
             : [PRICE_STATS_NOTE_TEMPLATES.todayIgnored(label, last.date)]),
         ...(resolved?.notes ?? []),
-        ...(resolved !== null &&
-        base !== undefined &&
-        end !== undefined &&
-        base.date === end.date
-            ? [PRICE_STATS_NOTE_TEMPLATES.noSessionInWindow(label, base.date)]
-            : []),
         ...dropNotes,
         ...(base !== undefined && droppedAtStart.length > 0
             ? [
@@ -963,7 +1206,9 @@ function computeSubject(
                   ),
               ]
             : []),
-        ...(entries === undefined ? [] : datesNotes(label, closes, entries)),
+        ...(entries === undefined
+            ? []
+            : datesNotes(label, closes, entries, context)),
         ...(input.sessionInProgress
             ? [PRICE_STATS_NOTE_TEMPLATES.sessionInProgress(label, last.date)]
             : []),
@@ -1257,7 +1502,9 @@ function windowEcho(
  * One base rule for every window: it starts at the close of the last session
  * on or before its start date (a named period anchors on the subject's last
  * close; `ytd` (the year of the subject's `today`) and a calendar year use the previous year's last close). Bar
- * dates are the calendar, so a weekend or holiday needs no table. Highs and lows
+ * dates are the calendar, so a weekend or holiday inside the history needs no
+ * table; after the last close the subject's `sessionSpec` tells a date without
+ * a session from a close that is missing. Highs and lows
  * count the sessions after the base, plus the base itself when the window
  * starts at the history; the drawdown always starts from the base close. Closes print as given; derived values keep 2 decimals.
  * A figure that cannot be measured is `null`, never `NaN`; the result's `notes`
