@@ -321,6 +321,17 @@ export interface OverallDependencyInputs {
      * Omit `symbol`, `modelId`, and `dataProvider` — those are derived from the top-level inputs.
      *
      * Same `usage`-drop rule applies as for `technical` — see above.
+     *
+     * NOTE on `currentPrice`: it feeds the price-relative line (target upside)
+     * of the fundamental prompt and is in no cache key. This pipeline and a
+     * standalone `runFundamentalAnalysis` call share one cache entry, so
+     * whichever runs first decides its content: omit the price here and an
+     * analysis this pipeline generates is written with that line as `N/A` and
+     * is then served to the standalone call too. Pass what the standalone call
+     * passes: a number, `null`, or a lazy getter, which is called only when the
+     * fundamental axis generates, never on a cache hit. When the axis is
+     * skipped (`skipFundamental: true` or `assetClass: 'crypto'`) the value has
+     * no effect and the getter is never called.
      */
     fundamental?: Pick<
         SubmitFundamentalAnalysisOptions,
@@ -331,6 +342,7 @@ export interface OverallDependencyInputs {
         | 'waitUntil'
         | 'userApiKey'
         | 'reasoning'
+        | 'currentPrice'
     >;
     /**
      * Options forwarded verbatim to `runNewsAnalysis`.
