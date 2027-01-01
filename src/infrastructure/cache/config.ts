@@ -1483,9 +1483,25 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * peek key of the technical analysis goes cold once (and the overall keys that read it): deploy
  * outside U.S. and Korean market hours, as for any technical bump.
  *
+ * `p43` — computed values where the model read or guessed (2027-01-01). The `MA cycle` and
+ * `MACD cycle` lines end with when the stage began (`entered N bars ago from stage M`) or with
+ * the bars that hold no stage change, and the unfinished-bar rule names a cycle stage entered on
+ * the last bar. A `52-week position` line follows the `52-week high` line with how far up the
+ * range the price stands. The sell-off rule also keeps silent when the check reads `Not
+ * measurable`, whose sentence says what the reading needs without naming a cause the code does
+ * not know. The base-rate line of a chart pattern that beats its placebo says "pattern", not
+ * "family" (no row prints it today). The rules that name the two new values and the sell-off rule
+ * are stable bytes of every technical prompt. The cycle card gains the optional
+ * `barsSinceStageChange`; no other response field changes. The counterattack-line candle now needs
+ * its two closes to match within a fraction of the ATR as well as of the price (the match the
+ * tweezers and on-neck patterns use), and the regenerated candle base-rate table changes the
+ * sample count printed in the candle guide header. Every exact and peek key of the technical
+ * analysis goes cold once (and the overall keys that read it): deploy outside U.S. and Korean
+ * market hours, as for any technical bump.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p42' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p43' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest

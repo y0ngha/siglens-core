@@ -25,8 +25,10 @@ import {
     TIMEFRAME_MINUTES,
     TIMEFRAMES,
 } from '@/domain/constants/market';
+import { SECONDS_PER_DAY } from '@/domain/constants/time';
 import { calculateIndicators } from '@/domain/indicators';
 import { CRYPTO_SESSION, US_EQUITY_SESSION } from '@/domain/session';
+import { FIFTY_TWO_WEEK_LOOKBACK_DAYS } from '@/domain/signals/constants';
 import type { Bar, MarketSessionSpec, Timeframe } from '@/domain/types';
 import {
     dailySessionBars,
@@ -42,6 +44,7 @@ import {
 
 const US = US_EQUITY_SESSION as ScheduledSession;
 const TODAY = '2026-12-22';
+const TODAY_TIME = Date.parse(`${TODAY}T00:00:00Z`) / 1000;
 /** 12:02 ET on a Tuesday: every last bar below is still forming. */
 const OPEN_NOW = new Date(`${TODAY}T17:02:00Z`);
 /** After the bell of the same day. */
@@ -401,6 +404,35 @@ describe('the last bar in progress', () => {
         expect(older.join('\n')).not.toContain(NOT_FINAL_NOTE);
     });
 
+    it('marks a cycle stage entered on it, and not one entered earlier', () => {
+        const entered = / entered on this bar from stage \d/;
+        const linesOf = (length: number, now: Date): string[] => {
+            const bars = STANDARD_DAILY.slice(0, length);
+            const last = { ...bars[length - 1], time: TODAY_TIME };
+            return render('1Day', {
+                bars: [...bars.slice(0, -1), last],
+                higher: false,
+                now,
+            })
+                .split('\n')
+                .filter(line => /^- (?:MA|MACD) cycle \(/.test(line));
+        };
+        // The synthetic wave changes stage many times; these lengths end on the bars around one.
+        const lengths = Array.from({ length: 60 }, (_, i) => 200 + i);
+        const open = lengths.flatMap(length => linesOf(length, OPEN_NOW));
+        const closed = lengths.flatMap(length => linesOf(length, CLOSED_NOW));
+        expect(open.some(line => entered.test(line))).toBe(true);
+        expect(open.some(line => / ago from stage /.test(line))).toBe(true);
+        expect(open).toEqual(
+            closed.map(line =>
+                entered.test(line) ? `${line} ${NOT_FINAL_NOTE}` : line
+            )
+        );
+        expect(UNFINISHED_BAR_RULE).toContain(
+            'a signal newly lit on it or a cycle stage entered on it as confirmed.'
+        );
+    });
+
     it('marks the signals newly lit on it, and not an empty list', () => {
         const source = barsOf('1Day', OPEN_NOW);
         const last = source[source.length - 1];
@@ -592,10 +624,128 @@ describe('## Loaded Window', () => {
     });
 
     const LINE = '- 52-week high ';
+    const POSITION = '- 52-week position: ';
+
+    /** The daily chart with its last close (and a bar around it) moved to `close`. */
+    const closingAt = (close: number, bar: Partial<Bar> = {}): Bar[] => [
+        ...STANDARD_DAILY.slice(0, -1),
+        {
+            ...STANDARD_DAILY[STANDARD_DAILY.length - 1],
+            open: close,
+            high: close,
+            low: close,
+            close,
+            ...bar,
+        },
+    ];
+    const dailyPosition = (bars: Bar[]): string =>
+        lineOf(render('1Day', { bars, higher: false }), POSITION);
+    /** The high and low of the year before the last bar, as printed. */
+    const lastTime = STANDARD_DAILY[STANDARD_DAILY.length - 1].time;
+    const priorYear = STANDARD_DAILY.slice(0, -1).filter(
+        bar =>
+            bar.time >=
+            lastTime - FIFTY_TWO_WEEK_LOOKBACK_DAYS * SECONDS_PER_DAY
+    );
+    const yearHigh = Number(
+        Math.max(...priorYear.map(bar => bar.high)).toFixed(2)
+    );
+    const yearLow = Number(
+        Math.min(...priorYear.map(bar => bar.low)).toFixed(2)
+    );
+    const upTheRange = (share: number): number =>
+        Number((yearLow + share * (yearHigh - yearLow)).toFixed(2));
+
+    it('says how far up the 52-week range the price stands, right below the range', () => {
+        const lines = render('1Day', {
+            bars: closingAt(upTheRange(0.84)),
+            higher: false,
+        }).split('\n');
+        const at = lines.findIndex(line => line.startsWith(LINE));
+        expect(at).toBeGreaterThan(0);
+        expect(lines[at + 1]).toBe(
+            '- 52-week position: 84% of the way from the low up to the high (nearer the high)'
+        );
+    });
+
+    it.each([
+        [
+            'below the middle',
+            upTheRange(0.34),
+            '34% of the way from the low up to the high (nearer the low)',
+        ],
+        [
+            'in the middle',
+            upTheRange(0.5),
+            '50% of the way from the low up to the high (midway between the two)',
+        ],
+        ['on the high', yearHigh, 'at the 52-week high'],
+        ['on the low', yearLow, 'at the 52-week low'],
+        // The last bar belongs to the range, so a new extreme is the extreme.
+        ['on a new high', yearHigh + 5, 'at the 52-week high'],
+        ['on a new low', yearLow - 5, 'at the 52-week low'],
+    ])('a daily close %s', (_, close, text) => {
+        expect(dailyPosition(closingAt(close))).toBe(`${POSITION}${text}`);
+    });
+
+    it('prints no percentage for a daily close its own unusable bar leaves outside the range', () => {
+        expect(dailyPosition(closingAt(yearHigh + 5, { open: 0 }))).toBe(
+            `${POSITION}above the 52-week high`
+        );
+        expect(dailyPosition(closingAt(yearLow - 5, { open: 0 }))).toBe(
+            `${POSITION}below the 52-week low`
+        );
+    });
+
+    it('reads the weekly and the intraday chart too', () => {
+        const inside =
+            /^- 52-week position: (?:at the 52-week (?:high|low)|\d{1,3}% of the way from the low up to the high \((?:nearer the (?:high|low)|midway between the two)\))$/;
+        expect(lineOf(render('1Week'), POSITION)).toMatch(inside);
+        const weekly = barsOf('1Week', OPEN_NOW).slice(-51);
+        expect(render('1Week', { bars: weekly })).not.toContain(POSITION);
+        expect(render('5Min', { higher: false })).not.toContain(POSITION);
+    });
+
+    it('names the daily bars when an intraday price left their range', () => {
+        const bars = barsOf('5Min', OPEN_NOW);
+        const closing = (close: number): string =>
+            lineOf(
+                render('5Min', {
+                    bars: [
+                        ...bars.slice(0, -1),
+                        { ...bars[bars.length - 1], close },
+                    ],
+                }),
+                POSITION
+            );
+        expect(closing(1_000)).toBe(
+            `${POSITION}above the 52-week high of the daily bars through 2026-12-22`
+        );
+        expect(closing(1)).toBe(
+            `${POSITION}below the 52-week low of the daily bars through 2026-12-22`
+        );
+        const [high, low] = [
+            ...lineOf(render('5Min'), LINE).matchAll(
+                /(?:high|low) ([\d.]+) \(/g
+            ),
+        ].map(match => Number(match[1]));
+        expect(closing(low + 0.84 * (high - low))).toBe(
+            `${POSITION}84% of the way from the low up to the high (nearer the high)`
+        );
+    });
+
+    it('tells the model to take the nearer extreme from that line alone', () => {
+        expect(build('1Day').stable).toContain(
+            'For a 52-week extreme quote the `52-week high` line when it is printed. Say which of the two extremes the price is nearer to only from the `52-week position` line, and never compare the two percentages of the `52-week high` line with each other. When these lines are not printed, say nothing about a 52-week range.'
+        );
+    });
 
     it('reads the 52-week range from the daily chart itself', () => {
         const year = STANDARD_DAILY.filter(
-            bar => bar.time >= STANDARD_DAILY.at(-1)!.time - 365 * 86_400
+            bar =>
+                bar.time >=
+                STANDARD_DAILY.at(-1)!.time -
+                    FIFTY_TWO_WEEK_LOOKBACK_DAYS * SECONDS_PER_DAY
         );
         const high = Math.max(...year.map(bar => bar.high));
         const low = Math.min(...year.map(bar => bar.low));
@@ -611,6 +761,7 @@ describe('## Loaded Window', () => {
         const text = render('1Day', { bars: STANDARD_DAILY.slice(-200) });
         expect(text).toContain('## Loaded Window (200 bars');
         expect(text).not.toContain(LINE);
+        expect(text).not.toContain(POSITION);
     });
 
     it('drops the distance, not the range, when the last close is unusable', () => {
@@ -622,9 +773,11 @@ describe('## Loaded Window', () => {
         expect(expected).toMatch(
             /^- 52-week high [\d.]+ \([\d-]+\) \/ low [\d.]+ \([\d-]+\)$/
         );
-        [Number.NaN, 0].forEach(close =>
-            expect(line([...head, { ...last, close }])).toBe(expected)
-        );
+        [Number.NaN, 0].forEach(close => {
+            const bars = [...head, { ...last, close }];
+            expect(line(bars)).toBe(expected);
+            expect(dailyPosition(bars)).toBe('');
+        });
     });
 
     it('names the weeks on a weekly chart', () => {

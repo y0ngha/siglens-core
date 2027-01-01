@@ -13,6 +13,11 @@ import type {
     SkillGating,
     SkillType,
 } from '@/domain/types';
+import { US_EQUITY_SESSION } from '@/domain/session';
+import {
+    dailySessionBars,
+    type ScheduledSession,
+} from './fixtures/sessionBars';
 import doubleTop from '@/__tests__/domain/patterns/fixtures/double-top.json';
 
 const bars = (doubleTop as { bars: Bar[] }).bars;
@@ -245,7 +250,7 @@ describe('computed cards in the technical prompt', () => {
         const out = build([MA_CYCLE, MACD_CYCLE, FIB]);
         const prompt = `${out.stable}\n\n${out.dynamic}`;
         const stageOf = (prefix: string): number | null => {
-            const m = lineOf(prompt, prefix).match(/; stage (\d)\s*$/);
+            const m = lineOf(prompt, prefix).match(/; stage (\d),/);
             return m === null ? null : Number(m[1]);
         };
         const stages = out.cycleCards.map(c => c.cycle?.stage ?? null);
@@ -255,6 +260,108 @@ describe('computed cards in the technical prompt', () => {
             )
         );
     });
+
+    it('ends each cycle line with the timing its card holds, with or without a cycle skill', () => {
+        const wave = dailySessionBars(
+            US_EQUITY_SESSION as ScheduledSession,
+            '2026-01-02',
+            '2026-09-30'
+        );
+        const prompts = Array.from({ length: 60 }, (_, i) => {
+            const part = wave.slice(0, 61 + i);
+            const options = {
+                symbol: 'AAPL',
+                companyName: 'Apple Inc.',
+                bars: part,
+                indicators: calculateIndicators(part),
+                timeframe: '1Day' as const,
+            };
+            return {
+                out: buildAnalysisPrompt({
+                    ...options,
+                    skills: [MA_CYCLE, MACD_CYCLE],
+                }),
+                bare: buildAnalysisPrompt(options).dynamic,
+            };
+        });
+        const forms = prompts.flatMap(({ out, bare }) =>
+            out.cycleCards.map(({ cycle }) => {
+                const prefix =
+                    cycle?.kind === 'ma_cycle'
+                        ? '- MA cycle ('
+                        : '- MACD cycle (';
+                const line = lineOf(out.dynamic, prefix);
+                expect(lineOf(bare, prefix)).toBe(line);
+                const since = cycle?.barsSinceStageChange;
+                const end =
+                    since === null
+                        ? /, no stage change in the (?:last 120 bars|\d+ bars that have a stage)$/
+                        : since === 0
+                          ? `, entered on this bar from stage ${cycle?.previousStage}`
+                          : `, entered ${since} ${since === 1 ? 'bar' : 'bars'} ago from stage ${cycle?.previousStage}`;
+                expect(line.slice(line.indexOf('; stage ') + 9)).toEqual(
+                    typeof end === 'string' ? end : expect.stringMatching(end)
+                );
+                return since === null ? 'none' : since === 0 ? 'now' : 'ago';
+            })
+        );
+        expect(new Set(forms)).toEqual(new Set(['none', 'now', 'ago']));
+    });
+
+    it.each([1, 2, 100, 150])(
+        'never enters a stage from itself after a NaN close %i bars from the end',
+        fromEnd => {
+            const wave = dailySessionBars(
+                US_EQUITY_SESSION as ScheduledSession,
+                '2025-01-02',
+                '2026-09-30'
+            );
+            const timings = Array.from({ length: 20 }, (_, i) => {
+                const part = wave.slice(0, 260 + i * 3);
+                const at = part.length - fromEnd;
+                part[at] = { ...part[at], close: Number.NaN };
+                const { dynamic, cycleCards } = buildAnalysisPrompt({
+                    symbol: 'AAPL',
+                    companyName: 'Apple Inc.',
+                    bars: part,
+                    indicators: calculateIndicators(part),
+                    skills: [MA_CYCLE, MACD_CYCLE],
+                    timeframe: '1Day',
+                });
+                expect(cycleCards).toHaveLength(2);
+                return cycleCards.map(({ cycle, summary }) => {
+                    expect(cycle?.previousStage).not.toBe(cycle?.stage);
+                    const line = lineOf(
+                        dynamic,
+                        cycle?.kind === 'ma_cycle'
+                            ? '- MA cycle ('
+                            : '- MACD cycle ('
+                    );
+                    expect(line).toContain(`; stage ${cycle?.stage}`);
+                    expect(line).not.toContain(`from stage ${cycle?.stage}`);
+                    // No bar from the NaN on has a stage, so none was entered on the last bar.
+                    expect(line).not.toContain('entered on this bar');
+                    // The card says how long and how often only when the line has timing.
+                    const timed = fromEnd <= 120;
+                    expect(
+                        /has held since|bars in the stage/.test(summary)
+                    ).toBe(timed);
+                    expect(summary.includes('stage changes in the last')).toBe(
+                        timed
+                    );
+                    return line.slice(line.indexOf('; stage ') + 9);
+                });
+            }).flat();
+            // A NaN older than the window leaves no bar to date the stage by.
+            if (fromEnd > 120) expect(new Set(timings)).toEqual(new Set(['']));
+            else
+                expect(
+                    timings.some(end =>
+                        /^, entered \d+ bars? ago from/.test(end)
+                    )
+                ).toBe(true);
+        }
+    );
 
     it('is identical to the old prompt wherever the cards do not reach: the strategy list keeps its order', () => {
         const out = text([FIB, MA_CYCLE]);

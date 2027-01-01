@@ -822,14 +822,14 @@ const MA_ROLE_OF_PERIOD: Readonly<Record<number, string>> = {
     60: 'long',
 };
 
-/** The `- MA cycle` / `- MACD cycle` line of `## Indicator State`. */
+/** The `- MA cycle` / `- MACD cycle` line of `## Indicator State`; since `p43` the stage is followed by when it began. */
 export function printedCycle(prompt: string, kind: CycleKind): PrintedCycle {
     const line =
         lineStarting(
             prompt,
             kind === 'ma_cycle' ? '- MA cycle (' : '- MACD cycle ('
         ) ?? '';
-    const stage = line.match(/; stage (\d)\s*$/);
+    const stage = line.match(/; stage (\d)(?=,|\s*$)/);
     const maValues = lineStarting(prompt, '- MA: ');
     return {
         stage: stage === null ? null : Number(stage[1]),

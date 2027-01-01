@@ -365,7 +365,7 @@ export function macdCycleStageOf(
 
 /**
  * `- MACD cycle (EMA9/21/60): upper (EMA9−EMA21) ±x, middle (EMA9−EMA60) ±y,
- * lower (EMA21−EMA60) ±z; stage N` — the exact line
+ * lower (EMA21−EMA60) ±z; stage N`, then `timing` (since when) — the exact line
  * `skills/strategies/macd-cycle.md` cites instead of computing MACD(상/중/하)
  * itself. `stage N/A (transition)` when the three signs match none of the
  * six table rows (two of the eight sign combinations are transition-only, by
@@ -373,7 +373,8 @@ export function macdCycleStageOf(
  */
 function macdCycleLine(
     ema: Record<number, (number | null)[]>,
-    diffDp: number
+    diffDp: number,
+    timing: string
 ): string {
     const short = lastValueOf(ema[MACD_CYCLE_EMA_SHORT]);
     const mid = lastValueOf(ema[MACD_CYCLE_EMA_MID]);
@@ -388,7 +389,7 @@ function macdCycleLine(
     const lower = mid - long;
     const stage = macdCycleStageOf(short, mid, long);
     const stageLabel =
-        stage !== null ? `stage ${stage}` : 'stage N/A (transition)';
+        stage !== null ? `stage ${stage}${timing}` : 'stage N/A (transition)';
 
     return `- ${label}: upper (EMA${MACD_CYCLE_EMA_SHORT}−EMA${MACD_CYCLE_EMA_MID}) ${formatSignedNumber(upper, diffDp)}, middle (EMA${MACD_CYCLE_EMA_SHORT}−EMA${MACD_CYCLE_EMA_LONG}) ${formatSignedNumber(middle, diffDp)}, lower (EMA${MACD_CYCLE_EMA_MID}−EMA${MACD_CYCLE_EMA_LONG}) ${formatSignedNumber(lower, diffDp)}; ${stageLabel}`;
 }
@@ -461,15 +462,16 @@ const isMaTie = (a: number, b: number): boolean =>
 
 /**
  * @internal The MA-cycle stage of the three MA values (short, medium, long), the one table the
- * prompt line and the cycle card share. `null` on a missing value or a tie between two
- * neighbours, floating-point noise aside (the line then reads `N/A`).
+ * prompt line and the cycle card share. `null` on a missing or non-finite value or a tie between
+ * two neighbours, floating-point noise aside (the line then reads `N/A`).
  */
 export function maCycleStageOf(
     short: number | null,
     medium: number | null,
     long: number | null
 ): MaCycleStage | null {
-    if (short === null || medium === null || long === null) return null;
+    // NaN sorts nowhere and ties with nothing, so unchecked it would read as the input order.
+    if (!isFinite(short) || !isFinite(medium) || !isFinite(long)) return null;
     const sorted = (
         [
             { role: 'short', v: short },
@@ -489,9 +491,12 @@ export function maCycleStageOf(
  * 이동평균선 대순환 stage, which is fixed by the order of the three MAs alone.
  * The model read the order off the values itself and wrote "MA5 44.24 >
  * MA60 39.97 > MA20 40.90" with the stage that order implies, in every IONQ
- * run of the 2026-10-02 A/B. `N/A` on a missing value or a tie.
+ * run of the 2026-10-02 A/B. `N/A` on a missing value or a tie. `timing` follows the stage.
  */
-function maCycleLine(series: Record<number, (number | null)[]>): string {
+function maCycleLine(
+    series: Record<number, (number | null)[]>,
+    timing: string
+): string {
     const at = (role: MaCycleRole): number | null =>
         lastValueOf(series[MA_CYCLE_PERIODS[role]]);
     const [short, medium, long] = [at('short'), at('medium'), at('long')];
@@ -505,7 +510,7 @@ function maCycleLine(series: Record<number, (number | null)[]>): string {
             ? `${MA_CYCLE_LABEL}: N/A (two MAs equal)`
             : `${MA_CYCLE_LABEL}: N/A`;
     }
-    return `${MA_CYCLE_LABEL}: ${cycle.order.map(role => `MA${MA_CYCLE_PERIODS[role]}`).join('>')}; stage ${cycle.stage}`;
+    return `${MA_CYCLE_LABEL}: ${cycle.order.map(role => `MA${MA_CYCLE_PERIODS[role]}`).join('>')}; stage ${cycle.stage}${timing}`;
 }
 
 /** @internal `- RSI(14): 64.83 neutral (overbought ≥ 70, oversold ≤ 30)` — so "과열" is never said of a sub-70 RSI. */
@@ -611,6 +616,12 @@ export interface IndicatorStateInput {
     /** Last and previous bar high/low for the gap line; `undefined` renders `N/A`. */
     lastBar: BarRange | undefined;
     prevBar: BarRange | undefined;
+    /**
+     * What follows the stage on the two cycle lines (`formatCycleTiming`, from the same reading
+     * the cards are built from). Omitted, a line ends with its stage; an `N/A` line never takes it.
+     */
+    maCycleTiming?: string;
+    macdCycleTiming?: string;
 }
 
 /**
@@ -631,7 +642,7 @@ export function buildIndicatorStateSection(input: IndicatorStateInput): string {
         stackLine('MA', input.maPeriods, input.ma),
         maSpreadLine('MA', input.maPeriods, input.ma),
         stackLine('EMA', input.emaPeriods, input.ema),
-        maCycleLine(input.ma),
+        maCycleLine(input.ma, input.maCycleTiming ?? ''),
         rsiLine(input.rsi),
         macdLine(input.macd, input.macdHistogramTrend),
         dmiLine(input.dmi),
@@ -649,7 +660,7 @@ export function buildIndicatorStateSection(input: IndicatorStateInput): string {
             input.price
         ),
         atrPctLine(input.atr, input.price),
-        macdCycleLine(input.ema, input.diffDp),
+        macdCycleLine(input.ema, input.diffDp, input.macdCycleTiming ?? ''),
         volumeLine(input.lastVolume, input.priorVolumes, input.finishedVolume),
         gapLine(
             input.lastBar,
