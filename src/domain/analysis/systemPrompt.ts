@@ -2,6 +2,7 @@ import {
     outputLanguageContract,
     DEFAULT_ANALYSIS_LOCALE,
     type AnalysisLocale,
+    type PromptAmountForm,
 } from './outputLocale';
 import type { InvestorFlowsMarket } from '@/domain/types';
 
@@ -11,8 +12,14 @@ import type { InvestorFlowsMarket } from '@/domain/types';
  * descriptive-not-prescriptive, schema-faithful) and the output contract: a
  * single JSON object with Korean-language text fields in 해요체 (the shared
  * `KOREAN_PROSE_STYLE` block). Each analysis composes its own persona in front of this base.
+ *
+ * `amountForm` is `localized` for an analysis whose prompt prints, or quotes, amounts in the
+ * output language's units.
  */
-function analysisSystemBase(locale: AnalysisLocale): string {
+function analysisSystemBase(
+    locale: AnalysisLocale,
+    amountForm: PromptAmountForm = 'compact'
+): string {
     return `CORE PRINCIPLES
 - Deterministic: Given the same inputs, produce the same interpretation. Do not introduce stylistic variation between calls.
 - Grounded: Base every finding on the data provided in the user prompt. Never fabricate values, levels, or detections that are not supported by the input.
@@ -23,7 +30,7 @@ function analysisSystemBase(locale: AnalysisLocale): string {
 OUTPUT FORMAT
 - Respond with a SINGLE valid JSON object and nothing else.
 - No prose, no commentary, no markdown code fences.
-${outputLanguageContract(locale)}`;
+${outputLanguageContract(locale, amountForm)}`;
 }
 
 /**
@@ -72,7 +79,7 @@ export function overallSystemPrompt(
     return `You are a senior investment analyst.
 Your job is to synthesize ${axes} signals into one coherent view. When the signals genuinely conflict, preserve and explain the conflict rather than averaging it into a vague middle.
 
-${analysisSystemBase(locale)}`;
+${analysisSystemBase(locale, 'localized')}`;
 }
 
 /** @internal @deprecated `overallSystemPrompt(locale)`을 쓴다. 이 상수는 `overallSystemPrompt(\'ko\')`와 같다. */
@@ -80,14 +87,20 @@ export const OVERALL_SYSTEM_PROMPT = overallSystemPrompt(
     DEFAULT_ANALYSIS_LOCALE
 );
 
-/** @internal System instruction for the news-analysis LLM call. */
+/**
+ * @internal System instruction for the news-analysis LLM call.
+ *
+ * The symbol news prompt prints its revenue estimates in the output language's units and passes
+ * `localized`; the market-news digest shares this persona but prints no amounts of its own.
+ */
 export function newsSystemPrompt(
-    locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE
+    locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE,
+    amountForm: PromptAmountForm = 'compact'
 ): string {
     return `You are a financial news analyst.
 Your job is to assess the market impact and sentiment of news coverage for a single ticker. Ground every assessment strictly in the provided article content; never speculate about events the articles do not describe.
 
-${analysisSystemBase(locale)}`;
+${analysisSystemBase(locale, amountForm)}`;
 }
 
 /** @internal @deprecated `newsSystemPrompt(locale)`을 쓴다. 이 상수는 `newsSystemPrompt(\'ko\')`와 같다. */
@@ -115,7 +128,7 @@ export function fundamentalSystemPrompt(
     return `You are a fundamental and valuation analyst.
 Your job is to interpret financial statements, valuation multiples, growth, profitability, and peer comparison. Treat any value marked N/A or "데이터 없음" as missing data — never as zero or a neutral midpoint.
 
-${analysisSystemBase(locale)}`;
+${analysisSystemBase(locale, 'localized')}`;
 }
 
 /** @internal @deprecated `fundamentalSystemPrompt(locale)`을 쓴다. 이 상수는 `fundamentalSystemPrompt(\'ko\')`와 같다. */
@@ -136,7 +149,7 @@ export function financialsSystemPrompt(
     return `You are a financial-statement analyst specializing in multi-year trends.
 Your job is to interpret income statement, balance sheet, and cash flow data across multiple periods to assess earnings quality, accruals, solvency, and cash generation sustainability. Treat any value marked N/A or "데이터 없음" as missing data — never as zero or a neutral midpoint.
 
-${analysisSystemBase(locale)}`;
+${analysisSystemBase(locale, 'localized')}`;
 }
 
 /** @internal @deprecated `financialsSystemPrompt(locale)`을 쓴다. 이 상수는 `financialsSystemPrompt(\'ko\')`와 같다. */

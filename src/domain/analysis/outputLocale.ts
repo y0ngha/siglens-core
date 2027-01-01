@@ -48,11 +48,10 @@ export function isValidAnalysisLocale(
 /**
  * @internal 알 수 없는 값이 오면 기본 로케일로 떨어뜨린다.
  *
- * 이 파일의 세 소비자(`outputLanguageName`·`outputLanguageContract`·
- * `outputLanguageReminder`)가 전부 `OUTPUT_LANGUAGE[locale]`을 구조분해하므로,
- * 검증을 각자 하면 하나만 빠뜨려도 그 경로만 죽는다. 한 곳에서 좁힌다.
+ * 로케일을 받는 헬퍼는 모두 이 함수를 거쳐 좁힌다. 로케일별 표를 그대로 읽으면
+ * 알 수 없는 값에서 죽고, 검증을 각자 하면 하나만 빠뜨려도 그 경로만 죽는다.
  */
-function resolve(locale: AnalysisLocale): AnalysisLocale {
+export function resolveAnalysisLocale(locale: AnalysisLocale): AnalysisLocale {
     return isValidAnalysisLocale(locale) ? locale : DEFAULT_ANALYSIS_LOCALE;
 }
 
@@ -94,7 +93,107 @@ const OUTPUT_LANGUAGE: Record<
 
 /** @internal 프롬프트에 박을 언어 이름 — `"Korean markdown"` 같은 필드 설명에 쓴다. */
 export function outputLanguageName(locale: AnalysisLocale): string {
-    return OUTPUT_LANGUAGE[resolve(locale)].name;
+    return OUTPUT_LANGUAGE[resolveAnalysisLocale(locale)].name;
+}
+
+/** @internal Output languages that write large amounts in units of their own. */
+export type LocalAmountLocale = Exclude<AnalysisLocale, 'en'>;
+
+/** One unit of a language's large numbers. */
+interface LocalAmountUnit {
+    readonly size: number;
+    readonly name: string;
+}
+
+/** @internal Each language's large units, largest first. */
+export const LOCAL_AMOUNT_UNITS: Readonly<
+    Record<LocalAmountLocale, readonly LocalAmountUnit[]>
+> = {
+    ko: [
+        { size: 1e12, name: '조' },
+        { size: 1e8, name: '억' },
+        { size: 1e4, name: '만' },
+    ],
+    ja: [
+        { size: 1e12, name: '兆' },
+        { size: 1e8, name: '億' },
+        { size: 1e4, name: '万' },
+    ],
+    zh: [
+        { size: 1e12, name: '万亿' },
+        { size: 1e8, name: '亿' },
+        { size: 1e4, name: '万' },
+    ],
+};
+
+/** @internal `조, 억, 만`: the unit names as a rule lists them. */
+export function localAmountUnitNames(locale: LocalAmountLocale): string {
+    return LOCAL_AMOUNT_UNITS[locale].map(unit => unit.name).join(', ');
+}
+
+/**
+ * @internal Each language's currency names by ISO code. A code that is not here is printed as
+ * the code.
+ */
+export const LOCAL_CURRENCY_NAMES: Readonly<
+    Record<LocalAmountLocale, ReadonlyMap<string, string>>
+> = {
+    ko: new Map([
+        ['USD', '달러'],
+        ['KRW', '원'],
+        ['JPY', '엔'],
+        ['CNY', '위안'],
+        ['EUR', '유로'],
+        ['TWD', '대만달러'],
+        ['HKD', '홍콩달러'],
+        ['GBP', '파운드'],
+    ]),
+    ja: new Map([
+        ['USD', 'ドル'],
+        ['KRW', 'ウォン'],
+        ['JPY', '円'],
+        ['CNY', '人民元'],
+        ['EUR', 'ユーロ'],
+        ['TWD', '台湾ドル'],
+        ['HKD', '香港ドル'],
+        ['GBP', 'ポンド'],
+    ]),
+    zh: new Map([
+        ['USD', '美元'],
+        ['KRW', '韩元'],
+        ['JPY', '日元'],
+        ['CNY', '元人民币'],
+        ['EUR', '欧元'],
+        ['TWD', '新台币'],
+        ['HKD', '港元'],
+        ['GBP', '英镑'],
+    ]),
+};
+
+/**
+ * @internal How the prompt an instruction goes with prints large amounts.
+ *
+ * - `compact`: as the source has them (`145.1B USD`, `$1.2B`), or not at all.
+ * - `localized`: in the output language's units (`formatLocalizedAmount`), or quoting text that
+ *   has them so. The `$1.2B` rule then must not reach those amounts.
+ */
+export type PromptAmountForm = 'compact' | 'localized';
+
+/**
+ * How the amounts a `$1.2B` rule has to exempt look, or `null` when it holds for every amount: a
+ * compact prompt, or English, which keeps the compact form everywhere.
+ *
+ * The currency names cover an amount too small for a unit (`12,345ドル`). One printed with a bare
+ * ISO code or with no currency needs no exemption there: the rule is about USD and KRW, and both
+ * have a name in every language.
+ */
+function exemptAmounts(
+    locale: AnalysisLocale,
+    amountForm: PromptAmountForm
+): string | null {
+    return amountForm === 'compact' || locale === 'en'
+        ? null
+        : `printed with one of the units ${localAmountUnitNames(locale)}, or with a currency name (${[...LOCAL_CURRENCY_NAMES[locale].values()].join(', ')}),`;
 }
 
 /**
@@ -104,9 +203,21 @@ export function outputLanguageName(locale: AnalysisLocale): string {
  * (`122,000원`)라, 영어 분석이 "214.13 dollars"를 쓰는 일이 있었다. 기본
  * 로케일은 자연스러운 한국어(달러/원)를 그대로 두므로 이 문장은 비-ko에만 붙는다 —
  * ko 프롬프트 바이트는 바뀌지 않는다.
+ *
+ * 금액을 출력 언어의 단위로 찍는 프롬프트(`localized`)에서는 그 금액을 `$1.2B` 규칙에서
+ * 뺀다. 안 빼면 이 규칙이 모델에게 億을 B로 되돌리라고 시킨다.
  */
-const CURRENCY_WRITING_RULE =
-    '- Write USD prices with a leading $ and cents ($214.13), never "214.13 dollars" or "USD 214.13"; write large amounts as $1.2B. Write KRW prices as ₩122,000 (or "122,000 won"). The Korean-language examples elsewhere in this prompt (e.g. "122,000원") show structure only — do not copy their wording or their currency; use the listing currency in the format above. This applies to EVERY string field in the JSON, not only the prose — key-level and target reasons, rationale, signal descriptions and scenario triggers: write "pivot S1 at $213.90", never "pivot S1 at 213.90". Price ranges carry the symbol on both ends: "the $208.93 to $243.37 leg", never "the 208.93 to 243.37 leg".';
+function currencyWritingRule(
+    locale: AnalysisLocale,
+    amountForm: PromptAmountForm
+): string {
+    const exempt = exemptAmounts(locale, amountForm);
+    const largeAmounts =
+        exempt === null
+            ? 'write large amounts as $1.2B'
+            : `copy an amount that is ${exempt} exactly as printed, and write any other large amount as $1.2B`;
+    return `- Write USD prices with a leading $ and cents ($214.13), never "214.13 dollars" or "USD 214.13"; ${largeAmounts}. Write KRW prices as ₩122,000 (or "122,000 won"). The Korean-language examples elsewhere in this prompt (e.g. "122,000원") show structure only — do not copy their wording or their currency; use the listing currency in the format above. This applies to EVERY string field in the JSON, not only the prose — key-level and target reasons, rationale, signal descriptions and scenario triggers: write "pivot S1 at $213.90", never "pivot S1 at 213.90". Price ranges carry the symbol on both ends: "the $208.93 to $243.37 leg", never "the 208.93 to 243.37 leg".`;
+}
 
 /**
  * @internal 사용자가 읽는 한국어 산문의 문체 규칙 — 모든 한국어 출력 프롬프트가
@@ -140,8 +251,13 @@ const NON_KOREAN_PUNCTUATION_RULE =
  * **이 문장이 언어의 단일 소스다.** 필드 설명에도 언어 이름이 들어가지만
  * 그건 보조이고, 둘이 어긋나면 이쪽이 이긴다고 명시한다 — 스키마 설명은
  * 필드가 40개 넘어 하나만 놓쳐도 그 필드만 다른 언어로 나오기 때문이다.
+ *
+ * @param amountForm - 함께 나가는 프롬프트가 큰 금액을 찍는 형식({@link PromptAmountForm}).
  */
-export function outputLanguageContract(locale: AnalysisLocale): string {
+export function outputLanguageContract(
+    locale: AnalysisLocale,
+    amountForm: PromptAmountForm = 'compact'
+): string {
     /*
      * 기본 로케일은 언어 한 줄 + {@link KOREAN_PROSE_STYLE}이다. 이 문장을
      * 바꾸면 모든 한국어 프롬프트 바이트가 바뀌므로 각 축의 프롬프트 버전을
@@ -149,7 +265,7 @@ export function outputLanguageContract(locale: AnalysisLocale): string {
      * 프롬프트가 "Korean"이라고 못 박아 둔 필드 설명을 뒤집어야 하는 쪽이
      * 그쪽뿐이다.
      */
-    const safe = resolve(locale);
+    const safe = resolveAnalysisLocale(locale);
     if (safe === DEFAULT_ANALYSIS_LOCALE) {
         return `- All text content inside the JSON MUST be written in Korean (한국어) in ${OUTPUT_LANGUAGE.ko.register}.\n${KOREAN_PROSE_STYLE}`;
     }
@@ -159,7 +275,7 @@ export function outputLanguageContract(locale: AnalysisLocale): string {
         `- This language rule overrides every other language hint in the user prompt. If a field description names a different language, ignore that name and still write ${name}.`,
         '- Ticker symbols, company names as officially registered, and standard finance abbreviations (RSI, MACD, EPS, P/E) stay in their original form.',
         NON_KOREAN_PUNCTUATION_RULE,
-        CURRENCY_WRITING_RULE,
+        currencyWritingRule(safe, amountForm),
     ].join('\n');
 }
 
@@ -176,18 +292,28 @@ export function outputLanguageContract(locale: AnalysisLocale): string {
  *
  * 기본 로케일(ko)에서는 빈 문자열이다. 지금까지 나가던 프롬프트와 바이트가
  * 같아야 기존 캐시 엔트리와 프리픽스 캐시가 그대로 살아 있다.
+ *
+ * @param amountForm - 시스템 프롬프트의 {@link outputLanguageContract}에 넘긴 값과 같아야 한다.
  */
-export function outputLanguageReminder(locale: AnalysisLocale): string {
-    const safe = resolve(locale);
+export function outputLanguageReminder(
+    locale: AnalysisLocale,
+    amountForm: PromptAmountForm = 'compact'
+): string {
+    const safe = resolveAnalysisLocale(locale);
     if (safe === DEFAULT_ANALYSIS_LOCALE) return '';
     const { name, register } = OUTPUT_LANGUAGE[safe];
+    const exempt = exemptAmounts(safe, amountForm);
+    const largeAmounts =
+        exempt === null
+            ? 'large amounts as $1.2B'
+            : `an amount ${exempt} exactly as printed, any other large amount as $1.2B`;
     return [
         '',
         'OUTPUT LANGUAGE (FINAL, OVERRIDES EVERYTHING ABOVE)',
         `- Write every human-readable text value in ${name}, in ${register}.`,
         `- Field descriptions above may say "Korean" or use field names ending in "Ko". Those name the field, not the language. Write ${name} regardless.`,
         '- Keep JSON keys, ticker symbols, and standard finance abbreviations exactly as specified.',
-        '- Currency: USD prices as $214.13 (leading $, cents), never "214.13 dollars" or "USD 214.13"; large amounts as $1.2B; KRW as ₩122,000 or "122,000 won". Applies to every string field (reasons, rationale, signals, scenarios), never a bare number: "pivot S1 at $213.90", not "pivot S1 at 213.90"; ranges as "$208.93 to $243.37".',
+        `- Currency: USD prices as $214.13 (leading $, cents), never "214.13 dollars" or "USD 214.13"; ${largeAmounts}; KRW as ₩122,000 or "122,000 won". Applies to every string field (reasons, rationale, signals, scenarios), never a bare number: "pivot S1 at $213.90", not "pivot S1 at 213.90"; ranges as "$208.93 to $243.37".`,
     ].join('\n');
 }
 
@@ -203,7 +329,7 @@ export function outputLanguageReminder(locale: AnalysisLocale): string {
  * 필드명을 그대로 두고 내용 언어만 말한다.
  */
 export function localizedFieldDirective(locale: AnalysisLocale): string {
-    const safe = resolve(locale);
+    const safe = resolveAnalysisLocale(locale);
     if (safe === DEFAULT_ANALYSIS_LOCALE) {
         return `- All KO fields must be written in Korean (${OUTPUT_LANGUAGE.ko.register}).`;
     }
@@ -222,7 +348,7 @@ export function localizedFieldDirective(locale: AnalysisLocale): string {
  * 기본 로케일 프롬프트의 바이트가 달라져 기존 캐시가 통째로 낡는다.
  */
 export function schemaLanguageLabel(locale: AnalysisLocale): string {
-    const safe = resolve(locale);
+    const safe = resolveAnalysisLocale(locale);
     return safe === DEFAULT_ANALYSIS_LOCALE
         ? '한국어'
         : OUTPUT_LANGUAGE[safe].name;
@@ -238,11 +364,11 @@ export function schemaLanguageLabel(locale: AnalysisLocale): string {
 export function localeKeySuffixFor(locale: AnalysisLocale | undefined): string {
     if (locale === undefined) return '';
     /*
-     * **이 파일의 다른 함수들과 같이 `resolve`를 거친다.** 안 거치면 유니언
+     * **이 파일의 다른 함수들과 같이 `resolveAnalysisLocale`를 거친다.** 안 거치면 유니언
      * 밖의 값(`'kr'` 같은 오타, core가 아직 모르는 새 UI 로케일)이 왔을 때
-     * 산출물은 `resolve` 덕에 한국어로 나오는데 키만 `:lang=kr`로 갈린다 —
+     * 산출물은 `resolveAnalysisLocale` 덕에 한국어로 나오는데 키만 `:lang=kr`로 갈린다 —
      * 크래시는 아니지만 그 요청이 기존 한국어 캐시를 영영 못 맞힌다.
      */
-    const safe = resolve(locale);
+    const safe = resolveAnalysisLocale(locale);
     return safe === DEFAULT_ANALYSIS_LOCALE ? '' : `:lang=${safe}`;
 }

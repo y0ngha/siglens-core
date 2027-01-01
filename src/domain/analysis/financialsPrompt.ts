@@ -7,6 +7,10 @@ import {
     type AnalysisLocale,
 } from './outputLocale';
 import { confidenceLabel } from '@/domain/analysis/confidenceLevel';
+import {
+    formatLocalizedAmount,
+    localizedAmountRule,
+} from '@/domain/analysis/localizedAmount';
 import { readNetDebt } from '@/domain/analysis/netDebtReading';
 import { CORE_SKILL_REFERENCE_POINTER } from '@/domain/analysis/prompt';
 import {
@@ -26,7 +30,6 @@ import type {
     Skill,
 } from '@/domain/types';
 import {
-    formatLargeAmount,
     formatNullableNumber as fmt,
     formatSignedNumber,
 } from './promptFormat';
@@ -34,12 +37,13 @@ import {
 /**
  * A statement amount labelled with its row's reporting currency, or unlabelled when the
  * provider did not say. Never the listing currency: an ADR files in its home currency, and
- * labelling TSM's TWD statements `USD` overstated them 30×.
+ * labelling TSM's TWD statements `USD` overstated them 30×. Printed in the output language's
+ * units.
  */
 const statementAmount =
-    (row: { reportedCurrency?: string | null }) =>
+    (row: { reportedCurrency?: string | null }, locale: AnalysisLocale) =>
     (n: number | null | undefined): string =>
-        formatLargeAmount(n, row.reportedCurrency ?? undefined);
+        formatLocalizedAmount(n, row.reportedCurrency ?? undefined, locale);
 
 const PERCENT_DECIMAL_PLACES = 1;
 const FRACTION_TO_PERCENT = 100;
@@ -174,12 +178,15 @@ function formatLiabilitiesToEquityLine(
  *
  * Covers revenue, grossProfit, operatingIncome, netIncome, EPS, and margin fields.
  */
-function formatIncomeSection(rows: IncomeStatementRow[]): string {
+function formatIncomeSection(
+    rows: IncomeStatementRow[],
+    locale: AnalysisLocale
+): string {
     if (rows.length === 0) return '  (No income statement data available)';
     const rowLines = rows
         .slice(0, 3)
         .map(r => {
-            const amount = statementAmount(r);
+            const amount = statementAmount(r, locale);
             return `  ${r.fiscalYear} (${r.period}): Revenue ${amount(r.revenue)}, Gross Profit ${amount(r.grossProfit)}, Operating Income ${amount(r.operatingIncome)}, Net Income ${amount(r.netIncome)}, EPS ${fmt(r.eps)} | Gross Margin ${fmtPct(r.grossMargin)}, Op. Margin ${fmtPct(r.operatingMargin)}, Net Margin ${fmtPct(r.netMargin)}`;
         })
         .join('\n');
@@ -196,8 +203,8 @@ function formatIncomeSection(rows: IncomeStatementRow[]): string {
  * when their scales differ). With rounded inputs a row could print a net figure of 0 while the
  * scorecard reports net cash.
  */
-function formatNetDebt(row: BalanceSheetRow): string {
-    const amount = statementAmount(row);
+function formatNetDebt(row: BalanceSheetRow, locale: AnalysisLocale): string {
+    const amount = statementAmount(row, locale);
     const reading = readNetDebt(row);
     if (reading === null) return `Net Debt ${amount(null)}`;
     const isNetCash = reading.value < 0;
@@ -213,13 +220,16 @@ function formatNetDebt(row: BalanceSheetRow): string {
  *
  * Covers total assets, liabilities, debt, cash, net debt or net cash, equity, and current ratio.
  */
-function formatBalanceSection(rows: BalanceSheetRow[]): string {
+function formatBalanceSection(
+    rows: BalanceSheetRow[],
+    locale: AnalysisLocale
+): string {
     if (rows.length === 0) return '  (No balance sheet data available)';
     const rowLines = rows
         .slice(0, 2)
         .map(r => {
-            const amount = statementAmount(r);
-            return `  ${r.fiscalYear} (${r.period}): Total Assets ${amount(r.totalAssets)}, Total Liabilities ${amount(r.totalLiabilities)}, Total Debt ${amount(r.totalDebt)}, Cash & Short-term Investments ${amount(r.cashAndShortTermInvestments)}, ${formatNetDebt(r)}, Equity ${amount(r.totalStockholdersEquity)}, Current Ratio ${fmt(r.currentRatio)}`;
+            const amount = statementAmount(r, locale);
+            return `  ${r.fiscalYear} (${r.period}): Total Assets ${amount(r.totalAssets)}, Total Liabilities ${amount(r.totalLiabilities)}, Total Debt ${amount(r.totalDebt)}, Cash & Short-term Investments ${amount(r.cashAndShortTermInvestments)}, ${formatNetDebt(r, locale)}, Equity ${amount(r.totalStockholdersEquity)}, Current Ratio ${fmt(r.currentRatio)}`;
         })
         .join('\n');
     return `${rowLines}\n${formatLiabilitiesToEquityLine(rows)}`;
@@ -230,12 +240,15 @@ function formatBalanceSection(rows: BalanceSheetRow[]): string {
  *
  * Covers operating cash flow, capex, free cash flow, and FCF margin.
  */
-function formatCashFlowSection(rows: CashFlowRow[]): string {
+function formatCashFlowSection(
+    rows: CashFlowRow[],
+    locale: AnalysisLocale
+): string {
     if (rows.length === 0) return '  (No cash flow data available)';
     const rowLines = rows
         .slice(0, 2)
         .map(r => {
-            const amount = statementAmount(r);
+            const amount = statementAmount(r, locale);
             return `  ${r.fiscalYear} (${r.period}): Operating Cash Flow ${amount(r.operatingCashFlow)}, CapEx ${amount(r.capitalExpenditure)}, Free Cash Flow ${amount(r.freeCashFlow)}, FCF Margin ${fmtPct(r.fcfMargin)}`;
         })
         .join('\n');
@@ -394,13 +407,13 @@ ${skillsSection}`;
 - Do not fabricate missing financial metrics, analyst grades, price targets, or macro catalysts.
 
 ## Income Statement (Revenue / Gross Profit / Operating Income / Net Income / EPS + Margins)
-${formatIncomeSection(snapshot.income)}
+${formatIncomeSection(snapshot.income, locale)}
 
 ## Balance Sheet (Total Assets / Total Liabilities / Total Debt / Cash & Short-term Investments / Net Debt or Net Cash / Equity / Current Ratio)
-${formatBalanceSection(snapshot.balance)}
+${formatBalanceSection(snapshot.balance, locale)}
 
 ## Cash Flow (Operating Cash Flow / CapEx / Free Cash Flow / FCF Margin)
-${formatCashFlowSection(snapshot.cashFlow)}
+${formatCashFlowSection(snapshot.cashFlow, locale)}
 
 ## Growth (Revenue / Net Income / EPS / FCF Growth + 3Y/5Y/10Y)
 ${formatGrowthSection(snapshot.financialGrowth)}
@@ -433,7 +446,7 @@ ${CORE_SKILL_REFERENCE_POINTER}
 
 Rules:
 - Respond with valid JSON only. No markdown fences.
-${localizedFieldDirective(locale)}
+${localizedFieldDirective(locale)}${localizedAmountRule(locale, 'Every statement amount above')}
 - axisAssessments must include all 4 axes (growth, quality, solvency, cash) in any order.
 - ${sentimentBalanceRule(scorecard)}`;
 

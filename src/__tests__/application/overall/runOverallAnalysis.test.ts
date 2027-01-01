@@ -1766,7 +1766,7 @@ describe('runOverallAnalysis', () => {
             // Golden: sha256 of the input-hash JSON `{t, f, n, o}` of these fixtures, computed
             // outside the code under test. An option leaking into the hash changes it.
             expect(omitted.key).toBe(
-                'v1:analysis:overall:AAPL:1Day:deepseek-v4.1-flash:p14:15eeb53a2319a300'
+                'v1:analysis:overall:AAPL:1Day:deepseek-v4.1-flash:p15:15eeb53a2319a300'
             );
             expect(
                 await observe({ ...equityOptions(), skipFundamental: false })
@@ -2615,7 +2615,7 @@ describe('runOverallAnalysis', () => {
             // lets the omitted case leak into the hash (e.g. `?? 0`, `?? null`)
             // changes this literal.
             expect(await cacheKeyFor(undefined)).toBe(
-                'v1:analysis:overall:AAPL:1Day:deepseek-v4.1-flash:p14:db97fcfbcde0adcb'
+                'v1:analysis:overall:AAPL:1Day:deepseek-v4.1-flash:p15:db97fcfbcde0adcb'
             );
             await runOverallAnalysis(baseOptions());
             expect(lastCall().prompt).not.toContain('Investor Flows');

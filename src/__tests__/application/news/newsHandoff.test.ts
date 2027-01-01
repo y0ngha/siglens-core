@@ -99,6 +99,28 @@ describe('news handoff', () => {
         vi.useRealTimers();
     });
 
+    it.each([
+        ['no skill', []],
+        ['an always-on skill', [newsSkill]],
+    ])(
+        'ja, %s: exempts amounts in Japanese units from the $1.2B rule',
+        async (_name, skills) => {
+            mockLoadSkillsCached.mockResolvedValue({
+                skills,
+                skillsDegraded: false,
+            });
+            const handoff = await prepare({ ...OPTIONS, locale: 'ja' });
+            expect(handoff.system.includes(newsSkill.content)).toBe(
+                skills.length > 0
+            );
+            // The reminder and the system contract would otherwise ask for $1.2B.
+            const exempt =
+                'with one of the units 兆, 億, 万, or with a currency name (ドル, ';
+            expect(handoff.system).toContain(exempt);
+            expect(handoff.prompt).toContain(exempt);
+        }
+    );
+
     it.each(['ko', 'en'] as const)(
         '%s: hands out the messages runNewsAnalysis sends and finishes the reply the same way',
         async locale => {

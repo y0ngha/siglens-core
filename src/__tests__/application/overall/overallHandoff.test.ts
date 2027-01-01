@@ -295,6 +295,15 @@ describe('overall handoff', () => {
         }
     );
 
+    it('ja: exempts amounts in Japanese units from the $1.2B rule', async () => {
+        const handoff = await prepare({ locale: 'ja' });
+        // The reminder and the system contract would otherwise ask for $1.2B.
+        const exempt =
+            'with one of the units 兆, 億, 万, or with a currency name (ドル, ';
+        expect(handoff.system).toContain(exempt);
+        expect(handoff.prompt).toContain(exempt);
+    });
+
     it('runs none of the axes and calls no model', async () => {
         await prepare();
         expect(runAnalysisForOverall).not.toHaveBeenCalled();

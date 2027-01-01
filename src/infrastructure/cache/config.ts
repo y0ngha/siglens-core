@@ -2053,9 +2053,15 @@ export const OPTIONS_CACHE_TTL_SECONDS = SECONDS_PER_DAY;
  * **`f8`** — Korean prose style (see {@link PROMPT_TEMPLATE_VERSION} `p37`): 해요체,
  * no middle dot or em dash in a sentence. Bytes change for every request.
  *
+ * **`f9`** — amounts in the output language's units. Market caps (the company and its
+ * peers), operating cash flow and the revenue estimate print as `1,451억 달러`,
+ * `1,451億ドル` or `1451亿美元` instead of `145.1B USD`, with a rule to copy them as printed, and the
+ * ja and zh currency-writing rule exempts them from its `$1.2B` form. English prompts keep their
+ * bytes; the version covers every locale, so English entries are regenerated once too.
+ *
  * @internal
  */
-export const FUNDAMENTAL_PROMPT_TEMPLATE_VERSION = 'f8' as const;
+export const FUNDAMENTAL_PROMPT_TEMPLATE_VERSION = 'f9' as const;
 
 /**
  * Build the Redis key for a cached fundamental analysis result.
@@ -2187,9 +2193,14 @@ export function buildFundamentalCacheKey(
  * metric label, which no prompt prints but the hash covers, so every overall key that carries a
  * scorecard changes once.
  *
+ * **`p14`** — amounts in the output language's units. Statement amounts print as `1,451억 달러`,
+ * `1,451億ドル` or `1451亿美元` instead of `145.1B USD`, with a rule to copy them as printed, and the
+ * ja and zh currency-writing rule exempts them from its `$1.2B` form. English prompts keep their
+ * bytes; the version covers every locale, so English entries are regenerated once too.
+ *
  * @internal
  */
-export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p13' as const;
+export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p14' as const;
 
 /**
  * Build the Redis key for a cached financials (multi-year statement) analysis result.
@@ -2581,9 +2592,15 @@ export function buildInvestorFlowsCacheKey(
  * excerpt when that shortened it. A summary written from a truncated article carries the same
  * tag, and the excerpt rule covers it.
  *
+ * **`p15`** — amounts in the output language's units. Revenue estimates in the
+ * earnings calendar print as `1,451억 달러`,
+ * `1,451億ドル` or `1451亿美元` instead of `145.1B USD`, with a rule to copy them as printed, and the
+ * ja and zh currency-writing rule exempts them from its `$1.2B` form. English prompts keep their
+ * bytes; the version covers every locale, so English entries are regenerated once too.
+ *
  * @internal
  */
-export const NEWS_PROMPT_TEMPLATE_VERSION = 'p14' as const;
+export const NEWS_PROMPT_TEMPLATE_VERSION = 'p15' as const;
 
 /**
  * Prompt-template version for the market-news category digest
@@ -2802,6 +2819,13 @@ export function buildNewsCacheKey(
  * axes agree or conflict, and what would change it, split by a blank line, so a consumer can
  * put a heading above each. Bytes change for every request.
  *
+ * **`p15`** — the composite stays out of the text. The `## Axis Weighting` block and the rules say
+ * that the composite, the per-axis scores and the weights are never quoted or named, that
+ * agreement with the composite is not mentioned, and that a disagreement is explained through the
+ * axes. Bytes change for every request. The ja and zh currency-writing rule also exempts amounts
+ * in the language's own units, which the fundamental text now carries
+ * (see {@link FUNDAMENTAL_PROMPT_TEMPLATE_VERSION} `f9`).
+ *
  * How an axis input is printed may change without a bump when only inputs that differ in the
  * hash are affected: the whole `financialsScorecard` is hashed, so an axis marked
  * `insufficientData` already gets its own key. The peek pointer carries no input hash, so after
@@ -2817,7 +2841,7 @@ export function buildNewsCacheKey(
  *
  * @internal
  */
-export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p14' as const;
+export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p15' as const;
 
 /**
  * Build the Redis key for a cached overall (3-axis) analysis result.

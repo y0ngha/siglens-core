@@ -7,6 +7,10 @@ import {
     type AnalysisLocale,
 } from './outputLocale';
 import { confidenceLabel } from '@/domain/analysis/confidenceLevel';
+import {
+    formatLocalizedAmount,
+    localizedAmountRule,
+} from '@/domain/analysis/localizedAmount';
 import { CORE_SKILL_REFERENCE_POINTER } from '@/domain/analysis/prompt';
 import {
     NO_CHART_SELECTION_CONTEXT,
@@ -27,7 +31,6 @@ import {
     calendarDayDiff,
     calendarDayDiffFromDate,
     equityListingContext,
-    formatLargeAmount,
     formatNullableNumber as fmt,
     formatPlainNumber,
     parseCalendarDate,
@@ -309,13 +312,18 @@ function formatDayOffset(isoDate: string, now: Date | undefined): string {
 function formatCalendarItems(
     items: readonly EarningsCalendarItem[],
     currency: CurrencyCode,
-    now: Date | undefined
+    now: Date | undefined,
+    locale: AnalysisLocale
 ): string {
     if (items.length === 0) return '  None scheduled.';
     return items
         .map(item => {
             const eps = fmt(item.epsEstimated);
-            const rev = formatLargeAmount(item.revenueEstimated, currency);
+            const rev = formatLocalizedAmount(
+                item.revenueEstimated,
+                currency,
+                locale
+            );
             const actEps =
                 item.epsActual != null
                     ? `Actual EPS: ${fmt(item.epsActual)}`
@@ -619,8 +627,19 @@ export function buildNewsAnalysisPrompt(
     const calendarSection = formatCalendarItems(
         upcomingCalendar,
         currency,
-        now
+        now,
+        locale
     );
+    // Only for a calendar that prints an amount: the rule names nothing else, and an amount
+    // inside an article is not one of them.
+    const amountRule = upcomingCalendar.some(({ revenueEstimated }) =>
+        Number.isFinite(revenueEstimated)
+    )
+        ? localizedAmountRule(
+              locale,
+              'Every revenue estimate in the earnings calendar'
+          )
+        : '';
 
     // Every macro-calendar-derived addition below (intro phrase, Data
     // Boundary rules, the section itself) is gated on this flag so an
@@ -718,7 +737,7 @@ ${CORE_SKILL_REFERENCE_POINTER}${marketContextSection}
 
 Rules:
 - Respond with valid JSON only. No markdown fences.
-${localizedFieldDirective(locale)}
+${localizedFieldDirective(locale)}${amountRule}
 - overallSentiment must be exactly one of: "bullish", "neutral", "bearish".
 - keyEventsKo should cover the 3–5 most market-moving events from the articles above when enough articles exist.
 ${CITATION_MARKER_RULE}

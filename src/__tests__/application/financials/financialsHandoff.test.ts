@@ -70,6 +70,15 @@ describe('financials handoff', () => {
         mockCallAnalysisAi.mockResolvedValue(REPLY_TEXT);
     });
 
+    it('ja: exempts amounts in Japanese units from the $1.2B rule', async () => {
+        const handoff = await prepare({ ...OPTIONS, locale: 'ja' });
+        // The reminder and the system contract would otherwise ask for $1.2B.
+        const exempt =
+            'with one of the units 兆, 億, 万, or with a currency name (ドル, ';
+        expect(handoff.system).toContain(exempt);
+        expect(handoff.prompt).toContain(exempt);
+    });
+
     it('hands out the messages runFinancialsAnalysis sends and finishes the reply the same way', async () => {
         const run = await runFinancialsAnalysis({
             ...OPTIONS,

@@ -425,10 +425,19 @@ function formatOptions(
  * The composite is presented **without** a verdict threshold on purpose — see
  * {@link computeOverallScore}. Naming a cutoff would invent a decision boundary nobody has
  * measured on this distribution.
+ *
+ * The numbers are for the model's own check. No screen shows them, so the block also says they
+ * stay out of the text; a disagreement is explained through the axes instead. The restriction
+ * names its own section: the financials row repeats the scorecard score, which another rule asks
+ * to quote. It carries no example phrases, because a listed phrase gets narrated.
+ *
+ * @param investorFlowsIntegrated - Whether the prompt has an investor-flows section, whose scores
+ *   stay quotable.
  */
 function formatAxisScore(
     score: OverallScore,
-    wording: FundamentalAxisWording
+    wording: FundamentalAxisWording,
+    investorFlowsIntegrated: boolean
 ): string {
     const rows = score.axes.map(axis => {
         const value = axis.score === null ? 'abstains' : axis.score.toFixed(1);
@@ -446,7 +455,9 @@ function formatAxisScore(
         ...rows,
         composite,
         `An abstaining axis carries weight 0 and leaves the denominator — it does NOT vote neutral. Absent fundamentals on ${wording.abstaining}, or an absent news axis on a symbol with no coverage in the window, must not pull the composite toward the middle.`,
-        'This number is a weighted summary of the axis verdicts, not a trade signal. No buy/sell threshold has been measured on it, so do not invent one. Use it to check your own synthesis: if your conclusion leans the opposite way from the composite, say so explicitly and name which axis you are overriding and why.',
+        'This number is a weighted summary of the axis verdicts, not a trade signal. No buy/sell threshold has been measured on it, so do not invent one. Use it to check your own synthesis: if your conclusion leans the opposite way from the composite, name the axis you weigh differently and why, in plain words about the axes.',
+        'The composite, the per-axis reads and the weights of this section are working figures for your own check and are not part of the answer: no output field states them or refers to them. When your conclusion agrees with the check, say nothing about the check and describe what the axes show together.',
+        `That covers the figures of this section only. A figure printed in another section (the scorecard grade and score, a distance from the snapshot price${investorFlowsIntegrated ? ', an investor-flows score' : ''}) is still quoted from that section as given, also when this section repeats the same number.`,
         'The three-value axis reads are compressed to 25/50/75 rather than 0/50/100 because each axis reports a direction, not a magnitude. Do not restate them as conviction levels.',
     ].join('\n');
 }
@@ -861,7 +872,8 @@ export function buildOverallAnalysisPrompt(
             },
             timeframe
         ),
-        wording
+        wording,
+        investorFlows !== undefined
     );
 
     // `stable` is empty: the Output Schema was the only part of this builder
@@ -985,8 +997,8 @@ ${localizedFieldDirective(locale)}
 - integratedConclusionKo is exactly three short paragraphs separated by one blank line (\\n\\n inside the JSON string), in this order: (1) the verdict; (2) where the axes agree and where they conflict; (3) what would change the verdict. Write no headings, labels or numbering in them, and never merge or add a paragraph: the screen puts a fixed heading above each.
 - In integratedConclusionKo, attribute each claim to its source axis (e.g. "기술적 분석에 따르면…", ${wording.attributionExample}"뉴스 분석에서는…", "옵션 시장에서는…", "재무제표 분석에서는…") so the reader can see which axis each point came from. This reduces blending and hallucination.
 - When axes genuinely conflict, preserve the conflict explicitly rather than averaging it into a single smoothed verdict.
-- Computed figures in the axis sections (distances from the snapshot price, the composite, scorecard grades) must be quoted as given, never recomputed. In prose you may do simple arithmetic from numbers that appear in this prompt when no computed figure covers it; keep percentages to one decimal place. Scenario price ranges still come only from provided levels and targets.
-- The composite in ## Axis Weighting is arithmetic that has already been done. Do not recompute it, restate it as a different number, or convert it into a buy/sell call. If integratedConclusionKo leans against it, name the axis you are overriding and the reason — a conclusion that silently contradicts the weighting is the failure this section exists to catch.
+- Computed figures in the axis sections (distances from the snapshot price, scorecard grades) must be quoted as given, never recomputed. In prose you may do simple arithmetic from numbers that appear in this prompt when no computed figure covers it; keep percentages to one decimal place. Scenario price ranges still come only from provided levels and targets.
+- The composite in ## Axis Weighting is arithmetic that has already been done. Do not recompute it or convert it into a buy/sell call, and keep it out of the answer as that section says. If integratedConclusionKo leans against it, name the axis you weigh differently and the reason, in plain words about the axes — a conclusion that silently contradicts the weighting is the failure this section exists to catch.
 
 ## Few-Shot — conflict preservation + axis attribution
 For integratedConclusionKo, when the technical axis is bearish but the news axis turns positive, do NOT smooth them into a vague "중립" verdict. Instead, attribute and preserve the tension:

@@ -4,6 +4,7 @@ import {
     buildFundamentalAnalysisPrompt as buildFundamentalAnalysisPromptRaw,
     DERIVED_METRICS_SECTION_HEADER,
 } from '@/domain/analysis/fundamentalPrompt';
+import type { AnalysisLocale } from '@/domain/analysis/outputLocale';
 import type { FundamentalSnapshot, Skill } from '@/domain/types';
 
 import { selectSkills } from '@/domain/analysis/selectSkills';
@@ -200,10 +201,10 @@ describe('buildFundamentalAnalysisPrompt', () => {
         );
 
         expect(prompt).toContain(
-            '  - MSFT (Microsoft Corp.): Market Cap 2.8T USD, PER 34.2, PSR 12.6'
+            '  - MSFT (Microsoft Corp.): Market Cap 2.8조 달러, PER 34.2, PSR 12.6'
         );
         expect(prompt).toContain(
-            '  - GOOGL (Alphabet Inc.): Market Cap 1.9T USD, PER N/A, PSR N/A'
+            '  - GOOGL (Alphabet Inc.): Market Cap 1.9조 달러, PER N/A, PSR N/A'
         );
     });
 
@@ -226,7 +227,7 @@ describe('buildFundamentalAnalysisPrompt', () => {
         );
 
         expect(prompt).toContain(
-            '  - XYZ (Xyz Corp): Market Cap 50.0B USD, PER N/A, PSR N/A'
+            '  - XYZ (Xyz Corp): Market Cap 500억 달러, PER N/A, PSR N/A'
         );
     });
 
@@ -343,7 +344,7 @@ describe('buildFundamentalAnalysisPrompt — 출력 로케일', () => {
 });
 
 describe('buildFundamentalAnalysisPrompt — currency and missing values', () => {
-    it('renders KRX amounts in won with a scaled suffix', () => {
+    it('renders KRX amounts in won with a scaled unit', () => {
         const prompt = buildFundamentalAnalysisPrompt(
             '005930.KS',
             {
@@ -359,8 +360,8 @@ describe('buildFundamentalAnalysisPrompt — currency and missing values', () =>
             'ko',
             'KRW'
         );
-        expect(prompt).toContain('- Market Cap: 1600.0T KRW');
-        expect(prompt).toContain('- Operating Cash Flow: 110.0B KRW');
+        expect(prompt).toContain('- Market Cap: 1,600조 원');
+        expect(prompt).toContain('- Operating Cash Flow: 1,100억 원');
         expect(prompt).not.toContain('USD');
     });
 
@@ -371,10 +372,10 @@ describe('buildFundamentalAnalysisPrompt — currency and missing values', () =>
             { ...TEST_SNAPSHOT, peers: [], reportedCurrency: 'TWD' },
             [FUNDAMENTAL_SKILL_HIGH]
         );
-        expect(prompt).toContain('- Operating Cash Flow: 110.0B TWD');
+        expect(prompt).toContain('- Operating Cash Flow: 1,100억 대만달러');
         expect(prompt).toContain('- EPS (TTM, TWD):');
         expect(prompt).toContain('- Analyst EPS Estimate (TWD):');
-        expect(prompt).toMatch(/- Market Cap: [\d.]+[TBM] USD/);
+        expect(prompt).toMatch(/- Market Cap: [\d.,]+[조억만] 달러/);
     });
 
     it('leaves statement figures unlabelled when the reporting currency is unknown', () => {
@@ -386,7 +387,7 @@ describe('buildFundamentalAnalysisPrompt — currency and missing values', () =>
             },
             [FUNDAMENTAL_SKILL_HIGH]
         );
-        expect(prompt).toContain('- Operating Cash Flow: 110.0B\n');
+        expect(prompt).toContain('- Operating Cash Flow: 1,100억\n');
         expect(prompt).toContain('- EPS (TTM):');
     });
 
@@ -422,7 +423,7 @@ describe('buildFundamentalAnalysisPrompt — currency and missing values', () =>
         expect(prompt).toContain(
             '- Debt Ratio (total debt / total assets): 1.76%'
         );
-        expect(prompt).toContain('- Market Cap: 3.0T USD');
+        expect(prompt).toContain('- Market Cap: 3조 달러');
         expect(prompt).toContain('- Piotroski Score: 7/9');
     });
 });
@@ -955,5 +956,50 @@ describe('Korean prose punctuation (KOREAN_PROSE_STYLE)', () => {
                 FUNDAMENTAL_SKILL_HIGH,
             ])
         );
+    });
+});
+
+describe('buildFundamentalAnalysisPrompt — localized amounts', () => {
+    const build = (
+        locale: AnalysisLocale,
+        reportedCurrency: string | undefined = 'USD'
+    ): string =>
+        buildFundamentalAnalysisPrompt(
+            TEST_SYMBOL,
+            { ...TEST_SNAPSHOT, reportedCurrency },
+            [FUNDAMENTAL_SKILL_HIGH],
+            locale
+        );
+
+    it('the English prompt keeps the bytes it had before amounts were localized', () => {
+        expect(build('en')).toMatchSnapshot();
+    });
+
+    it.each(['ko', 'ja', 'zh'] as const)(
+        '%s: no amount carries a K, M, B or T suffix',
+        locale => {
+            expect(build(locale)).not.toMatch(/\d\.\d[KMBT]\b/);
+        }
+    );
+
+    it('ko: prints the company, its peers, cash flow and revenue in Korean units, with the copy rule', () => {
+        const prompt = build('ko');
+        expect(prompt).toContain('- Market Cap: 3조 달러\n');
+        expect(prompt).toContain(
+            '(Microsoft Corp.): Market Cap 2.8조 달러, PER 34.2'
+        );
+        expect(prompt).toContain('- Operating Cash Flow: 1,100억 달러\n');
+        expect(prompt).toContain('- Analyst Revenue Estimate: 950억 달러\n');
+        expect(prompt).toContain(
+            '\n- Every market cap, cash flow and revenue amount above is already printed the way Korean writes it (large units 조, 억, 만). Copy it exactly as printed, currency included. Never convert it, and never write it with a K, M, B or T suffix. When it is printed without a currency, do not add one.\n'
+        );
+        // Not amounts: per-share values and price targets keep their form.
+        expect(prompt).toContain('- EPS (TTM, USD): 6.13\n');
+        expect(prompt).toContain('- Price Target: Consensus: 212.00,');
+    });
+
+    it('ja and zh: print the amounts in their own units', () => {
+        expect(build('ja')).toContain('- Operating Cash Flow: 1,100億ドル\n');
+        expect(build('zh')).toContain('- Operating Cash Flow: 1100亿美元\n');
     });
 });
