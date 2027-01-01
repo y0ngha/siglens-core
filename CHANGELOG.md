@@ -1,5 +1,12 @@
 # Changelog
 
+# [3.30.0](https://github.com/y0ngha/siglens-core/compare/v3.29.0...v3.30.0) (2027-01-01)
+
+### Features
+
+* 종합 분석의 펀더멘털 축이 단독 분석과 같은 현재가를 받게 한다 ([#546](https://github.com/y0ngha/siglens-core/issues/546)) ([83442cc](https://github.com/y0ngha/siglens-core/commit/83442ccaa0e1d64bca7bd3e7c1c39d4526236266)), closes [#545](https://github.com/y0ngha/siglens-core/issues/545)
+* 종합 분석이 회사 재무가 없는 상품에서 펀더멘털 축을 건너뛰게 하고 측정 불가 문장의 원인을 바로잡는다 ([#544](https://github.com/y0ngha/siglens-core/issues/544)) ([dd6eef4](https://github.com/y0ngha/siglens-core/commit/dd6eef41fe5f530cb29d13ac0650338fea14ed61)), closes [#543](https://github.com/y0ngha/siglens-core/issues/543)
+
 # [3.29.0](https://github.com/y0ngha/siglens-core/compare/v3.28.1...v3.29.0) (2027-01-01)
 
 ### Bug Fixes
