@@ -77,7 +77,7 @@ function earlyEndLine(
     const except = early.closingPointLoaded
         ? ', apart from a price-only point at the close where one is loaded,'
         : '';
-    return `In ${sessions} the bars end at ${end}${except} while the regular session closes at ${close}. ${all ? 'The' : 'Their'} bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of ${all ? 'a finished session' : 'one of those sessions'}, say once that it runs to ${end}; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.${
+    return `In ${sessions} the bars end at ${end}${except} while the regular session closes at ${close}. ${all ? 'The' : 'Their'} bars do not show what traded between the two times: its volume is missing, and a high or low set there may be missing too. When you quote the volume of ${all ? 'a finished session' : 'one of those sessions'}, say once that it runs to ${end}; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.${
         prior !== null && earlyPriorEndOf(early, prior) !== null
             ? " The prior session's close in this block is the price of its last loaded bar, not the official close."
             : ''

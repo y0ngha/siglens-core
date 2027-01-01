@@ -202,7 +202,7 @@ describe('formatIntradaySessionBlock', () => {
             const block = format({ earlyEnd: EARLY, prior: PRIOR });
             expect(block).toHaveLength(8);
             expect(block[3]).toBe(
-                "In all 5 finished sessions loaded here the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of a finished session, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close."
+                "In all 5 finished sessions loaded here the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be missing too. When you quote the volume of a finished session, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close."
             );
             expect(block[4]).toBe(
                 "Opening gap: +2.00% against the prior session's last loaded bar, which ends at 15:30 exchange time, not its official close, +0.50 times daily ATR(14) 4.00."
@@ -256,7 +256,7 @@ describe('formatIntradaySessionBlock', () => {
                 DAILY_BARS
             );
             expect(block[3]).toBe(
-                'In 5 of the 6 finished sessions loaded here the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time. Their bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of one of those sessions, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.'
+                'In 5 of the 6 finished sessions loaded here the bars end at 15:30 exchange time while the regular session closes at 16:00 exchange time. Their bars do not show what traded between the two times: its volume is missing, and a high or low set there may be missing too. When you quote the volume of one of those sessions, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.'
             );
             expect(block[4]).toBe(
                 "Opening gap: +2.00% against the prior session's last close, +0.50 times daily ATR(14) 4.00."
@@ -284,7 +284,7 @@ describe('formatIntradaySessionBlock', () => {
                 DAILY_BARS
             );
             expect(block[3]).toBe(
-                'In all 5 finished sessions loaded here the bars end at 15:30 exchange time, apart from a price-only point at the close where one is loaded, while the regular session closes at 16:00 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of a finished session, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.'
+                'In all 5 finished sessions loaded here the bars end at 15:30 exchange time, apart from a price-only point at the close where one is loaded, while the regular session closes at 16:00 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be missing too. When you quote the volume of a finished session, say once that it runs to 15:30 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close.'
             );
             expect(block[4]).toBe(
                 "Opening gap: +2.00% against the prior session's last close, +0.50 times daily ATR(14) 4.00."
@@ -537,7 +537,7 @@ describe('the block rendered from bars', () => {
                     `Session 2026-12-21 (closed): ${count} bars.`
                 );
                 expect(startingWith(block, 'In all')).toEqual([
-                    "In all 6 finished sessions loaded here the bars end at 15:00 exchange time while the regular session closes at 15:30 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of a finished session, say once that it runs to 15:00 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close.",
+                    "In all 6 finished sessions loaded here the bars end at 15:00 exchange time while the regular session closes at 15:30 exchange time. The bars do not show what traded between the two times: its volume is missing, and a high or low set there may be missing too. When you quote the volume of a finished session, say once that it runs to 15:00 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close.",
                 ]);
             }
         );
@@ -563,7 +563,7 @@ describe('the block rendered from bars', () => {
             );
             const block = lines(bars, now, '5Min', KRX_SESSION);
             expect(startingWith(block, 'In ')).toEqual([
-                "In 5 of the 6 finished sessions loaded here, the newest session among them, the bars end at 15:00 exchange time while the regular session closes at 15:30 exchange time. Their bars do not show what traded between the two times: its volume is missing, and a high or low set there may be. When you quote the volume of one of those sessions, say once that it runs to 15:00 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close.",
+                "In 5 of the 6 finished sessions loaded here, the newest session among them, the bars end at 15:00 exchange time while the regular session closes at 15:30 exchange time. Their bars do not show what traded between the two times: its volume is missing, and a high or low set there may be missing too. When you quote the volume of one of those sessions, say once that it runs to 15:00 exchange time; beyond that do not describe the stretch at all, neither as no trading nor as volume drying up into the close. The prior session's close in this block is the price of its last loaded bar, not the official close.",
             ]);
         });
 
