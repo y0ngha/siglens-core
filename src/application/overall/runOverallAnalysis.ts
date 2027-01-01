@@ -35,6 +35,7 @@ import type {
     ActiveModelId,
     AnalysisResponse,
     AssembledPromptRecord,
+    EnrichedNewsItem,
     FundamentalAnalysisResponse,
     OptionsAnalysisResponse,
     OverallAnalysisResponse,
@@ -111,6 +112,18 @@ function stripVolatileOptionsFields(
 }
 
 /**
+ * An axis' options without `usage`: one overall call records one analysis, so an
+ * axis must never check or record usage itself.
+ */
+function withoutUsage<T extends { usage?: unknown }>(
+    axisOptions: T | undefined
+): Omit<T, 'usage'> | undefined {
+    if (axisOptions === undefined) return undefined;
+    const { usage: _usage, ...rest } = axisOptions;
+    return rest;
+}
+
+/**
  * Run an overall (4-axis: technical + fundamental + news + options) analysis
  * end-to-end, server-side.
  *
@@ -127,8 +140,9 @@ function stripVolatileOptionsFields(
  * are intentionally absent — they cannot occur in the direct-await world.
  *
  * Usage is recorded AFTER the overall LLM returns so an aborted or failed call
- * does not consume quota. Dependency axes run with `dropAxisUsage: true` (usage
- * is owned at this layer, not per axis) — one overall call = one analysis recorded.
+ * does not consume quota. `usage` is removed from every axis' options before
+ * the axis runs (usage is owned at this layer, not per axis) — one overall call
+ * = one analysis recorded.
  *
  * @throws If the overall AI provider call fails (network, 5xx, AbortError).
  *   Gate denials are returned as discriminated-union variants, not thrown.
@@ -239,6 +253,7 @@ export async function runOverallAnalysis(
     const {
         force: technicalForce = false,
         fmpSymbol: technicalFmpSymbol,
+        usage: _technicalUsage,
         ...technicalRest
     } = technicalOptions;
     const effectiveTechnicalForce = topLevelForce ?? technicalForce;
@@ -280,7 +295,7 @@ export async function runOverallAnalysis(
                   userApiKey: topLevelUserApiKey,
                   reasoning,
                   locale: options.locale,
-                  ...optionsAxisOptions,
+                  ...withoutUsage(optionsAxisOptions),
                   skipEnqueueIfMiss: topLevelSkipEnqueueIfMiss,
                   force: effectiveAxisForce,
                   signal,
@@ -314,7 +329,7 @@ export async function runOverallAnalysis(
               reasoning,
               locale: options.locale,
               currency: options.currency,
-              ...options.fundamental,
+              ...withoutUsage(options.fundamental),
               skipEnqueueIfMiss: topLevelSkipEnqueueIfMiss,
               force: effectiveAxisForce,
               signal,
@@ -347,6 +362,10 @@ export async function runOverallAnalysis(
                     locale: options.locale,
                     currency: options.currency,
                     krxTickTable: options.krxTickTable,
+                    // Without it a crypto run writes an equity-framed technical
+                    // analysis, possibly under the key the standalone crypto
+                    // call reads (`assetClass` itself is not in the key).
+                    assetClass,
                     tierContext:
                         technicalRest.tierContext ??
                         (topLevelTier !== undefined
@@ -379,7 +398,13 @@ export async function runOverallAnalysis(
                 assetClass,
                 ...(newsFieldIsArray
                     ? undefined
-                    : (newsField as object | undefined)),
+                    : // Not the legacy array (checked above), so it is the options object.
+                      withoutUsage(
+                          newsField as Exclude<
+                              typeof newsField,
+                              ReadonlyArray<EnrichedNewsItem>
+                          >
+                      )),
                 // After the per-axis spread: the top-level value is the one
                 // source, so a stray per-axis field cannot override it.
                 instrumentKind: options.instrumentKind,

@@ -996,9 +996,9 @@ detectCandlePatternEntries(bars: Bar[], options?: { atr?: readonly (number | nul
   위에서 시작해 종가보다 아래로 마감한다(몸통이 첫째를 엄격히 감싼다). 둘째 종가는 양봉 종가보다 위다.
   `downside_gap_two_rabbits`는 대칭이다(둘째 양봉이 첫 양봉을 감싸고 음봉 종가보다 아래로 마감).
   첫 양봉은 몸통이 있어야 한다(시가와 종가가 같으면 아니다).
-- **족집게·온넥 허용 오차**: 족집게는 두 저가(고가)의 차이가, `on_neck`은 둘째 종가와 첫 봉 저가의 차이가 `min(가격의 0.2%, 0.1 × ATR)` 이하여야 한다. ATR은 패턴 첫 봉
+- **족집게·반격선·온넥 허용 오차**: 족집게는 두 저가(고가)의 차이가, 반격선은 두 종가의 차이가, `on_neck`은 둘째 종가와 첫 봉 저가의 차이가 `min(가격의 0.2%, 0.1 × ATR)` 이하여야 한다. ATR은 패턴 첫 봉
   앞 봉의 값(`atr[s − 1]`)이고, 없거나 비유한·0 이하이면 0.2%만 본다. 다만 그때는 직전 움직임도 잴 수 없어
-  아래 맥락 규칙이 패턴을 거부한다. 반격선의 종가 근접 판정은 0.2% 그대로다.
+  아래 맥락 규칙이 패턴을 거부한다.
 - **`in_neck`**: 온넥이 아니면서 종가가 첫 봉 저가보다 높고, 첫 봉 종가에서 몸통의 25% 이내로만 올라와야 한다
   (`prev.close + 0.25 × |prev.open − prev.close|`, 경계 포함, 전일 종가 5% 상한도 유지). 25%는 "몸통 안으로
   살짝"이라는 교과서 모양을 옮긴 값이고 측정값이 아니다. 둘 다 아니면 넥 패턴이 아니며 뒤의 stomach 판정으로 간다.
@@ -1065,7 +1065,7 @@ SPINNING_TOP_BODY_RATIO = 0.4 — 몸통 40% 이하이면 팽이
 LONG_DAY_BODY_RATIO = 0.6   — 몸통 60% 이상이면 장대봉
 BELT_HOLD_TAIL_RATIO = 0.1  — 벨트홀드 꼬리 허용 비율
 NEAR_PRICE_TOLERANCE = 0.002 — 가격 근접 판정 허용오차 (0.2%)
-PRICE_LEVEL_MATCH_ATR = 0.1 — 족집게·온넥 허용오차의 ATR 상한 (0.2%와 비교해 작은 쪽)
+PRICE_LEVEL_MATCH_ATR = 0.1 — 족집게·반격선·온넥 허용오차의 ATR 상한 (0.2%와 비교해 작은 쪽)
 IN_NECK_RATIO = 0.05        — 인넥 허용 비율
 IN_NECK_MAX_BODY_SHARE = 0.25 — 인넥 종가가 첫 봉 몸통 안으로 올라올 수 있는 비율
 CANDLE_PRIOR_TREND_BARS = 10      — 직전 움직임을 재는 봉 수 (candle-context.ts)
@@ -1654,7 +1654,7 @@ provider에 `'1Day'`를 `FEAR_GREED_LOOKBACK_DAYS`(약 5년) 구간으로 요청
 - **결과 필드**: `AnalysisResponse.higherTimeframe` / `.marketBackdrop`은 프롬프트가 인쇄한 값과 같은 계산에서 나오며(한 번 계산) 모델 응답 뒤에 코드가 붙인다.
   빈 폴백에는 붙이지 않고, 캐시 읽기에서 검증해 깨진 값은 통째로 버린다(보정하지 않는다). `direction` 깊이로 필터링된다(free도 본다: 코드가 낸 사실).
   종합(overall) 분석은 읽지 않는다.
-- **캐시 키**: `benchmark.symbol`이 분석 키와 peek 키의 마지막 세그먼트(`:bm=<symbol>`, 벤치마크 없으면 접미 없음)다. 벤치마크가 프롬프트에 블록이 있는지를 정하므로 없음·SPY·KS11은 서로 다른 항목이다. peek 호출자는 `peekAnalysisCache`의 `benchmarkSymbol`로 쓰기 쪽과 같은 값을 넘겨야 한다. 지수 봉 조회가 일시 실패하면 그 항목은 `marketBackdrop` 없이 TTL 동안 캐시된다(블록은 선택적 맥락이라 재시도하지 않는다: 장애 때 재시도 폭주 방지).
+- **캐시 키**: `benchmark.symbol`이 분석 키와 peek 키의 마지막 세그먼트(`:bm=<symbol>`, 벤치마크 없으면 접미 없음)다. 벤치마크가 프롬프트에 블록이 있는지를 정하므로 없음·SPY·KS11은 서로 다른 항목이다. peek 호출자는 `peekAnalysisCache`의 `benchmarkSymbol`로, 종합 분석 호출자는 `runOverallAnalysis`의 `technical.benchmark`로 쓰기 쪽과 같은 값을 넘겨야 한다. 지수 봉 조회가 일시 실패하면 그 항목은 `marketBackdrop` 없이 TTL 동안 캐시된다(블록은 선택적 맥락이라 재시도하지 않는다: 장애 때 재시도 폭주 방지).
 
 ---
 

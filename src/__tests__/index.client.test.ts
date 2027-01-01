@@ -21,6 +21,8 @@ import {
     isTimeframeAllowed,
     normalizeFinancialsAnalysisResponse,
     normalizeFinancialsSnapshot,
+    readNetDebt,
+    type NetDebtReading,
     TIER_CONFIG,
     VALID_CHAT_MODELS,
 } from '@/index.client';
@@ -348,6 +350,12 @@ describe('browser public API exports', () => {
         expect(typeof computeFinancialsScorecard).toBe('function');
         expect(typeof normalizeFinancialsAnalysisResponse).toBe('function');
         expect(typeof normalizeFinancialsSnapshot).toBe('function');
+        const reading: NetDebtReading | null = readNetDebt({
+            totalDebt: null,
+            cashAndShortTermInvestments: 65,
+            netDebt: 12,
+        });
+        expect(reading).toEqual({ value: 12, basis: 'provider' });
 
         // Verify server-only use-cases are NOT present on the client barrel.
         expect('submitFinancialsAnalysis' in clientApi).toBe(false);
@@ -431,6 +439,7 @@ describe('client entrypoint export presence (API-1)', () => {
         'summarizeCongressTrades',
         'normalizeCongressTrendResponse',
         'getProvider',
+        'readNetDebt',
         'getThinkingLevelSequence',
         'isChatGPTModel',
         'isClaudeModel',

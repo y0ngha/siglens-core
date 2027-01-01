@@ -7,6 +7,7 @@ import {
     type AnalysisLocale,
 } from './outputLocale';
 import { confidenceLabel } from '@/domain/analysis/confidenceLevel';
+import { readNetDebt } from '@/domain/analysis/netDebtReading';
 import { CORE_SKILL_REFERENCE_POINTER } from '@/domain/analysis/prompt';
 import {
     NO_CHART_SELECTION_CONTEXT,
@@ -186,9 +187,31 @@ function formatIncomeSection(rows: IncomeStatementRow[]): string {
 }
 
 /**
+ * `Net Cash <amount> (<basis>)` or `Net Debt <amount> (<basis>)`: the side is said in words with an
+ * unsigned amount, next to what the figure was counted from. `Net Debt N/A` when nothing can be read.
+ *
+ * Deliberate exception to rounding the inputs first (`src/domain/CLAUDE.md#DOM-8`): the figure is the
+ * unrounded value the scorecard's `net_cash` signal and `netDebt` metric use, so it can differ from
+ * subtracting the two printed amounts by one unit of the last printed digit (of the coarser amount
+ * when their scales differ). With rounded inputs a row could print a net figure of 0 while the
+ * scorecard reports net cash.
+ */
+function formatNetDebt(row: BalanceSheetRow): string {
+    const amount = statementAmount(row);
+    const reading = readNetDebt(row);
+    if (reading === null) return `Net Debt ${amount(null)}`;
+    const isNetCash = reading.value < 0;
+    const countedFrom = isNetCash
+        ? 'cash and short-term investments minus total debt'
+        : 'total debt minus cash and short-term investments';
+    const basis = reading.basis === 'provider' ? 'as reported' : countedFrom;
+    return `${isNetCash ? 'Net Cash' : 'Net Debt'} ${amount(Math.abs(reading.value))} (${basis})`;
+}
+
+/**
  * Render balance sheet rows (newest first, up to 2 years) into a markdown section.
  *
- * Covers total assets, liabilities, net debt, cash, equity, and current ratio.
+ * Covers total assets, liabilities, debt, cash, net debt or net cash, equity, and current ratio.
  */
 function formatBalanceSection(rows: BalanceSheetRow[]): string {
     if (rows.length === 0) return '  (No balance sheet data available)';
@@ -196,7 +219,7 @@ function formatBalanceSection(rows: BalanceSheetRow[]): string {
         .slice(0, 2)
         .map(r => {
             const amount = statementAmount(r);
-            return `  ${r.fiscalYear} (${r.period}): Total Assets ${amount(r.totalAssets)}, Total Liabilities ${amount(r.totalLiabilities)}, Net Debt ${amount(r.netDebt)}, Cash ${amount(r.cashAndShortTermInvestments)}, Equity ${amount(r.totalStockholdersEquity)}, Current Ratio ${fmt(r.currentRatio)}`;
+            return `  ${r.fiscalYear} (${r.period}): Total Assets ${amount(r.totalAssets)}, Total Liabilities ${amount(r.totalLiabilities)}, Total Debt ${amount(r.totalDebt)}, Cash & Short-term Investments ${amount(r.cashAndShortTermInvestments)}, ${formatNetDebt(r)}, Equity ${amount(r.totalStockholdersEquity)}, Current Ratio ${fmt(r.currentRatio)}`;
         })
         .join('\n');
     return `${rowLines}\n${formatLiabilitiesToEquityLine(rows)}`;
@@ -373,7 +396,7 @@ ${skillsSection}`;
 ## Income Statement (Revenue / Gross Profit / Operating Income / Net Income / EPS + Margins)
 ${formatIncomeSection(snapshot.income)}
 
-## Balance Sheet (Total Assets / Total Liabilities / Net Debt / Cash / Equity / Current Ratio)
+## Balance Sheet (Total Assets / Total Liabilities / Total Debt / Cash & Short-term Investments / Net Debt or Net Cash / Equity / Current Ratio)
 ${formatBalanceSection(snapshot.balance)}
 
 ## Cash Flow (Operating Cash Flow / CapEx / Free Cash Flow / FCF Margin)

@@ -738,7 +738,7 @@ describe('detectMultiCandlePattern', () => {
         describe('counterattack_line', () => {
             it('긴 음봉 후 종가가 거의 같은 긴 양봉이면 bullish_counterattack_line을 반환한다', () => {
                 // prev: long bearish, prev.close=100
-                // curr: long bullish, curr.close≈100 (within 0.2%)
+                // curr: long bullish, curr.close≈100 (within 0.2% and 0.1 ATR)
                 const prev = makeBar(110, 111, 99, 100);
                 const curr = makeBar(90, 101, 89, 100.1);
                 expect(detectAfter('decline', [prev, curr])).toBe(
@@ -748,7 +748,7 @@ describe('detectMultiCandlePattern', () => {
 
             it('긴 양봉 후 종가가 거의 같은 긴 음봉이면 bearish_counterattack_line을 반환한다', () => {
                 // prev: long bullish, prev.close=110
-                // curr: long bearish, curr.close≈110 (within 0.2%)
+                // curr: long bearish, curr.close≈110 (within 0.2% and 0.1 ATR)
                 const prev = makeBar(100, 111, 99, 110);
                 const curr = makeBar(120, 121, 109, 110.1);
                 expect(detectAfter('advance', [prev, curr])).toBe(
@@ -1847,6 +1847,125 @@ describe('다봉 패턴 컨텍스트 규칙', () => {
             atr => {
                 expect(isPriceLevelMatch(100.125, 100, atr)).toBe(true);
                 expect(isPriceLevelMatch(100.5, 100, atr)).toBe(false);
+            }
+        );
+    });
+
+    describe('counterattack_line 허용 오차 (min(가격의 0.2%, 0.1 ATR))', () => {
+        // 첫 봉 종가 125. 가격의 0.2%는 정확히 0.25다
+        const PREV_CLOSE = 125;
+        const bullishAt = (close: number): [Bar, Bar] => [
+            makeBar(135, 136, 124, PREV_CLOSE),
+            makeBar(115, 126, 114, close),
+        ];
+        const bearishAt = (close: number): [Bar, Bar] => [
+            makeBar(115, 126, 114, PREV_CLOSE),
+            makeBar(135, 136, 124, close),
+        ];
+
+        it.each([125.125, 124.875])(
+            '종가 차이가 정확히 0.1 ATR이면 감지한다 (둘째 종가 %d)',
+            close => {
+                expect(detectWithAtr('decline', bullishAt(close), 1.25)).toBe(
+                    'bullish_counterattack_line'
+                );
+                expect(detectWithAtr('advance', bearishAt(close), 1.25)).toBe(
+                    'bearish_counterattack_line'
+                );
+            }
+        );
+
+        it('상승: 가격의 0.2% 안이어도 0.1 ATR을 넘으면 반격선이 아니고, 첫 봉 몸통 안으로 살짝 올라온 쌍은 in_neck이 된다', () => {
+            expect(detectWithAtr('decline', bullishAt(125.125), 1.2)).toBe(
+                'in_neck'
+            );
+        });
+
+        it.each([125.125, 124.875])(
+            '하락: 가격의 0.2% 안이어도 0.1 ATR을 넘으면 거부한다 (둘째 종가 %d)',
+            close => {
+                expect(
+                    detectWithAtr('advance', bearishAt(close), 1.2)
+                ).toBeNull();
+            }
+        );
+
+        it('ATR이 크면 종가 차이가 정확히 가격의 0.2%일 때까지 감지한다', () => {
+            expect(detectWithAtr('decline', bullishAt(124.75), 10)).toBe(
+                'bullish_counterattack_line'
+            );
+            expect(detectWithAtr('advance', bearishAt(124.75), 10)).toBe(
+                'bearish_counterattack_line'
+            );
+        });
+
+        it('ATR이 커도 가격의 0.2%를 넘는 차이는 거부한다', () => {
+            expect(detectWithAtr('decline', bullishAt(124.625), 10)).toBe(
+                'in_neck'
+            );
+            expect(detectWithAtr('advance', bearishAt(124.625), 10)).toBeNull();
+        });
+
+        it('분봉 크기에서 1.9 ATR 낮게 끝난 쌍은 어떤 2봉 패턴도 아니다', () => {
+            const pair = [
+                makeBar(100.5, 100.51, 99.98, 100),
+                makeBar(99.4, 99.9, 99.38, 99.81),
+            ];
+            expect(detectWithAtr('decline', pair, 0.1)).toBeNull();
+        });
+
+        it.each([
+            [
+                'decline',
+                bullishAt(125.125),
+                'bullish_counterattack_line',
+                'in_neck',
+            ],
+            ['advance', bearishAt(125.125), 'bearish_counterattack_line', null],
+        ] as const)(
+            '패턴 첫 봉 앞 봉의 ATR을 읽는다 (%s)',
+            (direction, pair, matched, rejected) => {
+                const all = [
+                    ...makeTrendLead(direction, pair[0].open),
+                    ...pair,
+                ];
+                // index 봉만 0.1 ATR이 차이 0.125에 못 미친다
+                const detectWithLowAtrAt = (
+                    index: number
+                ): MultiCandlePattern | null =>
+                    detectMultiCandlePattern(
+                        all,
+                        all.map((_, i) => (i === index ? 1.2 : 1.25))
+                    );
+                expect(detectWithLowAtrAt(all.length - 4)).toBe(matched);
+                expect(detectWithLowAtrAt(all.length - 3)).toBe(rejected);
+                expect(detectWithLowAtrAt(all.length - 2)).toBe(matched);
+                expect(detectWithLowAtrAt(all.length - 1)).toBe(matched);
+            }
+        );
+
+        it.each([null, undefined, Number.NaN, 0])(
+            'ATR이 %s이면 두 종가를 가격의 0.2%로만 비교한다 (경계 포함)',
+            atr => {
+                expect(isPriceLevelMatch(124.75, PREV_CLOSE, atr)).toBe(true);
+                expect(isPriceLevelMatch(124.625, PREV_CLOSE, atr)).toBe(false);
+            }
+        );
+
+        it.each([null, Number.NaN, 0])(
+            'ATR이 %s이면 종가가 같아도 직전 움직임을 잴 수 없어 감지하지 않는다',
+            atr => {
+                const pair = bullishAt(PREV_CLOSE);
+                const all = [
+                    ...makeTrendLead('decline', pair[0].open),
+                    ...pair,
+                ];
+                expect(
+                    detectMultiCandlePattern(
+                        all,
+                        all.map(() => atr)
+                    )
+                ).toBeNull();
             }
         );
     });

@@ -2140,9 +2140,21 @@ export function buildFundamentalCacheKey(
  * longer carries their ±20. The bytes of a profitable company are unchanged; the key has no input
  * hash, so every entry is bumped.
  *
+ * **`p13`** — net cash counts short-term investments (2027-01-01). The balance sheet line prints
+ * `Total Debt`, `Cash & Short-term Investments` and then `Net Cash` or `Net Debt` with what it was
+ * counted from, instead of the provider's `Net Debt` beside a cash figure it does not reconcile
+ * with. The 순현금 기업 signal and its +15 on the solvency score follow the same figure. Bytes change
+ * for every request (the section heading names the new columns), so every financials entry is
+ * regenerated once.
+ * {@link OVERALL_PROMPT_TEMPLATE_VERSION} is not bumped, by the precedent recorded there: the whole
+ * scorecard is in the overall input hash, so a changed scorecard gets its own key, and only the peek
+ * pointer can return the earlier text until its TTL ends. The same release renames the `accrualRatio`
+ * metric label, which no prompt prints but the hash covers, so every overall key that carries a
+ * scorecard changes once.
+ *
  * @internal
  */
-export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p12' as const;
+export const FINANCIALS_PROMPT_TEMPLATE_VERSION = 'p13' as const;
 
 /**
  * Build the Redis key for a cached financials (multi-year statement) analysis result.

@@ -197,7 +197,7 @@ describe('computeFinancialsScorecard — strong company', () => {
         expect(['A', 'B']).toContain(card.composite.grade);
     });
 
-    it('solvency carries a net_cash signal when netDebt < 0', () => {
+    it('solvency carries a net_cash signal when the provider figure is negative', () => {
         expect(card.solvency.signals.map(s => s.type)).toContain('net_cash');
     });
 
@@ -427,7 +427,7 @@ describe('scoreQuality — margin bands / trend / accruals', () => {
 
             expect(quality.metrics.find(m => m.id === 'accrualRatio')).toEqual({
                 id: 'accrualRatio',
-                labelKo: '발생액 비율',
+                labelKo: '순이익 대비 영업현금',
                 value,
                 unit: 'ratio',
             });
@@ -489,7 +489,7 @@ describe('scoreSolvency — bands / net cash / debt rising', () => {
         expect(dr?.value).toBeNull();
     });
 
-    it('net cash bonus +15 and net_cash signal when netDebt < 0', () => {
+    it('net cash bonus +15 and net_cash signal when only a negative netDebt is known', () => {
         const card = computeFinancialsScorecard({
             ...empty(),
             balance: [balance({ currentRatio: 1.2, netDebt: -10 })],
@@ -520,6 +520,58 @@ describe('scoreSolvency — bands / net cash / debt rising', () => {
             'debt_rising'
         );
         expect(card.solvency.score).toBe(55);
+    });
+
+    it.each([
+        // case, total debt, cash and short-term investments, provider net debt,
+        // metric value, net cash, score (base 55 from the current ratio alone)
+        ['counted: net cash the provider misses', 143, 265, 87, -122, true, 70],
+        ['counted: net debt', 124, 62, 81, 62, false, 55],
+        ['counted: exactly zero', 65, 65, 12, 0, false, 55],
+        ['cash zero-filled: provider net cash', 10, 0, -30, -30, true, 70],
+        ['debt zero-filled: provider net debt', 0, 50, 20, 20, false, 55],
+        ['provider figure missing', 40, 65, null, -25, true, 70],
+        ['only the provider figure, zero', null, null, 0, 0, false, 55],
+        ['nothing known', null, 65, null, null, false, 55],
+    ] as const)(
+        'the net_cash signal and the netDebt metric read one figure: %s',
+        (_case, totalDebt, cashAndSti, netDebt, value, isNetCash, score) => {
+            const { solvency } = computeFinancialsScorecard({
+                ...empty(),
+                balance: [
+                    balance({
+                        currentRatio: 1.2,
+                        totalDebt,
+                        cashAndShortTermInvestments: cashAndSti,
+                        netDebt,
+                    }),
+                ],
+            });
+
+            expect(solvency.metrics.find(m => m.id === 'netDebt')).toEqual({
+                id: 'netDebt',
+                labelKo: '순부채',
+                value,
+                unit: 'usd',
+            });
+            expect(solvency.signals.map(s => s.type)).toEqual(
+                isNetCash ? ['net_cash'] : []
+            );
+            expect(solvency.score).toBe(score);
+        }
+    );
+
+    it('reads net cash from the latest balance row only', () => {
+        const { solvency } = computeFinancialsScorecard({
+            ...empty(),
+            balance: [
+                balance({ currentRatio: 1.2, netDebt: 5 }),
+                balance({ currentRatio: 1.2, netDebt: -10 }),
+            ],
+        });
+
+        expect(solvency.signals).toEqual([]);
+        expect(solvency.score).toBe(55);
     });
 
     it('netDebt metric carries usd unit', () => {

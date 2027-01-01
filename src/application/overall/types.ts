@@ -277,6 +277,19 @@ export interface OverallDependencyInputs {
      * also anchors the OVERALL axis' prior-analysis bucket (top-level
      * `priorAnalyses`) at the last session boundary. Pass the same session as
      * the standalone technical call so both write entries with the same expiry.
+     *
+     * NOTE on `benchmark`: its `symbol` folds into the technical key and its
+     * peek pointer as `:bm=`. Pass the same benchmark as the standalone
+     * technical call (or omit it in both), or the two never share a cache
+     * entry and this pipeline generates a second technical analysis, one
+     * written without the market backdrop.
+     *
+     * NOTE on `includesExtendedHours`: same rule, it folds into both keys as
+     * `:ext=1`. Pass what the standalone technical call passes: both read the
+     * bars of the same `marketDataProvider`.
+     *
+     * The other inputs of the technical key and prompt are top-level here:
+     * `assetClass`, `locale`, `currency` and `krxTickTable`.
      */
     technical: Pick<
         SubmitAnalysisOptions,
@@ -294,7 +307,9 @@ export interface OverallDependencyInputs {
         | 'earningsDates'
         | 'positionBucket'
         | 'session'
+        | 'benchmark'
         | 'marketContext'
+        | 'includesExtendedHours'
     > & {
         /** Forwarded to `runAnalysis(... , force, ...)`. Defaults to `false`. */
         force?: boolean;
@@ -468,10 +483,14 @@ export interface OverallDependencyInputs {
      * prompt from the same `assetClass`, since `buildNewsCacheKey` does not
      * fold `assetClass` into the cache key: an overall call that omitted it
      * would write an equity-framed prompt under the exact key a correctly
-     * framed crypto `/news` call reads (and vice versa). NOT currently
-     * forwarded to the technical/fundamental/options axes — none of their
-     * per-axis `Pick`s carry `assetClass`, so extending this to them is a
-     * separate, wider change if their prompts ever need the same guarantee.
+     * framed crypto `/news` call reads (and vice versa).
+     *
+     * Forwarded to the technical axis for the same reason: it picks the crypto
+     * or equity framing of the technical prompt and the crypto readings of
+     * `technical.marketContext`, and by itself it is not in the technical key.
+     * Pass the same value as the standalone `runAnalysis` call. The
+     * fundamental and options axes take no `assetClass`; a crypto run skips
+     * them.
      *
      * Optional for backward compatibility — omit to keep equity behavior.
      */

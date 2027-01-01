@@ -229,6 +229,10 @@ export type {
 // are intentionally omitted; only pure domain functions belong on the browser
 // entry, mirroring the options analysis pattern above).
 export { computeFinancialsScorecard } from './domain/analysis/financialsScorecard';
+export {
+    readNetDebt,
+    type NetDebtReading,
+} from './domain/analysis/netDebtReading';
 export { normalizeFinancialsAnalysisResponse } from './domain/analysis/normalizeFinancials';
 export { normalizeFinancialsSnapshot } from './domain/analysis/normalizeFinancialsSnapshot';
 export type { FinancialStatementsProvider } from './domain/ports/financialStatementsProvider';

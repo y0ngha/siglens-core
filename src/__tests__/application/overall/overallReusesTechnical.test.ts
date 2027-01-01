@@ -55,6 +55,7 @@ import {
 import { narrowMarketEventsForCacheKey } from '@/infrastructure/cache/config';
 import { createCacheProvider } from '@/infrastructure/cache/redis';
 import { loadSkillsCached } from '@/infrastructure/skills/loader';
+import { createInMemoryCache } from './fixtures';
 
 const mockCallAnalysisAi = callAnalysisAi as Mock;
 const mockCreateCacheProvider = createCacheProvider as Mock;
@@ -142,24 +143,6 @@ const EVENTS_AT_LATER_OVERALL_TAB: readonly MarketEvent[] = [
     ...EVENTS_AT_OVERALL_TAB,
     makeEvent('2026-10-04T09:30:00Z'),
 ];
-
-/** Redis stand-in: values round-trip through JSON like the real Upstash client. */
-function createInMemoryCache() {
-    const store = new Map<string, string>();
-    return {
-        store,
-        get: vi.fn(async (key: string) => {
-            const raw = store.get(key);
-            return raw === undefined ? null : (JSON.parse(raw) as unknown);
-        }),
-        set: vi.fn(async (key: string, value: unknown) => {
-            store.set(key, JSON.stringify(value));
-        }),
-        delete: vi.fn(async (key: string) => {
-            store.delete(key);
-        }),
-    };
-}
 
 /** LLM calls that used `schema`, found by the discriminating argument. */
 function callsWithSchema(schema: unknown): unknown[] {
