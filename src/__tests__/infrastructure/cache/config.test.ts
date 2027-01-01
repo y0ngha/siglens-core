@@ -673,14 +673,14 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
-        // The technical version (p43, computed cycle timing and 52-week position) and the financials version (p12,
-        // earnings quality of a loss-making company) have moved on since, and so have the two news versions
+        // The technical version (p43, computed cycle timing and 52-week position) and the financials version (p13,
+        // net cash counts short-term investments) have moved on since, and so have the two news versions
         // (p14 / p11, summary instead of body); the other eight families still carry their
         // p37-set versions.
         expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
         expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p14');
         expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p14');
-        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p12');
+        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p13');
         expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');
         expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(OPTIONS_PROMPT_TEMPLATE_VERSION).toBe('p6');
@@ -689,7 +689,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
     it('financials and options keys carry the bumped version', () => {
         expect(
             buildFinancialsCacheKey('AAPL', 'gemini-3.5-flash-lite', 'annual')
-        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p12');
+        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p13');
         expect(
             buildOptionsCacheKey(
                 'AAPL',

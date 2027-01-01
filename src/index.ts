@@ -292,6 +292,10 @@ export {
 
 // Financials domain building blocks
 export { computeFinancialsScorecard } from './domain/analysis/financialsScorecard';
+export {
+    readNetDebt,
+    type NetDebtReading,
+} from './domain/analysis/netDebtReading';
 export { normalizeFinancialsAnalysisResponse } from './domain/analysis/normalizeFinancials';
 export { normalizeFinancialsSnapshot } from './domain/analysis/normalizeFinancialsSnapshot';
 
@@ -989,6 +993,8 @@ export {
     composeAgentUserMessage,
     AGENT_PROMPT_VERSION,
 } from './domain/agent/buildAgentSystemPrompt';
+// Server entry only: a browser sends its zone as a header and never resolves it.
+export { resolveAgentTimeZone } from './domain/agent/userTimeZone';
 export {
     selectHistoryWindow,
     estimateTokens,
