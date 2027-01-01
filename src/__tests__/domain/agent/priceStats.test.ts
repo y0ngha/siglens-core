@@ -16,7 +16,8 @@ import type {
     PriceStatsSubjectInput,
     PriceStatsWindowRequest,
 } from '@/domain/agent/priceStats';
-import type { MarketDailyClose } from '@/domain/types';
+import { CRYPTO_SESSION, US_EQUITY_SESSION } from '@/domain/session';
+import type { MarketDailyClose, MarketSessionSpec } from '@/domain/types';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -444,7 +445,7 @@ describe('computePriceStats: calendar year and range', () => {
             fromHighestClosePct: null,
             maxDrawdown: null,
             summary:
-                'A 2026-01-14 → 2026-01-14 (0 sessions): close 110.5, no session after the base date, so no change measured',
+                'A 2026-01-14 → 2026-01-14 (0 sessions): close 110.5, no close in the window after the base date, so no change measured',
         });
         expect(result.notes).toEqual([
             NOTES.noSessionInWindow('A', '2026-01-14'),
@@ -734,7 +735,6 @@ describe('computePriceStats: the subject local date', () => {
             returnPct: 0,
         });
         expect(viaYtd.notes).toEqual([
-            NOTES.windowEndsAtLastClose('A', '2026-12-31', '2025-12-31'),
             NOTES.noSessionInWindow('A', '2025-12-31'),
         ]);
     });
@@ -900,10 +900,637 @@ describe('computePriceStats: the subject local date', () => {
             ['2026-01-15'],
             '2026-01-14'
         );
-        expect(note).toContain('the data has no close for 2026-01-15 yet');
+        expect(note).toContain('the data has no close for 2026-01-15 (');
         expect(note).toContain('the latest close is from 2026-01-14');
         expect(note).toContain('never say there was no session');
-        expect(note).not.toContain('no close yet.');
+        expect(note).not.toContain('yet');
+    });
+});
+
+describe('computePriceStats: dates after the last close', () => {
+    const CLOSED_DAYS: ReadonlySet<string> = new Set([
+        '2026-12-31',
+        '2027-01-01',
+    ]);
+    /** Weekday schedule east of UTC that closes on 31 December and 1 January. */
+    const YEAR_END_CLOSED: MarketSessionSpec = {
+        kind: 'scheduled',
+        timeZone: 'Asia/Seoul',
+        openMinute: 540,
+        closeMinute: 930,
+        weekendDays: [0, 6],
+        closeMinuteFor: at =>
+            CLOSED_DAYS.has(isoOf(at.getTime() + 9 * 3_600_000)) ? 0 : 930,
+    };
+    const yearEnd = closesOf([
+        ['2025-12-30', 100],
+        ['2026-06-30', 120],
+        ['2026-12-29', 108],
+        ['2026-12-30', 110],
+    ]);
+    /** Last close on Friday 2026-11-20. */
+    const friday = closesOf([
+        ['2025-12-31', 100],
+        ['2026-10-30', 104],
+        ['2026-11-19', 105],
+        ['2026-11-20', 106],
+    ]);
+    const year2026: PriceStatsWindowRequest = { kind: 'year', year: 2026 };
+    const upTo = (to: string): PriceStatsWindowRequest => ({
+        kind: 'range',
+        from: '2026-01-01',
+        to,
+    });
+
+    function notesOf(
+        closes: readonly MarketDailyClose[],
+        window: PriceStatsWindowRequest,
+        today: string,
+        sessionSpec: MarketSessionSpec | undefined,
+        overrides: Partial<PriceStatsSubjectInput> = {}
+    ): string[] | undefined {
+        return computePriceStats(
+            [subject('A', closes, { today, sessionSpec, ...overrides })],
+            request(window)
+        ).notes;
+    }
+
+    function lookup(
+        closes: readonly MarketDailyClose[],
+        dates: readonly string[],
+        today: string,
+        sessionSpec: MarketSessionSpec | undefined
+    ): { statuses: [string, string | null][]; notes: string[] | undefined } {
+        const result = computePriceStats(
+            [subject('A', closes, { today, sessionSpec })],
+            request({ kind: 'none' }, dates)
+        );
+        return {
+            statuses: (result.subjects[0]?.closes ?? []).map(entry => [
+                entry.status,
+                entry.date,
+            ]),
+            notes: result.notes,
+        };
+    }
+
+    describe('window end with a session spec', () => {
+        it('a year ending on a holiday is complete the next day and a week later', () => {
+            expect(
+                notesOf(yearEnd, year2026, '2027-01-01', YEAR_END_CLOSED)
+            ).toBeUndefined();
+            // sessions of the new year lie after the window and do not count against it
+            expect(
+                notesOf(yearEnd, year2026, '2027-01-08', YEAR_END_CLOSED)
+            ).toBeUndefined();
+        });
+
+        it('a month ending on a Saturday is complete', () => {
+            expect(
+                notesOf(
+                    friday.slice(0, 2),
+                    upTo('2026-10-31'),
+                    '2026-11-03',
+                    US_EQUITY_SESSION
+                )
+            ).toBeUndefined();
+        });
+
+        it('a finished Monday after the weekend without a close is named', () => {
+            expect(
+                notesOf(
+                    friday,
+                    upTo('2026-11-23'),
+                    '2026-11-24',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual([
+                NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-23'),
+            ]);
+        });
+
+        it('a running year with a finished session missing names the first one', () => {
+            expect(
+                notesOf(friday, year2026, '2026-11-25', US_EQUITY_SESSION)
+            ).toEqual([
+                NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-23'),
+            ]);
+        });
+
+        it('a running year with every finished session present only says where it ends', () => {
+            expect(
+                notesOf(friday, year2026, '2026-11-22', US_EQUITY_SESSION)
+            ).toEqual([
+                NOTES.windowEndsAtLastClose('A', '2026-12-31', '2026-11-20'),
+            ]);
+        });
+
+        it('a window ending today, a trading day, is not a missing close during the session or after it', () => {
+            const note = NOTES.windowEndsAtLastClose(
+                'A',
+                '2026-11-23',
+                '2026-11-20'
+            );
+            expect(
+                notesOf(
+                    friday,
+                    upTo('2026-11-23'),
+                    '2026-11-23',
+                    US_EQUITY_SESSION,
+                    { sessionInProgress: true }
+                )
+            ).toEqual([note, NOTES.sessionInProgress('A', '2026-11-20')]);
+            expect(
+                notesOf(
+                    friday,
+                    upTo('2026-11-23'),
+                    '2026-11-23',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual([note]);
+        });
+
+        it('a window ending today, a holiday, is still a running period', () => {
+            expect(
+                notesOf(
+                    yearEnd,
+                    upTo('2026-12-31'),
+                    '2026-12-31',
+                    YEAR_END_CLOSED
+                )
+            ).toEqual([
+                NOTES.windowEndsAtLastClose('A', '2026-12-31', '2026-12-30'),
+            ]);
+        });
+
+        it('ytd before the first session of the year says only that the window has no close', () => {
+            expect(
+                notesOf(yearEnd, ytd, '2027-01-01', YEAR_END_CLOSED)
+            ).toEqual([NOTES.noSessionInWindow('A', '2026-12-30')]);
+        });
+
+        it('a today that is not a date names no session as finished', () => {
+            expect(
+                notesOf(friday, upTo('2026-11-24'), 'soon', US_EQUITY_SESSION)
+            ).toEqual([
+                NOTES.todayIgnored('A', '2026-11-20'),
+                NOTES.windowEndsAtLastClose('A', '2026-11-24', '2026-11-20'),
+            ]);
+        });
+
+        it('an always-open market trades on the weekend too', () => {
+            expect(
+                notesOf(
+                    friday,
+                    upTo('2026-11-21'),
+                    '2026-11-22',
+                    CRYPTO_SESSION,
+                    { market: 'crypto', alwaysOpen: true }
+                )
+            ).toEqual([
+                NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-21'),
+                NOTES.alwaysOpenCloses('A'),
+            ]);
+        });
+
+        it('each subject is read against its own exchange', () => {
+            const result = computePriceStats(
+                [
+                    subject('A', yearEnd, {
+                        today: '2027-01-01',
+                        sessionSpec: YEAR_END_CLOSED,
+                    }),
+                    subject('B', yearEnd, {
+                        today: '2027-01-01',
+                        sessionSpec: US_EQUITY_SESSION,
+                    }),
+                ],
+                request(year2026, ['2026-12-31'])
+            );
+            expect(
+                result.subjects.map(view => view.closes?.[0]?.status)
+            ).toEqual(['previous_session', 'after_last_close']);
+            expect(
+                result.notes?.filter(note => !note.startsWith('A and B'))
+            ).toEqual([
+                NOTES.datesPreviousSession('A', ['2026-12-31 → 2026-12-30']),
+                NOTES.windowEndCloseMissing('B', '2026-12-30', '2026-12-31'),
+                NOTES.datesAfterLastClose('B', ['2026-12-31'], '2026-12-30'),
+            ]);
+        });
+    });
+
+    describe('window end at the last close by definition', () => {
+        const oneMonth: PriceStatsWindowRequest = {
+            kind: 'period',
+            period: '1m',
+        };
+        const missingMonday = NOTES.windowEndCloseMissing(
+            'A',
+            '2026-11-20',
+            '2026-11-23'
+        );
+
+        it.each<[string, PriceStatsWindowRequest]>([
+            ['1m', oneMonth],
+            ['ytd', ytd],
+            ['an open range', { kind: 'range', from: '2026-01-01', to: null }],
+        ])(
+            '%s names the first finished session without a close',
+            (_, window) => {
+                expect(
+                    notesOf(friday, window, '2026-11-25', US_EQUITY_SESSION)
+                ).toEqual([missingMonday]);
+            }
+        );
+
+        it('has no note on the weekend after the last close or during the next session', () => {
+            expect(
+                notesOf(friday, oneMonth, '2026-11-21', US_EQUITY_SESSION)
+            ).toBeUndefined();
+            expect(
+                notesOf(friday, oneMonth, '2026-11-23', US_EQUITY_SESSION, {
+                    sessionInProgress: true,
+                })
+            ).toEqual([NOTES.sessionInProgress('A', '2026-11-20')]);
+        });
+
+        it('has no note for a range that asked to end on the last close', () => {
+            expect(
+                notesOf(
+                    friday,
+                    upTo('2026-11-20'),
+                    '2026-11-25',
+                    US_EQUITY_SESSION
+                )
+            ).toBeUndefined();
+        });
+
+        it('has no note without a spec: a past weekday is not proof of a session', () => {
+            expect(
+                notesOf(friday, oneMonth, '2026-11-25', undefined)
+            ).toBeUndefined();
+        });
+
+        it('names the missing day of an always-open market without a spec', () => {
+            expect(
+                notesOf(friday, oneMonth, '2026-11-23', undefined, {
+                    alwaysOpen: true,
+                })
+            ).toEqual([
+                NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-21'),
+                NOTES.alwaysOpenCloses('A'),
+            ]);
+        });
+    });
+
+    describe('windows without a close after the base', () => {
+        it('name a finished session whose close is missing, and never where the window ends', () => {
+            // 1 January is closed, so Monday 4 January is the first session
+            expect(
+                notesOf(yearEnd, ytd, '2027-01-05', YEAR_END_CLOSED)
+            ).toEqual([
+                NOTES.noSessionInWindow('A', '2026-12-30', '2027-01-04'),
+            ]);
+        });
+
+        it('name no session without a spec', () => {
+            expect(notesOf(yearEnd, ytd, '2027-01-05', undefined)).toEqual([
+                NOTES.noSessionInWindow('A', '2026-12-30'),
+            ]);
+        });
+
+        it('name no session outside a window the history covers', () => {
+            expect(
+                notesOf(
+                    friday,
+                    { kind: 'range', from: '2026-11-01', to: '2026-11-02' },
+                    '2026-11-25',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual([NOTES.noSessionInWindow('A', '2026-10-30')]);
+        });
+    });
+
+    describe('window end next to an unusable row', () => {
+        const unusableMonday = [...friday, { date: '2026-11-23', close: 0 }];
+        const rowNotes = [
+            NOTES.rowsUnusable('A', ['2026-11-23']),
+            NOTES.windowEndRowUnusable('A', ['2026-11-23'], '2026-11-20'),
+        ];
+
+        it.each([
+            ['a spec', US_EQUITY_SESSION],
+            ['no spec', undefined],
+        ])(
+            'with %s the unusable-row notes alone explain the end',
+            (_, spec) => {
+                expect(
+                    notesOf(
+                        unusableMonday,
+                        upTo('2026-11-23'),
+                        '2026-11-24',
+                        spec
+                    )
+                ).toEqual(rowNotes);
+            }
+        );
+
+        it('a later session with no row at all is still named', () => {
+            expect(
+                notesOf(
+                    unusableMonday,
+                    upTo('2026-11-24'),
+                    '2026-11-25',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual([
+                NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-24'),
+                ...rowNotes,
+            ]);
+        });
+    });
+
+    describe('window end without a session spec', () => {
+        it('an always-open subject trades every day: the missing Saturday is named', () => {
+            expect(
+                notesOf(friday, upTo('2026-11-22'), '2026-11-23', undefined, {
+                    alwaysOpen: true,
+                })
+            ).toEqual([
+                NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-21'),
+                NOTES.alwaysOpenCloses('A'),
+            ]);
+        });
+
+        it('has no note when only a weekend follows the last close', () => {
+            expect(
+                notesOf(friday, upTo('2026-11-22'), '2026-11-24', undefined)
+            ).toBeUndefined();
+        });
+
+        it('asserts no cause when a past weekday follows, and changes nothing but the note', () => {
+            const result = computePriceStats(
+                [subject('A', yearEnd, { today: '2027-01-01' })],
+                request(year2026, ['2026-12-31'])
+            );
+            expect(result).toEqual({
+                asOf: '2026-12-30',
+                window: { kind: 'year', year: 2026 },
+                subjects: [
+                    {
+                        subject: 'A',
+                        window: {
+                            baseDate: '2025-12-30',
+                            baseClose: 100,
+                            endDate: '2026-12-30',
+                            endClose: 110,
+                            sessions: 3,
+                            calendarDays: 365,
+                        },
+                        returnPct: 10,
+                        cagrPct: null,
+                        highestClose: { date: '2026-06-30', close: 120 },
+                        lowestClose: { date: '2026-12-29', close: 108 },
+                        fromHighestClosePct: -8.33,
+                        maxDrawdown: {
+                            pct: -10,
+                            peakDate: '2026-06-30',
+                            peakClose: 120,
+                            troughDate: '2026-12-29',
+                            troughClose: 108,
+                            recoveredDate: null,
+                        },
+                        closes: [
+                            {
+                                requestedDate: '2026-12-31',
+                                date: null,
+                                close: null,
+                                status: 'after_last_close',
+                            },
+                        ],
+                        summary:
+                            'A 2025-12-30 → 2026-12-30 (3 sessions): close 100 → 110, +10%; highest close 120 (2026-06-30), -8.33% from it; max drawdown -10% from 2026-06-30 to 2026-12-29, not recovered by 2026-12-30 | A closes: 2026-12-31 (not in the data) no close',
+                    },
+                ],
+                notes: [
+                    NOTES.windowEndCauseUnknown(
+                        'A',
+                        '2026-12-31',
+                        '2026-12-30'
+                    ),
+                    NOTES.datesAfterLastClose(
+                        'A',
+                        ['2026-12-31'],
+                        '2026-12-30'
+                    ),
+                ],
+            });
+        });
+
+        it('a running period with no past weekday after the last close only says where it ends', () => {
+            expect(notesOf(friday, year2026, '2026-11-23', undefined)).toEqual([
+                NOTES.windowEndsAtLastClose('A', '2026-12-31', '2026-11-20'),
+            ]);
+        });
+    });
+
+    describe('requested dates with a session spec', () => {
+        it('a past holiday resolves to the last close', () => {
+            expect(
+                lookup(yearEnd, ['2026-12-31'], '2027-01-01', YEAR_END_CLOSED)
+            ).toEqual({
+                statuses: [['previous_session', '2026-12-30']],
+                notes: [
+                    NOTES.datesPreviousSession('A', [
+                        '2026-12-31 → 2026-12-30',
+                    ]),
+                ],
+            });
+        });
+
+        it('a past trading day without a close is not in the data', () => {
+            expect(
+                lookup(friday, ['2026-11-23'], '2026-11-24', US_EQUITY_SESSION)
+            ).toEqual({
+                statuses: [['after_last_close', null]],
+                notes: [
+                    NOTES.datesAfterLastClose(
+                        'A',
+                        ['2026-11-23'],
+                        '2026-11-20'
+                    ),
+                ],
+            });
+        });
+
+        it('a holiday or weekend asked on the day itself resolves to the last close', () => {
+            expect(
+                lookup(yearEnd, ['2026-12-31'], '2026-12-31', YEAR_END_CLOSED)
+            ).toEqual({
+                statuses: [['previous_session', '2026-12-30']],
+                notes: [
+                    NOTES.datesPreviousSession('A', [
+                        '2026-12-31 → 2026-12-30',
+                    ]),
+                ],
+            });
+            // Thanksgiving, then a Saturday
+            expect(
+                lookup(
+                    closesOf([['2026-11-25', 107]]),
+                    ['2026-11-26'],
+                    '2026-11-26',
+                    US_EQUITY_SESSION
+                ).statuses
+            ).toEqual([['previous_session', '2026-11-25']]);
+            expect(
+                lookup(friday, ['2026-11-21'], '2026-11-21', US_EQUITY_SESSION)
+                    .statuses
+            ).toEqual([['previous_session', '2026-11-20']]);
+        });
+
+        it('today as a trading day has no close in the data; later dates are in the future, with or without a session', () => {
+            expect(
+                lookup(
+                    friday,
+                    ['2026-11-23', '2026-11-24', '2026-11-26'],
+                    '2026-11-23',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual({
+                statuses: [
+                    ['after_last_close', null],
+                    ['after_last_close', null],
+                    ['after_last_close', null],
+                ],
+                notes: [
+                    NOTES.datesAfterLastClose(
+                        'A',
+                        ['2026-11-23'],
+                        '2026-11-20'
+                    ),
+                    NOTES.datesFuture('A', ['2026-11-24'], '2026-11-20'),
+                    NOTES.datesFutureNoSession(
+                        'A',
+                        ['2026-11-26'],
+                        '2026-11-20'
+                    ),
+                ],
+            });
+        });
+
+        it('calls no date a future one when today is not a date', () => {
+            expect(
+                lookup(
+                    friday,
+                    ['2026-11-21', '2026-11-23'],
+                    'soon',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual({
+                statuses: [
+                    ['previous_session', '2026-11-20'],
+                    ['after_last_close', null],
+                ],
+                notes: [
+                    NOTES.todayIgnored('A', '2026-11-20'),
+                    NOTES.datesPreviousSession('A', [
+                        '2026-11-21 → 2026-11-20',
+                    ]),
+                    NOTES.datesAfterLastClose(
+                        'A',
+                        ['2026-11-23'],
+                        '2026-11-20'
+                    ),
+                ],
+            });
+        });
+
+        it('resolves no date across a trading day when today is not a date', () => {
+            expect(
+                lookup(
+                    yearEnd,
+                    ['2027-01-09', '2026-12-31'],
+                    'soon',
+                    YEAR_END_CLOSED
+                )
+            ).toEqual({
+                statuses: [
+                    ['after_last_close', null],
+                    ['previous_session', '2026-12-30'],
+                ],
+                notes: [
+                    NOTES.todayIgnored('A', '2026-12-30'),
+                    NOTES.datesPreviousSession('A', [
+                        '2026-12-31 → 2026-12-30',
+                    ]),
+                    NOTES.datesAfterLastClose(
+                        'A',
+                        ['2027-01-09'],
+                        '2026-12-30'
+                    ),
+                ],
+            });
+        });
+
+        it('does not call an unusable row in between a missing close', () => {
+            const unusableFriday = [
+                ...friday.slice(0, 3),
+                { date: '2026-11-20', close: 0 },
+            ];
+            expect(
+                lookup(
+                    unusableFriday,
+                    ['2026-11-21'],
+                    '2026-11-23',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual({
+                statuses: [['previous_session', '2026-11-19']],
+                notes: [
+                    NOTES.rowsUnusable('A', ['2026-11-20']),
+                    NOTES.datesPreviousSession('A', [
+                        '2026-11-21 → 2026-11-19',
+                    ]),
+                ],
+            });
+        });
+
+        it('a weekend after a finished session without a close names that session, apart from dates before it', () => {
+            // last close Thursday; the Friday session is finished but absent
+            const thursday = friday.slice(0, 3);
+            expect(
+                lookup(
+                    thursday,
+                    ['2026-11-21', '2026-11-18'],
+                    '2026-11-23',
+                    US_EQUITY_SESSION
+                )
+            ).toEqual({
+                statuses: [
+                    ['previous_session', '2026-11-19'],
+                    ['previous_session', '2026-10-30'],
+                ],
+                notes: [
+                    NOTES.datesPreviousSession('A', [
+                        '2026-11-18 → 2026-10-30',
+                    ]),
+                    NOTES.datesPreviousCloseMissing(
+                        'A',
+                        ['2026-11-21 → 2026-11-19'],
+                        '2026-11-20'
+                    ),
+                ],
+            });
+        });
+
+        it('a weekend date of an always-open market is a missing close', () => {
+            expect(
+                lookup(friday, ['2026-11-21'], '2026-11-23', CRYPTO_SESSION)
+                    .statuses
+            ).toEqual([['after_last_close', null]]);
+        });
     });
 });
 
@@ -1218,7 +1845,7 @@ describe('computePriceStats: date lookups', () => {
                 },
             ],
             summary:
-                'A closes: 2026-01-03 → 2026-01-02 (no session that day) 106; 2026-01-05 105; 2025-12-01 (before the price history) no close; 2025-12-15 (before the price history) no close; 2026-02-01 (not in the data yet) no close',
+                'A closes: 2026-01-03 → 2026-01-02 (no session that day) 106; 2026-01-05 105; 2025-12-01 (before the price history) no close; 2025-12-15 (before the price history) no close; 2026-02-01 (not in the data) no close',
         });
         expect(result.notes).toEqual([
             NOTES.datesPreviousSession('A', ['2026-01-03 → 2026-01-02']),
@@ -1724,6 +2351,81 @@ describe('priceStatsEarliestDate', () => {
 });
 
 describe('PRICE_STATS_NOTE_TEMPLATES', () => {
+    it('a window that runs up to the last close says only where it ends', () => {
+        expect(
+            NOTES.windowEndsAtLastClose('A', '2026-12-31', '2026-11-20')
+        ).toBe(
+            'A: the window was requested to end on 2026-12-31 and runs up to the latest close in the data, 2026-11-20. Say it covers the period up to 2026-11-20.'
+        );
+    });
+
+    it('a window short of a finished session states the session and the missing close, no cause', () => {
+        expect(
+            NOTES.windowEndCloseMissing('A', '2026-11-20', '2026-11-23')
+        ).toBe(
+            'A: the window ends at 2026-11-20. The exchange had a session on 2026-11-23 and the data has no close for it. Say the window covers the period up to 2026-11-20 and that the data has no close for 2026-11-23.'
+        );
+    });
+
+    it('a window whose later dates are not known to have traded asserts no cause', () => {
+        expect(
+            NOTES.windowEndCauseUnknown('A', '2026-12-31', '2026-12-30')
+        ).toBe(
+            'A: the window was requested to end on 2026-12-31 and ends at the close of 2026-12-30. Whether the later dates had no session or their closes are not in the data is not known here; say only that it covers the period up to 2026-12-30.'
+        );
+    });
+
+    it('a window without a close after its base asserts no cause, and names a known missing close', () => {
+        expect(NOTES.noSessionInWindow('A', '2026-12-31')).toBe(
+            'A: the data has no close in the window after the base date 2026-12-31, so no change was measured; the 0 return is not a measured move.'
+        );
+        expect(NOTES.noSessionInWindow('A', '2026-12-31', '2027-01-04')).toBe(
+            'A: the data has no close in the window after the base date 2026-12-31, so no change was measured; the 0 return is not a measured move. The exchange had a session on 2027-01-04 and the data has no close for it. Say the data has no close for 2027-01-04.'
+        );
+    });
+
+    it('a session in progress is set against the latest close in the data', () => {
+        expect(NOTES.sessionInProgress('A', '2026-11-20')).toBe(
+            'A: a session is in progress and is excluded; the latest close in the data is 2026-11-20. The live price is a quote, not a close of this window.'
+        );
+    });
+
+    it('a future date is called one, with or without a scheduled session', () => {
+        expect(NOTES.datesFuture('A', ['2026-11-24'], '2026-11-20')).toBe(
+            'A: no close for 2026-11-24 (status after_last_close): in the future. The latest close in the data is from 2026-11-20. Say the date has not come yet; never estimate a close.'
+        );
+        expect(
+            NOTES.datesFutureNoSession('A', ['2026-11-26'], '2026-11-20')
+        ).toBe(
+            'A: no close for 2026-11-26 (status after_last_close): in the future, with no session scheduled. The latest close in the data is from 2026-11-20. Say the date has not come yet and the exchange has no session scheduled on it; never estimate a close.'
+        );
+    });
+
+    it('a date lookup is worded by the data, not by what the exchange did before it', () => {
+        expect(
+            NOTES.datesPreviousSession('A', ['2026-11-21 → 2026-11-20'])
+        ).toBe(
+            'A: closes with status previous_session (2026-11-21 → 2026-11-20): the requested date had no session, so the close is the latest one in the data before it. Name both dates.'
+        );
+        expect(
+            NOTES.datesAfterLastClose('A', ['2026-11-23'], '2026-11-20')
+        ).toBe(
+            'A: the data has no close for 2026-11-23 (status after_last_close); the latest close is from 2026-11-20. Say the data has no close for that date and name 2026-11-20; never say there was no session, and never use a live price as a close.'
+        );
+    });
+
+    it('a date resolved across a finished session without a close names that session', () => {
+        expect(
+            NOTES.datesPreviousCloseMissing(
+                'A',
+                ['2026-11-21 → 2026-11-19'],
+                '2026-11-20'
+            )
+        ).toBe(
+            'A: closes with status previous_session (2026-11-21 → 2026-11-19): the requested date had no session, and the close is the latest one in the data. The exchange had a session on 2026-11-20, between the two dates, and the data has no close for it. Name both dates and say the data has no close for 2026-11-20.'
+        );
+    });
+
     it('each note names its subject and the dates it is about', () => {
         expect(NOTES.historyStart('A', '2020-01-01', '2021-02-03')).toContain(
             'A: '
@@ -1734,9 +2436,6 @@ describe('PRICE_STATS_NOTE_TEMPLATES', () => {
         expect(
             NOTES.windowBeforeHistory('A', '2019-12-31', '2021-02-03')
         ).toContain('2019-12-31');
-        expect(
-            NOTES.windowEndsAtLastClose('A', '2026-12-31', '2026-11-20')
-        ).toContain('2026-11-20');
         expect(NOTES.noSessionInWindow('A', '2026-11-20')).toContain(
             '0 return'
         );
