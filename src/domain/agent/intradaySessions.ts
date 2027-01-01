@@ -1,4 +1,5 @@
 import { computeBarRangeStats } from '@/domain/agent/barStats';
+import { isIsoDate } from '@/domain/agent/calendarPeriods';
 import { round2 } from '@/domain/agent/statsMath';
 import {
     MINUTES_PER_DAY,
@@ -6,6 +7,7 @@ import {
     MS_PER_MINUTE,
     MS_PER_SECOND,
 } from '@/domain/constants/time';
+import { maxOf, minOf } from '@/domain/extent';
 import {
     isTradingDayAt,
     localSessionParts,
@@ -24,12 +26,23 @@ import type { Bar, MarketSessionSpec } from '@/domain/types';
  * are left out. Prices and volumes are unrounded; bar times are Unix seconds.
  */
 
-/** Bounds of {@link SessionWindowOptions}' `sessions` (integer). */
+/** Bounds of {@link SessionWindowOptions}' `sessions` (integer) and of how many distinct `dates` it takes. */
 export const SESSION_WINDOW_SESSIONS = { min: 1, max: 10 } as const;
 
 const ISO_DATE_LENGTH = 10;
 const CLOCK_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const MINUTES_PER_HOUR = 60;
+
+/**
+ * Most calendar days a window's `date` and its `sessionDate` can be apart, in
+ * either direction. `Intl` takes zones less than 24 hours either side of UTC,
+ * so the exchange's clock is less than 48 hours from the window's. A window
+ * starts within its `date` and ends less than 24 hours after its start on the
+ * wall clock. The exchange's date is therefore at most 2 days earlier (the
+ * start, less 48 hours) and at most 3 days later (the end, before hour 48 of
+ * `date`, plus 48 hours).
+ */
+const MAX_SESSION_DATE_SHIFT_DAYS = 3;
 
 /** Options of {@link summarizeIntradaySessions}. */
 export interface IntradaySessionsOptions {
@@ -88,8 +101,23 @@ export interface SessionWindowOptions {
      * window ends on the next day.
      */
     to: string;
-    /** How many of the newest windows to return; an integer within {@link SESSION_WINDOW_SESSIONS}. */
+    /**
+     * How many of the newest windows to return; an integer within
+     * {@link SESSION_WINDOW_SESSIONS}. Neither read nor validated when `dates`
+     * is given.
+     */
     sessions: number;
+    /**
+     * Return the windows of these sessions instead of the newest ones: exchange
+     * dates matched against {@link SessionWindowDay.sessionDate}, not `date`.
+     * Real `YYYY-MM-DD` dates in any order, at least one and at most
+     * {@link SESSION_WINDOW_SESSIONS}' `max` distinct ones; repeats are ignored.
+     * A date may lie further back than the newest `max` windows. A date without
+     * a window (a holiday, one not started by `now`) is left out of the result,
+     * and so is one whose window starts trading before the first bar passed in,
+     * even when some bars fall inside that window: its total would be short.
+     */
+    dates?: readonly string[];
     /** The current instant; windows that start after it are not returned. */
     now: Date;
     /**
@@ -193,11 +221,12 @@ export interface SessionWindowStats {
     /**
      * The exchange's date of the newest bar passed in, `YYYY-MM-DD`. Compare it
      * with the exchange date of the last window's `lastBarAt`: when the last
-     * window holds no bar of this date, the window did not apply to the latest
-     * session (a fixed window in another zone can fall outside trading hours
-     * after a clock change), so the last window is not the latest trading. Do
-     * not compare it with `sessionDate`, which names only the first session a
-     * window overlaps. `null` without bars, without a `sessionSpec`, and for an
+     * window holds no bar of this date, it is not the latest trading. Without
+     * `dates` that means the window did not apply to the latest session (a fixed
+     * window in another zone can fall outside trading hours after a clock
+     * change). With `dates` it is expected whenever the latest session was not
+     * among the requested dates. Do not compare it with `sessionDate`, which
+     * names only the first session a window overlaps. `null` without bars, without a `sessionSpec`, and for an
      * `always-open` one.
      */
     latestSessionDate: string | null;
@@ -548,9 +577,79 @@ function windowRowOn(
     };
 }
 
+/** `true` for an integer within {@link SESSION_WINDOW_SESSIONS}. */
+const isSessionCount = (sessions: number): boolean =>
+    Number.isInteger(sessions) &&
+    sessions >= SESSION_WINDOW_SESSIONS.min &&
+    sessions <= SESSION_WINDOW_SESSIONS.max;
+
+/** {@link isIsoDate} for an untyped caller's value: its pattern test would coerce a nested array to text. */
+const isIsoDateString = (value: unknown): boolean =>
+    typeof value === 'string' && isIsoDate(value);
+
+/** The distinct requested dates, or `null` when the list is empty, too long or holds a value that is not a real date. */
+function parseRequestedDates(
+    dates: readonly string[]
+): ReadonlySet<string> | null {
+    const distinct = new Set(dates);
+    return distinct.size > 0 &&
+        distinct.size <= SESSION_WINDOW_SESSIONS.max &&
+        [...distinct].every(isIsoDateString)
+        ? distinct
+        : null;
+}
+
+/** The newest `count` windows between two local dates, oldest first. */
+function newestWindowRows(
+    oldestDayMs: number,
+    newestDayMs: number,
+    count: number,
+    context: WindowContext
+): WindowRow[] {
+    // Newest first with an early stop: how many dates yield a window is only
+    // known by looking at them (CONVENTIONS.md#CP-5).
+    const newestFirst: WindowRow[] = [];
+    for (
+        let dayMs = newestDayMs;
+        dayMs >= oldestDayMs && newestFirst.length < count;
+        dayMs -= MS_PER_DAY
+    ) {
+        const row = windowRowOn(dayMs, context);
+        if (row !== null) newestFirst.push(row);
+    }
+    return newestFirst.reverse();
+}
+
+/**
+ * The windows between two local dates whose `sessionDate` is requested, oldest
+ * first. Which local date holds a session is only known from its window, so
+ * every date within {@link MAX_SESSION_DATE_SHIFT_DAYS} of the requested ones
+ * is looked at.
+ */
+function requestedWindowRows(
+    oldestDayMs: number,
+    newestDayMs: number,
+    requested: ReadonlySet<string>,
+    context: WindowContext
+): WindowRow[] {
+    const requestedDays = [...requested].map(date => Date.parse(date));
+    const marginMs = MAX_SESSION_DATE_SHIFT_DAYS * MS_PER_DAY;
+    const firstDayMs = Math.max(oldestDayMs, minOf(requestedDays) - marginMs);
+    const lastDayMs = Math.min(newestDayMs, maxOf(requestedDays) + marginMs);
+    // `Array.from` reads the negative length of an empty range as 0.
+    return Array.from(
+        { length: (lastDayMs - firstDayMs) / MS_PER_DAY + 1 },
+        (_, i) => windowRowOn(firstDayMs + i * MS_PER_DAY, context)
+    ).filter(
+        (row): row is WindowRow =>
+            row !== null && requested.has(row.day.sessionDate)
+    );
+}
+
 /**
  * Totals of one wall-clock window ("09:30 to 10:00") on each of the newest
- * dates it applied to, and the newest window's volume against the earlier ones.
+ * dates it applied to, or on the sessions named by `dates`, and the newest
+ * returned window's volume against the earlier returned ones.
  *
  * There is one window per calendar date in `timeZone`, dated by its start, so
  * one that crosses midnight (23:30 to 01:15) belongs to the evening before. A
@@ -559,6 +658,12 @@ function windowRowOn(
  * bars are missing is returned with `bars: 0`, while weekends and holidays are
  * not. An exchange date the calendar calls closed counts as a trading day when
  * it has bars.
+ *
+ * With `dates`, those rules are unchanged and only the windows whose
+ * `sessionDate` is listed are returned. Two windows can share a `sessionDate`
+ * after a closed day (from 12:00 to 11:00, Sunday's and Monday's both reach
+ * Monday's session first); both are then returned, so identify a returned
+ * window by `date`.
  *
  * Pass bars from before the oldest window wanted: a window that starts trading
  * before the first bar passed in is left out, because its total would be short.
@@ -569,10 +674,13 @@ function windowRowOn(
  * is skipped means the moment of the change.
  *
  * @param bars - Regular-session intraday bars, oldest first.
- * @param options - Zone, window, number of windows, current instant, the data's own time and the
- *   exchange's session.
- * @returns The windows, the comparison and the date of the latest session in the bars, or `null` when `from` or `to` is not `HH:mm`, the two
- *   are equal, or `sessions` is outside {@link SESSION_WINDOW_SESSIONS}.
+ * @param options - Zone, window, number of windows or their session dates, current instant, the
+ *   data's own time and the exchange's session.
+ * @returns The windows, the comparison and the date of the latest session in the bars, or `null`
+ *   when `from` or `to` is not `HH:mm`, the two are equal, or, without `dates`, `sessions` is not
+ *   an integer within {@link SESSION_WINDOW_SESSIONS}. With `dates` also `null` when the list is
+ *   empty, has more distinct values than that maximum, or holds one that is not a real
+ *   `YYYY-MM-DD` date.
  * @throws {RangeError} When `timeZone` is not a zone `Intl` accepts, or `now` or `dataAsOf` is an
  *   invalid date.
  */
@@ -580,17 +688,17 @@ export function computeSessionWindowStats(
     bars: readonly Bar[],
     options: SessionWindowOptions
 ): SessionWindowStats | null {
-    const { timeZone, from, to, sessions, now, dataAsOf, sessionSpec } =
-        options;
+    const { timeZone, from, to, dates, now, dataAsOf, sessionSpec } = options;
     // First, so that an unknown zone throws whatever the other arguments are.
     const todayMs = localDayMs(now, timeZone);
     const dataEnd = dataEndMs(now, dataAsOf);
     const window = parseWindow(from, to);
+    const requested =
+        dates === undefined ? undefined : parseRequestedDates(dates);
     if (
         window === null ||
-        !Number.isInteger(sessions) ||
-        sessions < SESSION_WINDOW_SESSIONS.min ||
-        sessions > SESSION_WINDOW_SESSIONS.max
+        requested === null ||
+        (requested === undefined && !isSessionCount(options.sessions))
     )
         return null;
 
@@ -607,18 +715,10 @@ export function computeSessionWindowStats(
         firstBar === undefined
             ? Number.POSITIVE_INFINITY
             : localDayMs(barStart(firstBar), timeZone) - MS_PER_DAY;
-    // Newest first with an early stop: how many dates yield a window is only
-    // known by looking at them (CONVENTIONS.md#CP-5).
-    const newestFirst: WindowRow[] = [];
-    for (
-        let dayMs = todayMs;
-        dayMs >= oldestDayMs && newestFirst.length < sessions;
-        dayMs -= MS_PER_DAY
-    ) {
-        const row = windowRowOn(dayMs, context);
-        if (row !== null) newestFirst.push(row);
-    }
-    const rows = newestFirst.reverse();
+    const rows =
+        requested === undefined
+            ? newestWindowRows(oldestDayMs, todayMs, options.sessions, context)
+            : requestedWindowRows(oldestDayMs, todayMs, requested, context);
     const lastBar = usable.at(-1);
     return {
         sessions: rows.map(({ day }) => day),

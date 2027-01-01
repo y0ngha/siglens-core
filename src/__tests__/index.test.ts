@@ -823,6 +823,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'buildAgentSystemPrompt',
         'buildAgentTurnContext',
         'composeAgentUserMessage',
+        'resolveAgentTimeZone',
         'selectHistoryWindow',
         'estimateTokens',
         'buildSuggestionsPrompt',

@@ -12,8 +12,21 @@ describe('resolveAgentTimeZone', () => {
         );
         expect(resolveAgentTimeZone(' Asia/Tokyo ', 'en')).toBe('Asia/Tokyo');
     });
+    it.each(['+09:00', 'utc', 'asia/seoul', 'Etc/GMT-9'])(
+        '`Intl.DateTimeFormat`이 받는 값(%s)은 적힌 그대로 쓴다',
+        zone => {
+            expect(resolveAgentTimeZone(zone, 'en')).toBe(zone);
+        }
+    );
+    it('길이 상한은 앞뒤 공백을 지운 뒤에 잰다', () => {
+        expect(resolveAgentTimeZone(`${' '.repeat(100)}Asia/Tokyo`, 'en')).toBe(
+            'Asia/Tokyo'
+        );
+    });
     it.each([
         [undefined, 'ko', 'Asia/Seoul'],
+        ['   ', 'ko', 'Asia/Seoul'],
+        ['+9', 'ko', 'Asia/Seoul'],
         ['', 'en', 'America/New_York'],
         ['Mars/Olympus', 'ja', 'Asia/Tokyo'],
         ['x'.repeat(100), 'zh', 'Asia/Shanghai'],
