@@ -392,6 +392,8 @@ export { computeMarketReference } from './domain/analysis/marketReference';
 export type { MarketReferenceClock } from './domain/analysis/marketReference';
 // The product notice a consumer shows before or beside an analysis (same rule as `instrumentNotice`).
 export { instrumentNoticeOf } from './domain/analysis/instrumentContext';
+// The notice a consumer shows when the loaded intraday bars stop before the regular close.
+export { detectEarlySessionEnd } from './domain/analysis/intradaySession';
 export { krxTickSize, roundToKrxTick } from './domain/analysis/krxTick';
 export type { KrxTickTable } from './domain/analysis/krxTick';
 export { classifyMaStack } from './domain/analysis/trendStructure';
@@ -481,6 +483,7 @@ export {
 } from './domain/marketCalendar';
 export type {
     AssetClass,
+    EarlySessionEnd,
     EtSessionStatus,
     MarketSessionStatus,
     MarketSessionSpec,

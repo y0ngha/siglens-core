@@ -1518,9 +1518,20 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * of the technical analysis goes cold once (and the overall keys that read it): deploy outside
  * U.S. and Korean market hours, as for any technical bump.
  *
+ * `p45` — intraday bars that stop before the close (2027-01-02). When at least three finished
+ * sessions loaded, and at least four fifths of them all, end at the same minute before their own
+ * close, `### Session (computed)` says where the bars end and that they do not show what traded up
+ * to the close. When, on such a chart, the prior session's own bars end early too (at whatever
+ * minute) and it has no point at the close, the line also says that its close is not the official
+ * one, and the opening gap is measured against the official close of the daily bars or names the
+ * early price it uses. A session with a bar at the close that carries volume reaches its close.
+ * Only a chart with such bars prints different text. No response shape changes. Every exact and
+ * peek key of the technical analysis goes cold once (and the overall keys that read it): deploy
+ * outside U.S. and Korean market hours, as for any technical bump.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p44' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p45' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest

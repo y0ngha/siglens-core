@@ -1270,7 +1270,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 p44이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p45이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1341,7 +1341,8 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // p43 (2027-01-01): 대순환 두 줄이 단계가 시작된 시점을, 52주 줄 다음 줄이 범위 안의 위치를 찍는다.
         // 급락 점검이 Not measurable일 때도 본문이 말하지 않고, 기준율 줄의 family를 pattern으로 바꾼다.
         // p44 (2027-01-01): "Not measurable" 문장이 봉이 모자랄 때만 봉 수를 원인으로 말하고, 그 밖에는 무엇이 필요한지 말한다.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p44');
+        // p45 (2027-01-02): 끝난 세션 대부분(5분의 4 이상)의 분봉이 마감 전 같은 분에 끝나면 세션 블록이 끝나는 시각과 마감 시각을 적고, 시가 갭의 기준을 밝힌다.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p45');
     });
 });
 

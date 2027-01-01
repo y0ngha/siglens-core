@@ -2264,6 +2264,35 @@ export interface MaCycleStage {
     readonly order: readonly MaCycleRole[];
 }
 
+/**
+ * Result of `detectEarlySessionEnd`: the minute at which the loaded intraday bars stop in all or
+ * nearly all finished sessions, and the close they do not reach. Plain JSON data.
+ */
+export interface EarlySessionEnd {
+    /** IANA zone of the exchange; every minute and time below is on its clock. */
+    readonly timeZone: string;
+    /** End of the last regular bar of each session counted in `sessions`, in minutes from local midnight. */
+    readonly lastBarEndMinute: number;
+    /** `lastBarEndMinute` as `HH:MM` (`'15:00'`). */
+    readonly lastBarEndTime: string;
+    /**
+     * The regular close, in minutes from local midnight. When the counted sessions close at
+     * different minutes it is the earliest of them, so the span between the two minutes is
+     * missing from every one of them.
+     */
+    readonly closeMinute: number;
+    /** `closeMinute` as `HH:MM` (`'15:30'`). */
+    readonly closeTime: string;
+    /** Whether some session counted in `sessions` closes later than `closeMinute`. */
+    readonly closesDiffer: boolean;
+    /** Finished loaded sessions whose bars end at `lastBarEndMinute`, before their own close. */
+    readonly sessions: number;
+    /** All finished loaded sessions; above `sessions` when a few of them end elsewhere. */
+    readonly finishedSessions: number;
+    /** Whether any session counted in `sessions` has a price-only point (no volume) at its close. */
+    readonly closingPointLoaded: boolean;
+}
+
 /** One line of the MA cycle by name; the periods are `MA_CYCLE_PERIODS`. */
 export type MaCycleLineName = 'MA5' | 'MA20' | 'MA60';
 

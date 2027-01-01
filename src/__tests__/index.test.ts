@@ -774,6 +774,7 @@ describe('package entrypoint export presence (API-1)', () => {
         'computeMarketReference',
         'computeRelativeVolume',
         'finishedBarVolume',
+        'detectEarlySessionEnd',
         'findRsiDivergences',
         'computeIndicatorStateRuns',
         'instrumentNoticeOf',
