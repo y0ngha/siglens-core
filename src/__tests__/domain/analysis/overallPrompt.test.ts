@@ -848,6 +848,118 @@ describe('buildOverallAnalysisPrompt', () => {
         });
     });
 
+    describe('fundamentalNotApplicable (a fund)', () => {
+        const build = (
+            fundamental: FundamentalAnalysisResponse | null,
+            assetClass: 'equity' | 'crypto',
+            notApplicable?: boolean,
+            timeframe: Timeframe = '1Day'
+        ): string =>
+            buildOverallAnalysisPrompt(
+                TEST_SYMBOL,
+                TEST_COMPANY_NAME,
+                MOCK_TECHNICAL,
+                fundamental,
+                MOCK_NEWS,
+                timeframe,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                assetClass,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                notApplicable
+            );
+        const changedLines = (from: string, to: string): string[][] => {
+            const before = from.split('\n');
+            const after = to.split('\n');
+            expect(after).toHaveLength(before.length);
+            return before.flatMap((line, i) =>
+                line === after[i] ? [] : [[line, after[i]]]
+            );
+        };
+
+        it('changes the lines that name the axis as an input, and nothing else', () => {
+            const without = build(null, 'equity');
+            const changed = changedLines(without, build(null, 'equity', true));
+            expect(changed.map(([, after]) => after)).toEqual([
+                'You are a senior equity analyst integrating technical, news, and options analysis into a unified investment verdict. Analyse the available-axis data for TSLA (Tesla, Inc.) on the Daily (1Day) timeframe and respond with a JSON object matching the exact schema below. No markdown, no extra text — only valid JSON.',
+                'This is a publicly traded U.S. equity. Prices are quoted in USD. The fundamental analysis axis does not apply to this instrument: treat its absence as intentional — not missing — and synthesize from the other axes only.',
+                '- Use only the provided available-axis data as evidence for synthesis.',
+                'Daily positional chart. News catalysts carry high weight alongside technical signals. Use for medium- to long-term position analysis.',
+                'The fundamental analysis axis does not apply to this instrument, so its absence is intentional and not missing data. Keep fundamentalBulletsKo as an empty array.',
+                'Each axis was mapped to a 0–100 directional read and combined with the weights below. Weights come from the timeframe: intraday charts lean on price action.',
+                'An abstaining axis carries weight 0 and leaves the denominator — it does NOT vote neutral. Absent fundamentals on a crypto symbol or on an instrument the fundamental axis does not apply to, or an absent news axis on a symbol with no coverage in the window, must not pull the composite toward the middle.',
+                '  "integratedConclusionKo": "종합 결론 (세 단락, 단락 사이는 빈 줄, 한국어)",',
+                '- fundamentalBulletsKo: leave the array empty; the fundamental axis does not apply to this instrument.',
+                '- riskFactorsKo: list 3–5 key risk factors combining all available axes (technical, news, options, and financials).',
+                '- integratedConclusionKo: synthesise all available axes (technical, news, plus options and financials when present) into a cohesive directional verdict appropriate for the 1Day timeframe context described above.',
+                '- In integratedConclusionKo, attribute each claim to its source axis (e.g. "기술적 분석에 따르면…", "뉴스 분석에서는…", "옵션 시장에서는…", "재무제표 분석에서는…") so the reader can see which axis each point came from. This reduces blending and hallucination.',
+                'BAD: "기술적 분석과 뉴스를 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)',
+                'GOOD (the second paragraph): "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 기술적 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요."',
+            ]);
+        });
+
+        it.each(TIMEFRAMES)(
+            '%s: the timeframe context does not weigh the axis, and the default one does',
+            timeframe => {
+                const context = (notApplicable: boolean): string =>
+                    build(null, 'equity', notApplicable, timeframe)
+                        .split('## Timeframe Context\n')[1]
+                        .split('\n')[0];
+                expect(context(true)).not.toMatch(/fundamental/i);
+                expect(context(true)).not.toContain('three axes');
+                expect(context(false)).toMatch(/fundamental/i);
+            }
+        );
+
+        it('names the axis only where it says it is absent or labels its slot', () => {
+            const named = build(null, 'equity', true)
+                .split('\n')
+                .filter(line =>
+                    /fundamental|valuation|펀더멘털|네 축|four-axis/i.test(line)
+                );
+            expect(named.map(line => line.slice(0, 60))).toMatchInlineSnapshot(`
+              [
+                "This is a publicly traded U.S. equity. Prices are quoted in ",
+                "- Treat the technical, fundamental, news, and options axis s",
+                "## Axis 2 — Fundamental Analysis",
+                "The fundamental analysis axis does not apply to this instrum",
+                "- fundamental: abstains (weight 0) — no fundamental analysis",
+                "An abstaining axis carries weight 0 and leaves the denominat",
+                "  "fundamentalBulletsKo": [",
+                "    "펀더멘털 요약 bullet 1 (한국어)",",
+                "    "펀더멘털 요약 bullet 2 (한국어)"",
+                "- fundamentalBulletsKo: leave the array empty; the fundament",
+              ]
+            `);
+        });
+
+        it('reads no fundamental result, neither in the section nor in the composite', () => {
+            expect(build(MOCK_FUNDAMENTAL, 'equity', true)).toBe(
+                build(null, 'equity', true)
+            );
+        });
+
+        it.each([null, MOCK_FUNDAMENTAL])(
+            'is ignored for crypto, and false is the same as omitted',
+            fundamental => {
+                expect(build(fundamental, 'crypto', true)).toBe(
+                    build(fundamental, 'crypto')
+                );
+                expect(build(fundamental, 'equity', false)).toBe(
+                    build(fundamental, 'equity')
+                );
+            }
+        );
+    });
+
     describe('news axis — optional', () => {
         it('null news: 방향 중립 안내만 내고 뉴스 포맷 출력은 넣지 않는다', () => {
             const prompt = buildOverallAnalysisPrompt(

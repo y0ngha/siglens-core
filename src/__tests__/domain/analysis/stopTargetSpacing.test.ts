@@ -201,17 +201,50 @@ describe('formatStopTargetSpacing', () => {
         expect(hourly).not.toContain('Measured in a two-year daily backtest');
     });
 
-    it('says ATR is not measurable on a short history instead of vanishing', () => {
-        const lines = formatStopTargetSpacing(
-            reference(),
-            flatBars(10),
-            '1Day',
-            USD
+    describe('not measurable', () => {
+        const ADVICE =
+            'Keep the stop below a support that lies clearly beyond the entry zone and the first target beyond the nearest resistance; do not anchor either on an at-price level.';
+        const block = (bars: readonly Bar[]): string[] =>
+            formatStopTargetSpacing(reference(), bars, '1Day', USD);
+        const NEEDS = [
+            '### Stop & Target Spacing',
+            `Not measurable: the spacing needs a positive ATR(14) and a usable last close, and at least one of them is unavailable here. ${ADVICE} Code cannot check the spacing here.`,
+        ];
+
+        it.each([0, 10, 14])(
+            'names the bar shortage with %i bars instead of vanishing',
+            count => {
+                expect(block(flatBars(count))).toEqual([
+                    '### Stop & Target Spacing',
+                    `Not measurable: ATR(14) needs more than 14 bars and received ${count}. ${ADVICE} Code cannot check the spacing without an ATR.`,
+                ]);
+            }
         );
-        expect(lines).toHaveLength(2);
-        expect(lines[1]).toContain(
-            'Not measurable: ATR(14) needs more than 14 bars and received 10.'
+
+        it('names what it needs, not a bar count, when the ATR is zero', () => {
+            const still = flatBars(30).map(bar => ({
+                ...bar,
+                high: bar.close,
+                low: bar.close,
+            }));
+            expect(block(still)).toEqual(NEEDS);
+        });
+
+        it.each([0, Number.NaN])(
+            'names what it needs, not a bar count, when the last close is %d',
+            close => {
+                const bars = flatBars(30);
+                expect(
+                    block([...bars.slice(0, -1), { ...bars[29], close }])
+                ).toEqual(NEEDS);
+            }
         );
+
+        it('is measured from the first bar count that gives an ATR', () => {
+            expect(block(flatBars(15))[1]).toMatch(
+                /^ATR\(14\) = 2(\.0+)? \(2(\.0+)?% of the last close\): one ordinary bar's range\./
+            );
+        });
     });
 });
 

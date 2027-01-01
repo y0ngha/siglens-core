@@ -673,7 +673,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
-        // The technical version (p43, computed cycle timing and 52-week position) and the financials version (p13,
+        // The technical version (p44, causes of the "Not measurable" sentences) and the financials version (p13,
         // net cash counts short-term investments) have moved on since, and so have the two news versions
         // (p14 / p11, summary instead of body); the other eight families still carry their
         // p37-set versions.
@@ -1118,6 +1118,36 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
         ).toBe(`${plain}:mctx=abc123`);
     });
 
+    it('buildOverallPeekCacheKey: skipFundamental adds its segment before the digest, and false or omitted adds nothing', () => {
+        const key = (
+            skipFundamental?: boolean,
+            reasoning?: boolean,
+            locale?: 'en',
+            digest?: string
+        ) =>
+            buildOverallPeekCacheKey(
+                'AAPL',
+                '1Day',
+                'gemini-4-hydrogen',
+                reasoning,
+                locale,
+                digest,
+                skipFundamental
+            );
+        // Written out: the key released before the option existed.
+        const released =
+            'v1:analysis:overall:peek:AAPL:1Day:gemini-4-hydrogen:p14';
+        expect(key()).toBe(released);
+        expect(key(false)).toBe(released);
+        expect(key(true)).toBe(`${released}:fundamental=skip`);
+        expect(key(false, true, 'en', 'abc123')).toBe(
+            `${released}:reason=on:lang=en:mctx=abc123`
+        );
+        expect(key(true, true, 'en', 'abc123')).toBe(
+            `${released}:reason=on:lang=en:fundamental=skip:mctx=abc123`
+        );
+    });
+
     it('buildOverallPeekCacheKey: on/off 키가 다르고, off는 기존 키와 동일하다', () => {
         const legacy = buildOverallPeekCacheKey(
             'AAPL',
@@ -1240,7 +1270,7 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         );
     });
 
-    it('PROMPT_TEMPLATE_VERSION은 p43이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
+    it('PROMPT_TEMPLATE_VERSION은 p44이다 (보유자 힌트가 들어간 p8 이후 이력은 아래 주석)', () => {
         // The hint's *introduction* did not bump the version (it only appended a
         // brand-new `:pos=<bucket>` namespace). p7 reframed the hint to an
         // instructive position-management perspective. p8 ships two more
@@ -1310,7 +1340,8 @@ describe('positionBucket이 캐시 키에 반영될 때', () => {
         // 세는 단위를 group 하나로 부르고, 해당 없는 전략·없음으로 나온 급락 점검·"engine"을 본문에 쓰지 않게 한다.
         // p43 (2027-01-01): 대순환 두 줄이 단계가 시작된 시점을, 52주 줄 다음 줄이 범위 안의 위치를 찍는다.
         // 급락 점검이 Not measurable일 때도 본문이 말하지 않고, 기준율 줄의 family를 pattern으로 바꾼다.
-        expect(PROMPT_TEMPLATE_VERSION).toBe('p43');
+        // p44 (2027-01-01): "Not measurable" 문장이 봉이 모자랄 때만 봉 수를 원인으로 말하고, 그 밖에는 무엇이 필요한지 말한다.
+        expect(PROMPT_TEMPLATE_VERSION).toBe('p44');
     });
 });
 

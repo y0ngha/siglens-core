@@ -57,47 +57,113 @@ import type {
  * - `context`: Orientation text for the LLM analyst. Short-term frames emphasise
  *   intraday price dynamics; longer frames shift focus to positional and multi-day
  *   trend analysis.
+ * - `contextWithoutFundamental`: `context` for an instrument the fundamental axis does not
+ *   apply to (a fund), without the clauses that weigh it.
  *
  * Matches the canonical {@link Timeframe} literals used throughout the codebase.
  */
-const TIMEFRAME_CONFIG: Record<Timeframe, { label: string; context: string }> =
-    {
-        '5Min': {
-            label: '5-Minute',
-            context:
-                'Very short-term intraday chart. Focus on immediate momentum and near-term price catalysts. Macro and fundamental inputs should be treated as background context, not primary drivers.',
-        },
-        '15Min': {
-            label: '15-Minute',
-            context:
-                'Short-term intraday chart. Integrate technical signals with news flow. Fundamental data provides context for intraday support/resistance interpretation.',
-        },
-        '30Min': {
-            label: '30-Minute',
-            context:
-                'Intraday chart of 30-minute bars. Combine the technical, fundamental, and news inputs using the axis weights below. Identify the dominant intraday trend.',
-        },
-        '1Hour': {
-            label: '1-Hour',
-            context:
-                'Hourly chart of 1-hour bars. Read divergences together with cross-axis confirmations (technical + fundamental + news). Use for swing entry/exit evaluation.',
-        },
-        '4Hour': {
-            label: '4-Hour',
-            context:
-                'Swing trading positional chart of 4-hour bars. All three axes (technical, fundamental, news) should converge before taking a strong directional stance. A trend on it spans multiple days.',
-        },
-        '1Day': {
-            label: 'Daily',
-            context:
-                'Daily positional chart. Fundamental valuation and news catalysts carry high weight alongside technical signals. Use for medium- to long-term position analysis.',
-        },
-        '1Week': {
-            label: 'Weekly',
-            context:
-                'Weekly positional chart built from daily bars (the last bar may be the current, unfinished week). Fundamental valuation and news catalysts carry high weight alongside technical signals. Use for multi-month position analysis.',
-        },
-    };
+const TIMEFRAME_CONFIG: Record<
+    Timeframe,
+    { label: string; context: string; contextWithoutFundamental: string }
+> = {
+    '5Min': {
+        label: '5-Minute',
+        context:
+            'Very short-term intraday chart. Focus on immediate momentum and near-term price catalysts. Macro and fundamental inputs should be treated as background context, not primary drivers.',
+        contextWithoutFundamental:
+            'Very short-term intraday chart. Focus on immediate momentum and near-term price catalysts. Macro inputs should be treated as background context, not primary drivers.',
+    },
+    '15Min': {
+        label: '15-Minute',
+        context:
+            'Short-term intraday chart. Integrate technical signals with news flow. Fundamental data provides context for intraday support/resistance interpretation.',
+        contextWithoutFundamental:
+            'Short-term intraday chart. Integrate technical signals with news flow.',
+    },
+    '30Min': {
+        label: '30-Minute',
+        context:
+            'Intraday chart of 30-minute bars. Combine the technical, fundamental, and news inputs using the axis weights below. Identify the dominant intraday trend.',
+        contextWithoutFundamental:
+            'Intraday chart of 30-minute bars. Combine the technical and news inputs using the axis weights below. Identify the dominant intraday trend.',
+    },
+    '1Hour': {
+        label: '1-Hour',
+        context:
+            'Hourly chart of 1-hour bars. Read divergences together with cross-axis confirmations (technical + fundamental + news). Use for swing entry/exit evaluation.',
+        contextWithoutFundamental:
+            'Hourly chart of 1-hour bars. Read divergences together with cross-axis confirmations (technical + news). Use for swing entry/exit evaluation.',
+    },
+    '4Hour': {
+        label: '4-Hour',
+        context:
+            'Swing trading positional chart of 4-hour bars. All three axes (technical, fundamental, news) should converge before taking a strong directional stance. A trend on it spans multiple days.',
+        contextWithoutFundamental:
+            'Swing trading positional chart of 4-hour bars. Both axes (technical, news) should converge before taking a strong directional stance. A trend on it spans multiple days.',
+    },
+    '1Day': {
+        label: 'Daily',
+        context:
+            'Daily positional chart. Fundamental valuation and news catalysts carry high weight alongside technical signals. Use for medium- to long-term position analysis.',
+        contextWithoutFundamental:
+            'Daily positional chart. News catalysts carry high weight alongside technical signals. Use for medium- to long-term position analysis.',
+    },
+    '1Week': {
+        label: 'Weekly',
+        context:
+            'Weekly positional chart built from daily bars (the last bar may be the current, unfinished week). Fundamental valuation and news catalysts carry high weight alongside technical signals. Use for multi-month position analysis.',
+        contextWithoutFundamental:
+            'Weekly positional chart built from daily bars (the last bar may be the current, unfinished week). News catalysts carry high weight alongside technical signals. Use for multi-month position analysis.',
+    },
+};
+
+/** The prompt's wordings that name the fundamental axis as one of the inputs. */
+interface FundamentalAxisWording {
+    /** The axes the role line integrates. */
+    readonly axes: string;
+    /** How the timeframe moves the axis weights. */
+    readonly weightSource: string;
+    /** Whose absent fundamentals the abstention note names. */
+    readonly abstaining: string;
+    readonly bulletsRule: string;
+    readonly riskAxes: string;
+    readonly conclusionAxes: string;
+    readonly conclusionExample: string;
+    readonly attributionExample: string;
+    readonly badExample: string;
+    readonly goodExample: string;
+}
+
+const DEFAULT_FUNDAMENTAL_WORDING: FundamentalAxisWording = {
+    axes: 'technical, fundamental, news, and options',
+    weightSource:
+        'intraday charts lean on price action, daily charts give valuation real say.',
+    abstaining: 'a crypto symbol',
+    bulletsRule:
+        'provide 2–4 bullets for equity assets; leave the array empty for crypto assets (no corporate fundamentals apply).',
+    riskAxes: 'technical, fundamental, news, options, and financials',
+    conclusionAxes: 'technical, fundamental, news',
+    conclusionExample: '네 축 종합 결론',
+    attributionExample: '"펀더멘털 분석에서는…", ',
+    badExample: '기술적 분석과 뉴스, 펀더멘털을',
+    goodExample: '펀더멘털 분석의 약세 신호와',
+};
+
+/** For an instrument the axis does not apply to: nothing asks for, weighs or quotes it (DOM-9). */
+const NOT_APPLICABLE_WORDING: FundamentalAxisWording = {
+    axes: 'technical, news, and options',
+    weightSource: 'intraday charts lean on price action.',
+    abstaining:
+        'a crypto symbol or on an instrument the fundamental axis does not apply to',
+    bulletsRule:
+        'leave the array empty; the fundamental axis does not apply to this instrument.',
+    riskAxes: 'technical, news, options, and financials',
+    conclusionAxes: 'technical, news',
+    conclusionExample: '종합 결론',
+    attributionExample: '',
+    badExample: '기술적 분석과 뉴스를',
+    goodExample: '기술적 분석의 약세 신호와',
+};
 
 /**
  * @internal `(+x.xx% from snapshot)` for `price` vs a positive `snapshotPrice`,
@@ -360,7 +426,10 @@ function formatOptions(
  * {@link computeOverallScore}. Naming a cutoff would invent a decision boundary nobody has
  * measured on this distribution.
  */
-function formatAxisScore(score: OverallScore): string {
+function formatAxisScore(
+    score: OverallScore,
+    wording: FundamentalAxisWording
+): string {
     const rows = score.axes.map(axis => {
         const value = axis.score === null ? 'abstains' : axis.score.toFixed(1);
         return `- ${axis.axis}: ${value} (weight ${axis.weight}) — ${axis.basis}`;
@@ -373,10 +442,10 @@ function formatAxisScore(score: OverallScore): string {
 
     return [
         '## Axis Weighting (computed, not yours to re-derive)',
-        'Each axis was mapped to a 0–100 directional read and combined with the weights below. Weights come from the timeframe: intraday charts lean on price action, daily charts give valuation real say.',
+        `Each axis was mapped to a 0–100 directional read and combined with the weights below. Weights come from the timeframe: ${wording.weightSource}`,
         ...rows,
         composite,
-        'An abstaining axis carries weight 0 and leaves the denominator — it does NOT vote neutral. Absent fundamentals on a crypto symbol, or an absent news axis on a symbol with no coverage in the window, must not pull the composite toward the middle.',
+        `An abstaining axis carries weight 0 and leaves the denominator — it does NOT vote neutral. Absent fundamentals on ${wording.abstaining}, or an absent news axis on a symbol with no coverage in the window, must not pull the composite toward the middle.`,
         'This number is a weighted summary of the axis verdicts, not a trade signal. No buy/sell threshold has been measured on it, so do not invent one. Use it to check your own synthesis: if your conclusion leans the opposite way from the composite, say so explicitly and name which axis you are overriding and why.',
         'The three-value axis reads are compressed to 25/50/75 rather than 0/50/100 because each axis reports a direction, not a magnitude. Do not restate them as conviction levels.',
     ].join('\n');
@@ -539,8 +608,9 @@ function koTerminologyRule(
  *
  * - `options === null` — caller omitted the snapshot, or the symbol has no
  *   listed options. Renders a Korean hint.
- * - `fundamental === null` — crypto (no corporate fundamentals), or the
- *   defensive equity fallback. See that parameter's doc for the 3-way branch.
+ * - `fundamental === null` — crypto (no corporate fundamentals), an instrument
+ *   the axis does not apply to (`fundamentalNotApplicable`), or the defensive
+ *   equity fallback. See that parameter's doc for the 4-way branch.
  * - `news === null` — no news items were available in the analysis window.
  *   Renders a direction-neutral English note.
  *
@@ -557,9 +627,11 @@ function koTerminologyRule(
  * @param technical      - Completed technical analysis result.
  * @param fundamental    - Completed fundamental analysis result, or `null` when the
  *                         axis was gracefully skipped (e.g. `assetClass: 'crypto'`).
- *                         The prompt builder resolves `null` via a 3-way branch:
+ *                         The prompt builder resolves it via a 4-way branch:
  *                         - crypto (`isCrypto === true`): emits a fixed crypto-specific hint
  *                           ("This asset is a cryptocurrency…"); `formatFundamental` is never called.
+ *                         - `fundamentalNotApplicable`: emits a fixed line that the axis does not
+ *                           apply to this instrument; `formatFundamental` is never called.
  *                         - equity with data (`fundamental !== null`): calls `formatFundamental`
  *                           and embeds the result; TS narrows away `null` in this branch.
  *                         - equity without data (defensive fallback): emits the asset-neutral
@@ -617,14 +689,19 @@ function koTerminologyRule(
  * @param marketContextBlock - Pre-rendered market-context block (`renderAnalysisMarketContext`,
  *   kind `overall`), printed after the prior analyses and before `## Output Schema`. Omitted or
  *   `''`: byte-identical to a prompt built without it.
+ * @param fundamentalNotApplicable - `true` when the fundamental axis does not apply to the
+ *   instrument (a fund): the asset context, its section and its `fundamentalBulletsKo` rule say
+ *   so, no other line names it as an input, and the axis abstains whatever `fundamental`
+ *   holds. Ignored for crypto, which has its own wording. Omitted or `false`: byte-identical to a prompt built without it.
  * @returns `{ stable, dynamic }` ready to be dispatched to the LLM worker.
  */
 export function buildOverallAnalysisPrompt(
     symbol: string,
     companyName: string,
     technical: AnalysisResponse,
-    // 3-way branch: crypto → fixed hint (no formatFundamental call);
-    // equity with data → formatFundamental; equity without data → "(No fundamental data)".
+    // 4-way branch: crypto → fixed hint (no formatFundamental call);
+    // not applicable (a fund) → fixed line; equity with data → formatFundamental;
+    // equity without data → "(No fundamental data)".
     fundamental: FundamentalAnalysisResponse | null,
     // `fundamental`과 같은 이유로 nullable이다 — 계약은 위 `@param news` 참고.
     news: NewsAnalysisResponse | null,
@@ -646,12 +723,23 @@ export function buildOverallAnalysisPrompt(
     krxTick: KrxTickTable = 'share',
     // The block `renderAnalysisMarketContext` wrote for the overall analysis; `undefined` or ''
     // leaves the prompt byte-identical to one built without it.
-    marketContextBlock?: string
+    marketContextBlock?: string,
+    // The axis does not apply to the instrument (a fund); crypto keeps its own wording.
+    fundamentalNotApplicable: boolean = false
 ): AssembledPrompt {
     const resolvedOptions: OptionsAnalysisResponse | null = options ?? null;
     const resolvedOptionsOiStale: boolean = optionsOiStale ?? false;
-    const { label, context } = TIMEFRAME_CONFIG[timeframe];
     const isCrypto = assetClass === 'crypto';
+    // Crypto wins: its own wording already covers the absent axis.
+    const withoutFundamental = !isCrypto && fundamentalNotApplicable;
+    const wording = withoutFundamental
+        ? NOT_APPLICABLE_WORDING
+        : DEFAULT_FUNDAMENTAL_WORDING;
+    const timeframeConfig = TIMEFRAME_CONFIG[timeframe];
+    const { label } = timeframeConfig;
+    const context = withoutFundamental
+        ? timeframeConfig.contextWithoutFundamental
+        : timeframeConfig.context;
 
     const fearGreedBlock =
         fearGreed !== undefined
@@ -712,22 +800,27 @@ export function buildOverallAnalysisPrompt(
         news !== null ? 'technical + news axes' : 'the technical axis';
     const assetContext = isCrypto
         ? `This is a cryptocurrency (24/7 market, no earnings/fundamentals/options). Treat absent fundamental, options, and financials axis data as intentional — not missing — and synthesize from ${cryptoAvailableAxes} only.`
-        : equityListingContext(currency);
+        : withoutFundamental
+          ? `${equityListingContext(currency)} The fundamental analysis axis does not apply to this instrument: treat its absence as intentional — not missing — and synthesize from the other axes only.`
+          : equityListingContext(currency);
+
+    const axisDataLabel =
+        isCrypto || withoutFundamental ? 'available-axis' : 'four-axis';
 
     // "matching the exact schema below" — the schema now lives at the tail of
     // `dynamic` (after all four axis sections), so it is spatially below this
     // role line once `stable` (empty) + `dynamic` are flattened.
     const roleAndAxisLine = isCrypto
         ? `You are a senior markets analyst integrating available-axis data into a unified investment verdict. Analyse the available-axis data for ${symbol} (${companyName}) on the ${label} (${timeframe}) timeframe and respond with a JSON object matching the exact schema below. No markdown, no extra text — only valid JSON.`
-        : `You are a senior equity analyst integrating technical, fundamental, news, and options analysis into a unified investment verdict. Analyse the four-axis data for ${symbol} (${companyName}) on the ${label} (${timeframe}) timeframe and respond with a JSON object matching the exact schema below. No markdown, no extra text — only valid JSON.`;
-
-    const axisDataLabel = isCrypto ? 'available-axis' : 'four-axis';
+        : `You are a senior equity analyst integrating ${wording.axes} analysis into a unified investment verdict. Analyse the ${axisDataLabel} data for ${symbol} (${companyName}) on the ${label} (${timeframe}) timeframe and respond with a JSON object matching the exact schema below. No markdown, no extra text — only valid JSON.`;
 
     const fundamentalBody = isCrypto
         ? 'This asset is a cryptocurrency and is not subject to corporate fundamental analysis. Keep fundamentalBulletsKo as an empty array.'
-        : fundamental !== null
-          ? formatFundamental(fundamental)
-          : '(No fundamental data)';
+        : withoutFundamental
+          ? 'The fundamental analysis axis does not apply to this instrument, so its absence is intentional and not missing data. Keep fundamentalBulletsKo as an empty array.'
+          : fundamental !== null
+            ? formatFundamental(fundamental)
+            : '(No fundamental data)';
     const fundamentalSection = `## Axis 2 — Fundamental Analysis\n${fundamentalBody}`;
 
     /**
@@ -758,15 +851,17 @@ export function buildOverallAnalysisPrompt(
         computeOverallScore(
             {
                 technical,
-                // Crypto has no corporate fundamentals; passing the value through keeps the
-                // abstention honest instead of manufacturing a neutral vote for it.
-                fundamental: isCrypto ? null : fundamental,
+                // Crypto and funds have no corporate fundamentals; passing `null` keeps the
+                // abstention honest instead of manufacturing a neutral vote for them.
+                fundamental:
+                    isCrypto || withoutFundamental ? null : fundamental,
                 news,
                 options: resolvedOptions,
                 financials: financials ?? null,
             },
             timeframe
-        )
+        ),
+        wording
     );
 
     // `stable` is empty: the Output Schema was the only part of this builder
@@ -865,7 +960,7 @@ ${axisScoreSection}${priorAnalysisBlock}${marketContextSection}
     "재무 스코어카드 요약 bullet 1 (${schemaLanguage})",
     "재무 스코어카드 요약 bullet 2 (${schemaLanguage})"
   ],${investorFlowsSchemaEntry}
-  "integratedConclusionKo": "네 축 종합 결론 (세 단락, 단락 사이는 빈 줄, ${schemaLanguage})",
+  "integratedConclusionKo": "${wording.conclusionExample} (세 단락, 단락 사이는 빈 줄, ${schemaLanguage})",
   "scenarios": [
     {
       "name": "bullish" | "neutral" | "bearish",
@@ -882,21 +977,21 @@ ${localizedFieldDirective(locale)}
 - scenarios must include all three entries: bullish, neutral, bearish — in any order.
 - technicalBulletsKo: provide 2–4 bullets.
 - newsBulletsKo: provide 2–4 bullets when news analysis is present; leave the array empty when the news axis indicates no coverage was available.
-- fundamentalBulletsKo: provide 2–4 bullets for equity assets; leave the array empty for crypto assets (no corporate fundamentals apply).
+- fundamentalBulletsKo: ${wording.bulletsRule}
 - optionsBulletsKo: provide 2–4 bullets when options data is present; leave the array empty when the options axis indicates it was not included.
 - financialsBulletsKo: provide 2–4 bullets when the financials scorecard is present; leave the array empty when the scorecard section indicates no data.${investorFlowsRules}
-- riskFactorsKo: list 3–5 key risk factors combining all available axes (technical, fundamental, news, options, and financials).
-- integratedConclusionKo: synthesise all available axes (technical, fundamental, news, plus options and financials when present) into a cohesive directional verdict appropriate for the ${timeframe} timeframe context described above.
+- riskFactorsKo: list 3–5 key risk factors combining all available axes (${wording.riskAxes}).
+- integratedConclusionKo: synthesise all available axes (${wording.conclusionAxes}, plus options and financials when present) into a cohesive directional verdict appropriate for the ${timeframe} timeframe context described above.
 - integratedConclusionKo is exactly three short paragraphs separated by one blank line (\\n\\n inside the JSON string), in this order: (1) the verdict; (2) where the axes agree and where they conflict; (3) what would change the verdict. Write no headings, labels or numbering in them, and never merge or add a paragraph: the screen puts a fixed heading above each.
-- In integratedConclusionKo, attribute each claim to its source axis (e.g. "기술적 분석에 따르면…", "펀더멘털 분석에서는…", "뉴스 분석에서는…", "옵션 시장에서는…", "재무제표 분석에서는…") so the reader can see which axis each point came from. This reduces blending and hallucination.
+- In integratedConclusionKo, attribute each claim to its source axis (e.g. "기술적 분석에 따르면…", ${wording.attributionExample}"뉴스 분석에서는…", "옵션 시장에서는…", "재무제표 분석에서는…") so the reader can see which axis each point came from. This reduces blending and hallucination.
 - When axes genuinely conflict, preserve the conflict explicitly rather than averaging it into a single smoothed verdict.
 - Computed figures in the axis sections (distances from the snapshot price, the composite, scorecard grades) must be quoted as given, never recomputed. In prose you may do simple arithmetic from numbers that appear in this prompt when no computed figure covers it; keep percentages to one decimal place. Scenario price ranges still come only from provided levels and targets.
 - The composite in ## Axis Weighting is arithmetic that has already been done. Do not recompute it, restate it as a different number, or convert it into a buy/sell call. If integratedConclusionKo leans against it, name the axis you are overriding and the reason — a conclusion that silently contradicts the weighting is the failure this section exists to catch.
 
 ## Few-Shot — conflict preservation + axis attribution
 For integratedConclusionKo, when the technical axis is bearish but the news axis turns positive, do NOT smooth them into a vague "중립" verdict. Instead, attribute and preserve the tension:
-BAD: "기술적 분석과 뉴스, 펀더멘털을 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)
-GOOD (the second paragraph): "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 펀더멘털 분석의 약세 신호와 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요."`;
+BAD: "${wording.badExample} 종합하면 방향성이 불확실해 중립적으로 판단돼요." (smooths away the conflict; no axis attribution)
+GOOD (the second paragraph): "기술적 분석에 따르면 200 저항에 막혀 단기 하락 압력이 우세해요. 다만 뉴스 분석에서는 호재가 유입되며 ${wording.goodExample} 상충하고 있고, 재무제표 분석에서는 현금창출력이 견조해 하방을 일부 지지하므로, 200 돌파 여부가 확인되기 전까지는 방향이 엇갈린 구간으로 판단해요."`;
 
     return { stable, dynamic };
 }

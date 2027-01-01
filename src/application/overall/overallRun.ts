@@ -1,4 +1,8 @@
 import { fetchBarsWithIndicators } from '@/application/market/barsApi';
+import type {
+    FundamentalSkip,
+    RunOverallAnalysisOptions,
+} from '@/application/overall/types';
 import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import { aggregateBarsToWeekly } from '@/domain/analysis/aggregateBarsToWeekly';
 import { normalizeOverallAnalysisResponse } from '@/domain/analysis/normalizeOverall';
@@ -80,6 +84,7 @@ export interface AssembleOverallRunInput {
     readonly financialsScorecard: FinancialsScorecard | undefined;
     readonly investorFlowsScorecard: InvestorFlowsScorecard | null | undefined;
     readonly assetClass: AssetClass | undefined;
+    readonly skipFundamental: boolean | undefined;
     readonly locale: AnalysisLocale | undefined;
     readonly currency: CurrencyCode | undefined;
     readonly krxTickTable: KrxTickTable | undefined;
@@ -104,6 +109,44 @@ export function overallResponseSchema(
     return hasInvestorFlows
         ? OVERALL_WITH_INVESTOR_FLOWS_RESPONSE_SCHEMA
         : OVERALL_RESPONSE_SCHEMA;
+}
+
+/**
+ * @internal The skipped result of the fundamental axis, or `null` when the axis runs. Crypto is
+ * decided first, so a crypto run reads the same with and without `skipFundamental`.
+ */
+export function resolveFundamentalSkip({
+    assetClass,
+    skipFundamental,
+}: Pick<
+    RunOverallAnalysisOptions,
+    'assetClass' | 'skipFundamental'
+>): FundamentalSkip | null {
+    if (assetClass === 'crypto') {
+        return {
+            status: 'no_fundamental_crypto',
+            code: 'no_fundamental_crypto',
+            error: 'Crypto asset: fundamental axis skipped',
+        };
+    }
+    if (skipFundamental === true) {
+        return {
+            status: 'no_fundamental_not_applicable',
+            code: 'no_fundamental_not_applicable',
+            error: 'The fundamental axis does not apply to this instrument',
+        };
+    }
+    return null;
+}
+
+/** @internal Whether the option, and not the asset class, skips the fundamental axis. */
+export function isFundamentalNotApplicable(
+    options: Pick<RunOverallAnalysisOptions, 'assetClass' | 'skipFundamental'>
+): boolean {
+    return (
+        resolveFundamentalSkip(options)?.code ===
+        'no_fundamental_not_applicable'
+    );
 }
 
 /** @internal Narrows the caller's history and market context for one run. */
@@ -262,6 +305,7 @@ export async function assembleOverallRun(
     ]);
 
     const locale = input.locale ?? DEFAULT_ANALYSIS_LOCALE;
+    const withoutFundamental = isFundamentalNotApplicable(input);
     const { stable, dynamic } = buildOverallAnalysisPrompt(
         symbol,
         input.companyName,
@@ -280,13 +324,13 @@ export async function assembleOverallRun(
         input.currency,
         input.investorFlowsScorecard,
         input.krxTickTable,
-        input.marketContextBlock
+        input.marketContextBlock,
+        withoutFundamental
     );
     // Design C: `stable` is always '' for the overall builder (no skills catalog),
     // so system stays the base persona unchanged.
-    const system = stable
-        ? `${overallSystemPrompt(locale)}\n\n${stable}`
-        : overallSystemPrompt(locale);
+    const systemPrompt = overallSystemPrompt(locale, withoutFundamental);
+    const system = stable ? `${systemPrompt}\n\n${stable}` : systemPrompt;
     // 출력 언어를 **마지막 지시**로 한 번 더 못 박는다 — 유저 프롬프트의 필드
     // 설명은 언어를 `Korean`으로 적어 둔 곳이 많아 그것만으로는 뒤집히지 않는다.
     // 기본 로케일(ko)에서는 빈 문자열이라 프롬프트 바이트가 예전과 같다.
@@ -310,10 +354,17 @@ export async function assembleOverallRun(
  */
 export function completeOverallRun(
     rawResult: unknown,
-    { optionsOiStale }: { readonly optionsOiStale: boolean }
+    {
+        optionsOiStale,
+        fundamentalSkipped,
+    }: {
+        readonly optionsOiStale: boolean;
+        readonly fundamentalSkipped: boolean;
+    }
 ): OverallAnalysisResponse {
     const normalized = normalizeOverallAnalysisResponse(rawResult, {
         optionsOiStale,
+        fundamentalSkipped,
     });
     return { ...normalized, analyzedAt: new Date().toISOString() };
 }

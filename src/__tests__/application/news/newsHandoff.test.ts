@@ -189,7 +189,7 @@ describe('news handoff', () => {
 
     it('stores only what finishing needs: a change needs a new HANDOFF_STATE_VERSION', async () => {
         const stored = parseStored((await prepare()).state);
-        expect(stored).toMatchObject({ stateVersion: 2, kind: 'news' });
+        expect(stored).toMatchObject({ stateVersion: 3, kind: 'news' });
         expect(stored.completion).toEqual({
             citations: {
                 articles: [

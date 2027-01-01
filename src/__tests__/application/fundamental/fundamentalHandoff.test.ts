@@ -146,7 +146,7 @@ describe('fundamental handoff', () => {
 
     it('stores no completion data: adding any needs a new HANDOFF_STATE_VERSION', async () => {
         const stored = parseStored((await prepare()).state);
-        expect(stored).toMatchObject({ stateVersion: 2, kind: 'fundamental' });
+        expect(stored).toMatchObject({ stateVersion: 3, kind: 'fundamental' });
         expect(stored.completion).toEqual({});
     });
 
