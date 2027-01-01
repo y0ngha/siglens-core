@@ -177,7 +177,7 @@ describe('buildOverallAnalysisPrompt', () => {
             '1Day' as Timeframe
         );
         expect(prompt).toContain(
-            'Computed figures in the axis sections (distances from the snapshot price, the composite, scorecard grades) must be quoted as given, never recomputed.'
+            'Computed figures in the axis sections (distances from the snapshot price, scorecard grades) must be quoted as given, never recomputed.'
         );
         expect(prompt).toContain(
             'In prose you may do simple arithmetic from numbers that appear in this prompt'
@@ -1772,7 +1772,97 @@ describe('buildOverallAnalysisPrompt — axis weighting', () => {
         );
 
         expect(prompt).toContain('Do not recompute it');
-        expect(prompt).toContain('name the axis you are overriding');
+        expect(prompt).toContain('name the axis you weigh differently');
+    });
+
+    it.each(['ko', 'en', 'ja', 'zh'] as const)(
+        '%s: keeps the working figures out of the text and leaves the block as it was',
+        locale => {
+            const prompt = buildOverallAnalysisPrompt(
+                TEST_SYMBOL,
+                TEST_COMPANY_NAME,
+                MOCK_TECHNICAL,
+                MOCK_FUNDAMENTAL,
+                MOCK_NEWS,
+                '1Day' as Timeframe,
+                undefined,
+                null,
+                false,
+                null,
+                'equity',
+                locale
+            );
+
+            expect(prompt).toContain(
+                'if your conclusion leans the opposite way from the composite, name the axis you weigh differently and why, in plain words about the axes.'
+            );
+            expect(prompt).toContain(
+                'The composite, the per-axis reads and the weights of this section are working figures for your own check and are not part of the answer: no output field states them or refers to them. When your conclusion agrees with the check, say nothing about the check and describe what the axes show together.'
+            );
+            expect(prompt).toContain(
+                'Do not recompute it or convert it into a buy/sell call, and keep it out of the answer as that section says. If integratedConclusionKo leans against it, name the axis you weigh differently and the reason, in plain words about the axes'
+            );
+            // No example phrase to narrate, and no other line asks for the figure.
+            expect(prompt).not.toMatch(/가중 합산|weighted score/);
+            expect(prompt).not.toMatch(/composite[^\n]*must be quoted/);
+            expect(prompt).toContain(
+                '- technical: 25.0 (weight 8) — trend bearish'
+            );
+            expect(prompt).toMatch(
+                /Composite \(weighted average of the reporting axes\): \d+\.\d \/ 100, where 50 is neutral\./
+            );
+        }
+    );
+
+    it('keeps a figure of another section quotable when this section repeats it', () => {
+        const axis = {
+            score: 72,
+            grade: 'B' as const,
+            signals: [],
+            metrics: [],
+        };
+        const scorecard: FinancialsScorecard = {
+            growth: axis,
+            quality: axis,
+            solvency: axis,
+            cash: axis,
+            composite: {
+                score: 72,
+                grade: 'B',
+                summaryKo: '고른 편',
+                strongestAxis: 'growth',
+                weakestAxis: 'cash',
+            },
+        };
+        const build = (investorFlows?: null): string =>
+            buildOverallAnalysisPrompt(
+                TEST_SYMBOL,
+                TEST_COMPANY_NAME,
+                MOCK_TECHNICAL,
+                MOCK_FUNDAMENTAL,
+                MOCK_NEWS,
+                '1Day' as Timeframe,
+                undefined,
+                null,
+                false,
+                scorecard,
+                'equity',
+                'ko',
+                undefined,
+                undefined,
+                'USD',
+                investorFlows
+            );
+        const carveOut = (flows: string): string =>
+            `That covers the figures of this section only. A figure printed in another section (the scorecard grade and score, a distance from the snapshot price${flows}) is still quoted from that section as given, also when this section repeats the same number.`;
+
+        const prompt = build();
+        expect(prompt).toContain('종합: B (72/100)');
+        expect(prompt).toContain('- financials: 72.0 (weight ');
+        expect(prompt).toContain(carveOut(''));
+        expect(prompt).not.toContain('without referring to');
+        // The investor-flows scores are named only when that section is there.
+        expect(build(null)).toContain(carveOut(', an investor-flows score'));
     });
 
     it('does not turn the composite into a trade signal', () => {

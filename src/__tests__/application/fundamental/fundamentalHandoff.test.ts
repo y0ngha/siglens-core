@@ -102,6 +102,16 @@ describe('fundamental handoff', () => {
         vi.useRealTimers();
     });
 
+    it('ja: prints amounts in Japanese units and exempts them from the $1.2B rule', async () => {
+        const handoff = await prepare({ ...OPTIONS, locale: 'ja' });
+        expect(handoff.prompt).toContain('- Market Cap: 3兆ドル\n');
+        // The reminder and the system contract would otherwise ask for $1.2B.
+        const exempt =
+            'with one of the units 兆, 億, 万, or with a currency name (ドル, ';
+        expect(handoff.system).toContain(exempt);
+        expect(handoff.prompt).toContain(exempt);
+    });
+
     it('hands out the messages runFundamentalAnalysis sends and finishes the reply the same way', async () => {
         const run = await runFundamentalAnalysis({
             ...OPTIONS,

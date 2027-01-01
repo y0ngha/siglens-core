@@ -239,6 +239,13 @@ the U.S. sentence stays byte-identical. Statement amounts are a second currency:
 the filer's `reportedCurrency` (an ADR files in its home currency — TSM in TWD) and stay
 unlabelled when it is unknown.
 
+Large money amounts print in the output language's units (`formatLocalizedAmount` in
+`analysis/localizedAmount.ts`: `1,451억 달러`, `1,451億ドル`, `1451亿美元`), because the model copies
+the printed shape and must not convert `145.1B` itself (DOM-11). English keeps
+`formatLargeAmount`. A prompt that prints them adds `localizedAmountRule`, and passes
+`'localized'` to `outputLanguageContract` (through its system prompt) and
+`outputLanguageReminder`, whose ja and zh text otherwise asks for `$1.2B`.
+
 ## Prompt Changes
 
 IDs are stable; cite them as `src/domain/CLAUDE.md#DOM-7`.
@@ -478,6 +485,14 @@ lands on a small discrete set, and no cutoff has been measured on that distribut
 Naming one would repeat the mistake of picking a boundary from intuition about a single
 axis instead of from the distribution it actually produces. The prompt says as much to the
 model, and a test holds the wording.
+
+The composite, the axis scores and the weights are for the model's own check and stay out of its
+text: no screen shows them. A conclusion that leans the other way names the axis it weighs
+differently, in words. DOM-9 prefers removing an internal-only signal over forbidding its mention.
+These figures stay because they are the model's check of its own synthesis, and taking them out
+would need the verdict behaviour to be measured again; the prompt turns off only the narration. The
+restriction covers the `## Axis Weighting` figures only; a scorecard or investor-flows score is
+still quoted from its own section.
 
 Congress is **not** an axis here and was not added. A 30–45 day disclosure lag cannot
 answer a 30-minute question, but on a daily chart the data may still carry information, so

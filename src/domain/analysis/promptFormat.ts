@@ -483,6 +483,44 @@ const LARGE_AMOUNT_SCALES = [
     { divisor: 1, suffix: '', dp: 0 },
 ] as const;
 
+type LargeAmountScale = (typeof LARGE_AMOUNT_SCALES)[number];
+
+/** `n` at `scale`, rounded to the scale's decimals. */
+const scaledAmountText = (n: number, scale: LargeAmountScale): string =>
+    formatNullableNumber(n / scale.divisor, scale.dp);
+
+/** The scale a finite amount is printed at: one larger when rounding reaches it. */
+function largeAmountScale(n: number): LargeAmountScale {
+    const index = LARGE_AMOUNT_SCALES.findIndex(s => Math.abs(n) >= s.divisor);
+    // Below one unit (including 0) nothing matches; render it unscaled.
+    const scale =
+        LARGE_AMOUNT_SCALES[index] ??
+        LARGE_AMOUNT_SCALES[LARGE_AMOUNT_SCALES.length - 1];
+    const larger = LARGE_AMOUNT_SCALES[index - 1];
+    const rounded = Math.abs(Number(scaledAmountText(n, scale)));
+    return larger !== undefined && rounded >= larger.divisor / scale.divisor
+        ? larger
+        : scale;
+}
+
+/**
+ * @internal
+ * The amount {@link formatLargeAmount} prints, as a number: `n` rounded to the compact form's
+ * precision (`145_123_000_000` gives `145_100_000_000`), or `null` when it prints `'N/A'`.
+ */
+export function compactAmountValue(
+    n: number | null | undefined
+): number | null {
+    if (n == null || !Number.isFinite(n)) return null;
+    const scale = largeAmountScale(n);
+    const steps = 10 ** scale.dp;
+    // Whole steps first: `145.1 * 1e9` is not exact in binary, `1451 * 1e8` is.
+    return (
+        Math.round(Number(scaledAmountText(n, scale)) * steps) *
+        (scale.divisor / steps)
+    );
+}
+
 /**
  * @internal
  * A large money amount scaled to T/B/M, suffixed with its currency when one is known, or
@@ -497,6 +535,9 @@ const LARGE_AMOUNT_SCALES = [
  * filer's reporting currency, which for an ADR is not the listing's (TSM reports in TWD).
  * Omit it when that currency is unknown — an unlabelled amount is honest, a wrong label is
  * a 30× error.
+ *
+ * A prompt whose output is localized prose prints amounts with `formatLocalizedAmount`
+ * (`localizedAmount.ts`), which returns this form for English only.
  */
 export function formatLargeAmount(
     n: number | null | undefined,
@@ -504,20 +545,8 @@ export function formatLargeAmount(
 ): string {
     if (n == null || !Number.isFinite(n)) return 'N/A';
     const unit = currency ? ` ${currency}` : '';
-    const render = (scale: (typeof LARGE_AMOUNT_SCALES)[number]): string =>
-        `${formatNullableNumber(n / scale.divisor, scale.dp)}${scale.suffix}${unit}`;
-    const index = LARGE_AMOUNT_SCALES.findIndex(s => Math.abs(n) >= s.divisor);
-    // Below one unit (including 0) nothing matches; render it unscaled.
-    const scale =
-        LARGE_AMOUNT_SCALES[index] ??
-        LARGE_AMOUNT_SCALES[LARGE_AMOUNT_SCALES.length - 1];
-    const larger = LARGE_AMOUNT_SCALES[index - 1];
-    const rounded = Math.abs(
-        Number(formatNullableNumber(n / scale.divisor, scale.dp))
-    );
-    return larger !== undefined && rounded >= larger.divisor / scale.divisor
-        ? render(larger)
-        : render(scale);
+    const scale = largeAmountScale(n);
+    return `${scaledAmountText(n, scale)}${scale.suffix}${unit}`;
 }
 
 /**

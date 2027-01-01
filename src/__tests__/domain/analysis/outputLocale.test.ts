@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatLocalizedAmount } from '@/domain/analysis/localizedAmount';
 import {
     ANALYSIS_LOCALES,
     isValidAnalysisLocale,
@@ -12,6 +13,10 @@ import {
 import {
     aiSystemPrompt,
     AI_SYSTEM_PROMPT,
+    financialsSystemPrompt,
+    fundamentalSystemPrompt,
+    newsSystemPrompt,
+    overallSystemPrompt,
 } from '@/domain/analysis/systemPrompt';
 
 describe('출력 로케일', () => {
@@ -112,6 +117,83 @@ describe('출력 로케일', () => {
             }
         }
     );
+
+    describe('프롬프트가 금액을 출력 언어의 단위로 찍을 때 (localized)', () => {
+        it.each(['ko', 'en'] as const)(
+            '%s: 계약과 리마인더의 바이트가 그대로다',
+            locale => {
+                expect(outputLanguageContract(locale, 'localized')).toBe(
+                    outputLanguageContract(locale)
+                );
+                expect(outputLanguageReminder(locale, 'localized')).toBe(
+                    outputLanguageReminder(locale)
+                );
+            }
+        );
+
+        it.each([
+            [
+                'ja',
+                'printed with one of the units 兆, 億, 万, or with a currency name (ドル, ウォン, 円, 人民元, ユーロ, 台湾ドル, 香港ドル, ポンド), exactly as printed',
+            ],
+            [
+                'zh',
+                'printed with one of the units 万亿, 亿, 万, or with a currency name (美元, 韩元, 日元, 元人民币, 欧元, 新台币, 港元, 英镑), exactly as printed',
+            ],
+        ] as const)(
+            '%s: $1.2B 규칙에서 그 언어로 찍은 금액을 뺀다',
+            (locale, exempt) => {
+                expect(outputLanguageContract(locale, 'localized')).toBe(
+                    outputLanguageContract(locale).replace(
+                        'write large amounts as $1.2B',
+                        () =>
+                            `copy an amount that is ${exempt}, and write any other large amount as $1.2B`
+                    )
+                );
+                expect(outputLanguageReminder(locale, 'localized')).toBe(
+                    outputLanguageReminder(locale).replace(
+                        'large amounts as $1.2B',
+                        () =>
+                            `an amount ${exempt}, any other large amount as $1.2B`
+                    )
+                );
+                expect(outputLanguageContract(locale)).toContain(
+                    'write large amounts as $1.2B'
+                );
+                expect(outputLanguageReminder(locale)).toContain(
+                    'large amounts as $1.2B'
+                );
+            }
+        );
+
+        it.each(['ja', 'zh'] as const)(
+            '%s: 단위가 붙지 않는 작은 금액도 예외가 가리키는 통화 이름을 달고 있다',
+            locale => {
+                const names =
+                    /with a currency name \(([^)]+)\)/
+                        .exec(outputLanguageContract(locale, 'localized'))?.[1]
+                        .split(', ') ?? [];
+                for (const currency of ['USD', 'KRW', 'JPY', 'TWD']) {
+                    const printed = formatLocalizedAmount(
+                        12_345,
+                        currency,
+                        locale
+                    );
+                    expect(names).toContain(printed.replace(/^[\d,]+/, ''));
+                }
+            }
+        );
+
+        it('금액을 찍거나 인용하는 네 분석의 시스템 프롬프트만 예외를 싣는다', () => {
+            const exempt = 'with one of the units 兆, 億, 万';
+            expect(fundamentalSystemPrompt('ja')).toContain(exempt);
+            expect(financialsSystemPrompt('ja')).toContain(exempt);
+            expect(overallSystemPrompt('ja')).toContain(exempt);
+            expect(newsSystemPrompt('ja', 'localized')).toContain(exempt);
+            expect(newsSystemPrompt('ja')).not.toContain(exempt);
+            expect(aiSystemPrompt('ja')).not.toContain(exempt);
+        });
+    });
 
     /** 언어마다 기본 문체가 달라 지정하지 않으면 호출마다 문체가 흔들린다. */
     it.each(ANALYSIS_LOCALES)('%s: 공손 층위를 지정한다', locale => {

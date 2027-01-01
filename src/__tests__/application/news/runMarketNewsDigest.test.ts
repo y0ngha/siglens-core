@@ -15,6 +15,7 @@ vi.mock('@/domain/analysis/marketNewsDigestPrompt', async importOriginal => {
 });
 
 import { gatedSkillCapForTier } from '@/domain/analysis/skillTierCap';
+import { newsSystemPrompt } from '@/domain/analysis/systemPrompt';
 import { buildMarketNewsDigestPrompt } from '@/domain/analysis/marketNewsDigestPrompt';
 import { runMarketNewsDigest } from '@/application/news/runMarketNewsDigest';
 import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
@@ -316,6 +317,33 @@ describe('runMarketNewsDigest', () => {
                 );
             }
         );
+    });
+
+    describe('금액 표기 규칙', () => {
+        it.each(['ja', 'zh'] as const)(
+            '%s: 금액을 직접 찍지 않으므로 시스템 프롬프트와 리마인더가 $1.2B 규칙을 그대로 쓴다',
+            async locale => {
+                await runMarketNewsDigest({ ...baseArgs(), locale });
+                const [sent] = mockCallAnalysisAi.mock.calls.at(-1) ?? [];
+                expect(sent.system).toContain(newsSystemPrompt(locale));
+                expect(sent.system).toContain(
+                    '; write large amounts as $1.2B.'
+                );
+                expect(sent.prompt).toContain('; large amounts as $1.2B;');
+                expect(sent.system).not.toContain('with one of the units');
+                expect(sent.prompt).not.toContain('with one of the units');
+            }
+        );
+
+        it('스킬 블록이 비어도 시스템 프롬프트는 $1.2B 규칙을 그대로 쓴다', async () => {
+            vi.mocked(buildMarketNewsDigestPrompt).mockReturnValueOnce({
+                stable: '',
+                dynamic: 'mock-dynamic',
+            });
+            await runMarketNewsDigest({ ...baseArgs(), locale: 'ja' });
+            const [sent] = mockCallAnalysisAi.mock.calls.at(-1) ?? [];
+            expect(sent.system).toBe(newsSystemPrompt('ja'));
+        });
     });
 
     describe('모델 해석', () => {

@@ -673,14 +673,14 @@ describe('Korean prose style template versions (p37 bump set)', () => {
         expect(MACRO_BRIEFING_PROMPT_TEMPLATE_VERSION).toBe('p7');
         expect(ECONOMIC_EVENT_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(MARKET_NEWS_DIGEST_PROMPT_TEMPLATE_VERSION).toBe('p11');
-        // The technical version (p44, causes of the "Not measurable" sentences) and the financials version (p13,
-        // net cash counts short-term investments) have moved on since, and so have the two news versions
-        // (p14 / p11, summary instead of body); the other eight families still carry their
-        // p37-set versions.
-        expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f8');
-        expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p14');
-        expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p14');
-        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p13');
+        // Moved on since: the technical version (p44, causes of the "Not measurable" sentences), the
+        // digest (p11, summary instead of body), fundamental (f9), financials (p14) and news (p15),
+        // whose amounts print in the output language's units, and overall (p15, the composite stays
+        // out of the text). The other families still carry their p37-set versions.
+        expect(FUNDAMENTAL_PROMPT_TEMPLATE_VERSION).toBe('f9');
+        expect(OVERALL_PROMPT_TEMPLATE_VERSION).toBe('p15');
+        expect(NEWS_PROMPT_TEMPLATE_VERSION).toBe('p15');
+        expect(FINANCIALS_PROMPT_TEMPLATE_VERSION).toBe('p14');
         expect(CONGRESS_PROMPT_TEMPLATE_VERSION).toBe('p6');
         expect(INVESTOR_FLOWS_PROMPT_TEMPLATE_VERSION).toBe('p8');
         expect(OPTIONS_PROMPT_TEMPLATE_VERSION).toBe('p6');
@@ -689,7 +689,7 @@ describe('Korean prose style template versions (p37 bump set)', () => {
     it('financials and options keys carry the bumped version', () => {
         expect(
             buildFinancialsCacheKey('AAPL', 'gemini-3.5-flash-lite', 'annual')
-        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p13');
+        ).toBe('v1:analysis:financials:AAPL:annual:gemini-3.5-flash-lite:p14');
         expect(
             buildOptionsCacheKey(
                 'AAPL',
@@ -1136,7 +1136,7 @@ describe('reasoning 토글이 캐시 키에 반영될 때', () => {
             );
         // Written out: the key released before the option existed.
         const released =
-            'v1:analysis:overall:peek:AAPL:1Day:gemini-4-hydrogen:p14';
+            'v1:analysis:overall:peek:AAPL:1Day:gemini-4-hydrogen:p15';
         expect(key()).toBe(released);
         expect(key(false)).toBe(released);
         expect(key(true)).toBe(`${released}:fundamental=skip`);
