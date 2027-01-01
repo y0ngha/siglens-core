@@ -178,7 +178,7 @@ describe('investor flows handoff', () => {
         const { state, scorecard } = await prepare();
         const stored = parseStored(state);
         expect(stored).toMatchObject({
-            stateVersion: 2,
+            stateVersion: 3,
             kind: 'investorFlows',
         });
         expect(Object.keys(stored.completion)).toEqual(['scorecard']);

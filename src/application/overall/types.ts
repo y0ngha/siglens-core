@@ -497,6 +497,36 @@ export interface OverallDependencyInputs {
     assetClass?: AssetClass;
 
     /**
+     * Skips the fundamental axis. Set it for instruments that have no company
+     * fundamentals (funds such as ETFs and ETNs); the consumer decides which
+     * symbols those are, core never derives it from `instrumentKind` or
+     * `technical.instrument`. The axis then makes no provider call and no model
+     * call, and the overall prompt says it does not apply to this instrument
+     * instead of reporting missing data.
+     *
+     * Independent of `assetClass`, and it does not touch the technical, news or
+     * options axes. A `'crypto'` run already skips the axis and is unchanged by
+     * this option.
+     *
+     * Cache: the input hash covers the fundamental result, which is `null` here,
+     * so the overall key differs from the one a run with that axis uses; the
+     * peek pointer, which holds no hash, adds `:fundamental=skip`. Omitted or
+     * `false`, the calls, the prompt and both keys are the same as before.
+     *
+     * The run and the peek (`peekOverallAnalysisCache`) of one symbol must pass
+     * the same value. With the option on the run only, the peek never sees the
+     * fund result: it returns an older company-style result, fundamental bullets
+     * included, until that entry's TTL ends, and `null` after that (or when there
+     * is none). For crypto the peek must pass `assetClass: 'crypto'` as well:
+     * the run adds no segment, and a peek with the option alone reads the fund
+     * pointer.
+     *
+     * The result's `fundamentalBulletsKo` is always empty, as for crypto.
+     * Defaults to `false`.
+     */
+    skipFundamental?: boolean;
+
+    /**
      * Company or fund framing, forwarded to the news axis after the per-axis
      * `news` options, so this top-level value always wins. It is part of the
      * news cache key (`'fund'` only), so an overall run and a standalone
@@ -538,9 +568,10 @@ export interface OverallDependencyInputs {
  * `optionsSnapshot` or `runOptionsAnalysis` returned `no_chains_error`).
  * Non-null payloads carry the full options analysis to feed into the prompt.
  *
- * `fundamental` is `null` when the asset class is `'crypto'` — the fundamental
- * axis is intentionally not submitted for crypto instruments (no FMP company
- * profile exists). The prompt builder treats `null` as "no fundamentals"
+ * `fundamental` is `null` when the asset class is `'crypto'` or the caller set
+ * `skipFundamental` — the fundamental axis is intentionally not submitted for
+ * crypto instruments (no FMP company profile exists) nor for instruments it
+ * does not apply to (funds). The prompt builder treats `null` as "no fundamentals"
  * rather than a missing-data error, matching the same null-means-skipped
  * convention already used by the options axis.
  */
@@ -549,7 +580,7 @@ export interface DependencyStateCached {
     technical: AnalysisResponse;
     /**
      * `null` when the fundamental axis was gracefully skipped (e.g. for
-     * `assetClass: 'crypto'`). Non-null for equity instruments.
+     * `assetClass: 'crypto'` or `skipFundamental: true`). Non-null otherwise.
      */
     fundamental: FundamentalAnalysisResponse | null;
     news: NewsAnalysisResponse;
@@ -632,7 +663,7 @@ export type DependencyState =
     | DependencyStateMissNoTrigger;
 
 // ─────────────────────────────────────────
-// Crypto-skip sentinel types
+// Fundamental-skip sentinel types
 // ─────────────────────────────────────────
 
 /**
@@ -650,6 +681,22 @@ export interface FundamentalCryptoSkip {
     code: 'no_fundamental_crypto';
     error: string;
 }
+
+/**
+ * @internal
+ * Sentinel for a fundamental axis skipped with `skipFundamental`: it does not
+ * apply to the instrument (a fund). Same shape as {@link FundamentalCryptoSkip},
+ * with its own literal so the two reasons stay apart.
+ */
+export interface FundamentalNotApplicableSkip {
+    status: 'no_fundamental_not_applicable';
+    code: 'no_fundamental_not_applicable';
+    error: string;
+}
+
+/** @internal Every reason the fundamental axis is skipped on purpose. */
+export type FundamentalSkip =
+    FundamentalCryptoSkip | FundamentalNotApplicableSkip;
 
 // ─────────────────────────────────────────
 // Submit
@@ -925,6 +972,7 @@ export interface OverallHandoffOptions extends Pick<
     | 'currency'
     | 'krxTickTable'
     | 'assetClass'
+    | 'skipFundamental'
     | 'priorAnalyses'
     | 'marketContext'
     | 'financialsScorecard'
@@ -941,7 +989,10 @@ export interface OverallHandoffOptions extends Pick<
     optionsOiStale?: boolean;
     /** The technical analysis, unfiltered (`AnalysisHandoffDone.unfilteredResult` or `runAnalysis`'s). */
     technical: AnalysisResponse;
-    /** The fundamental analysis, or `null` when the axis is absent (crypto). */
+    /**
+     * The fundamental analysis, or `null` when the axis is absent: crypto, or a fund (pass
+     * `skipFundamental: true` with it). With `skipFundamental` a non-null value is not read.
+     */
     fundamental: FundamentalAnalysisResponse | null;
     /** The news analysis, or `null` when there is no news. */
     news: NewsAnalysisResponse | null;

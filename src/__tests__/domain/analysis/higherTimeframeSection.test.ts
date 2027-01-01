@@ -344,6 +344,8 @@ describe('formatHigherTimeframeBlock', () => {
 });
 
 describe('formatMarketBackdropBlock', () => {
+    const NO_TREND =
+        'trend not measurable (the rule needs enough benchmark history, a positive ATR(14) and a positive close)';
     const backdrop = (
         over: Partial<MarketBackdropReading> = {}
     ): MarketBackdropReading => ({
@@ -388,8 +390,41 @@ describe('formatMarketBackdropBlock', () => {
             backdrop({ trend: null, closeVsMa200Pct: null }),
             'AAPL'
         );
-        expect(lines[1]).toBe(
-            'S&P 500 (SPY): trend not measurable (too little benchmark history).'
+        expect(lines[1]).toBe(`S&P 500 (SPY): ${NO_TREND}.`);
+    });
+
+    it.each([
+        ['too few bars', () => weekdayBars(30, closeAt)],
+        [
+            'enough bars without a positive ATR',
+            () =>
+                weekdayBars(250, () => 100).map(bar => ({
+                    ...bar,
+                    open: 100,
+                    high: 100,
+                    low: 100,
+                })),
+        ],
+        [
+            'enough bars without a usable last close',
+            () =>
+                weekdayBars(250, closeAt).map((bar, i) =>
+                    i === 249 ? { ...bar, close: 0 } : bar
+                ),
+        ],
+    ])('names what the trend rule needs, not a cause: %s', (_name, make) => {
+        const bars = make();
+        const benchmark = { bars, indicators: calculateIndicators(bars) };
+        const lines = formatMarketBackdropBlock(
+            computeMarketBackdrop({
+                label: 'S&P 500 (SPY)',
+                symbolDaily: bars,
+                benchmark,
+            }),
+            'AAPL'
+        );
+        expect(lines[1].split(';')[0].replace(/\.$/, '')).toBe(
+            `S&P 500 (SPY): ${NO_TREND}`
         );
     });
 

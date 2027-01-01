@@ -56,12 +56,21 @@ ${analysisSystemBase(locale)}`;
  */
 export const AI_SYSTEM_PROMPT = aiSystemPrompt(DEFAULT_ANALYSIS_LOCALE);
 
-/** @internal System instruction for the multi-axis overall-analysis LLM call. */
+/**
+ * @internal System instruction for the multi-axis overall-analysis LLM call.
+ *
+ * `withoutFundamental` drops the fundamental axis from the signals for an instrument it does
+ * not apply to (a fund); the default keeps the text every other run gets.
+ */
 export function overallSystemPrompt(
-    locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE
+    locale: AnalysisLocale = DEFAULT_ANALYSIS_LOCALE,
+    withoutFundamental: boolean = false
 ): string {
+    const axes = withoutFundamental
+        ? 'technical, news, and options'
+        : 'technical, fundamental, news, and options';
     return `You are a senior investment analyst.
-Your job is to synthesize technical, fundamental, news, and options signals into one coherent view. When the signals genuinely conflict, preserve and explain the conflict rather than averaging it into a vague middle.
+Your job is to synthesize ${axes} signals into one coherent view. When the signals genuinely conflict, preserve and explain the conflict rather than averaging it into a vague middle.
 
 ${analysisSystemBase(locale)}`;
 }

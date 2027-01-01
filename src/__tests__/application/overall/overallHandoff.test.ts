@@ -143,6 +143,7 @@ async function run_(input: OverallHandoffOptions) {
         currency: input.currency,
         krxTickTable: input.krxTickTable,
         assetClass: input.assetClass,
+        skipFundamental: input.skipFundamental,
         priorAnalyses: input.priorAnalyses,
         marketContext: input.marketContext,
         financialsScorecard: input.financialsScorecard,
@@ -271,6 +272,29 @@ describe('overall handoff', () => {
         }
     );
 
+    it.each([null, fundamental])(
+        'with skipFundamental hands out the prompt runOverallAnalysis sends for a fund (fundamental: %o)',
+        async given => {
+            const input: OverallHandoffOptions = {
+                ...OPTIONS,
+                fundamental: given,
+                skipFundamental: true,
+            };
+            await run_(input);
+            expect(runFundamentalAnalysis).not.toHaveBeenCalled();
+            const [sent] = mockCallAnalysisAi.mock.calls.at(-1) ?? [];
+            const { prompt, system } = await prepare(input);
+            expect(prompt).toBe(sent.prompt);
+            expect(system).toBe(sent.system);
+            expect(system).toContain(
+                'synthesize technical, news, and options signals'
+            );
+            expect(prompt).toContain(
+                'The fundamental analysis axis does not apply to this instrument'
+            );
+        }
+    );
+
     it('runs none of the axes and calls no model', async () => {
         await prepare();
         expect(runAnalysisForOverall).not.toHaveBeenCalled();
@@ -306,12 +330,40 @@ describe('overall handoff', () => {
 
     it('stores only what finishing needs: a change needs a new HANDOFF_STATE_VERSION', async () => {
         const stored = parseStored((await prepare()).state);
-        expect(stored).toMatchObject({ stateVersion: 2, kind: 'overall' });
+        expect(stored).toMatchObject({ stateVersion: 3, kind: 'overall' });
         expect(stored.completion).toEqual({
             optionsOiStale: false,
             hasInvestorFlows: false,
+            fundamentalSkipped: false,
         });
     });
+
+    it.each([
+        ['a company', {}, ['매출이 늘어요.']],
+        ['a fund', { skipFundamental: true }, []],
+        ['a crypto asset', { assetClass: 'crypto' as const }, []],
+    ])(
+        'finishes the fundamental bullets of %s as runOverallAnalysis does',
+        async (_name, override, expected) => {
+            const reply = JSON.stringify({
+                ...REPLY,
+                fundamentalBulletsKo: ['매출이 늘어요.'],
+            });
+            mockCallAnalysisAi.mockResolvedValue(reply);
+            const input = { ...OPTIONS, ...override };
+            const generated = await run_(input);
+            const { state } = await prepare(input);
+            const completed = completeAnalysisHandoff(state, reply);
+            expect(generated).toMatchObject({
+                status: 'done',
+                result: { fundamentalBulletsKo: expected },
+            });
+            expect(completed).toMatchObject({
+                status: 'done',
+                result: { fundamentalBulletsKo: expected },
+            });
+        }
+    );
 
     it('checks the reply against the schema the prompt was made with', async () => {
         const { state, responseSchema } = await prepare({
@@ -348,7 +400,11 @@ describe('overall handoff', () => {
         });
         const stored = parseStored(state);
         // Each case is refused by one check only.
-        for (const key of ['optionsOiStale', 'hasInvestorFlows']) {
+        for (const key of [
+            'optionsOiStale',
+            'hasInvestorFlows',
+            'fundamentalSkipped',
+        ]) {
             expect(
                 completeAnalysisHandoff(
                     JSON.stringify({

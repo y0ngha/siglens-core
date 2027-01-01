@@ -15,6 +15,7 @@ import {
     completeOverallRun,
     narrowOverallInputs,
     overallResponseSchema,
+    resolveFundamentalSkip,
 } from '@/application/overall/overallRun';
 import type {
     OverallHandoffDone,
@@ -76,6 +77,7 @@ export async function prepareOverallHandoff(
         financialsScorecard: options.financialsScorecard,
         investorFlowsScorecard: options.investorFlowsScorecard,
         assetClass: options.assetClass,
+        skipFundamental: options.skipFundamental,
         locale: options.locale,
         currency: options.currency,
         krxTickTable: options.krxTickTable,
@@ -89,6 +91,7 @@ export async function prepareOverallHandoff(
         state: serializeHandoffState('overall', {
             optionsOiStale,
             hasInvestorFlows: options.investorFlowsScorecard !== undefined,
+            fundamentalSkipped: resolveFundamentalSkip(options) !== null,
         }),
     };
 }
@@ -98,10 +101,11 @@ export function completeOverallHandoff(
     completion: Record<string, unknown>,
     answer: string
 ): OverallHandoffDone | HandoffAnswerRejected | HandoffStaleState {
-    const { optionsOiStale, hasInvestorFlows } = completion;
+    const { optionsOiStale, hasInvestorFlows, fundamentalSkipped } = completion;
     if (
         typeof optionsOiStale !== 'boolean' ||
-        typeof hasInvestorFlows !== 'boolean'
+        typeof hasInvestorFlows !== 'boolean' ||
+        typeof fundamentalSkipped !== 'boolean'
     ) {
         return staleHandoffState();
     }
@@ -109,7 +113,10 @@ export function completeOverallHandoff(
         answer,
         overallResponseSchema(hasInvestorFlows),
         value => {
-            const result = completeOverallRun(value, { optionsOiStale });
+            const result = completeOverallRun(value, {
+                optionsOiStale,
+                fundamentalSkipped,
+            });
             return hasModelText(
                 result.headlineKo,
                 ...result.scenarios.flatMap(scenario => [

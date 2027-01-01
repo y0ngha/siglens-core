@@ -1,3 +1,7 @@
+import {
+    isFundamentalNotApplicable,
+    resolveFundamentalSkip,
+} from '@/application/overall/overallRun';
 import { prepareAnalysisMarketContext } from '@/application/shared/prepareAnalysisMarketContext';
 import type { CacheOptions } from '@/application/types';
 import type { AnalysisMarketContext } from '@/domain/expectations/types';
@@ -36,8 +40,8 @@ function isEmptyOverall(result: OverallAnalysisResponse): boolean {
 }
 
 /**
- * Options of {@link peekOverallAnalysisCache}: the cache injection and the market context the
- * writer (`runOverallAnalysis`) was given.
+ * Options of {@link peekOverallAnalysisCache}: the cache injection and the writer's
+ * (`runOverallAnalysis`) inputs the pointer key carries.
  */
 export interface PeekOverallOptions extends CacheOptions {
     /**
@@ -56,6 +60,13 @@ export interface PeekOverallOptions extends CacheOptions {
     now?: Date;
     /** The writer's `assetClass`; omitted = `'equity'`. It decides which readings the block prints. */
     assetClass?: AssetClass;
+    /**
+     * The writer's `skipFundamental`. `true` reads the pointer of runs that skipped the
+     * fundamental axis (`:fundamental=skip`), omitted or `false` the one of runs that did not, so a
+     * fund is never served the company-style result written before it was classified (and the
+     * reverse). No effect with `assetClass: 'crypto'`, as in the run.
+     */
+    skipFundamental?: boolean;
 }
 
 /**
@@ -121,7 +132,7 @@ export interface PeekOverallOptions extends CacheOptions {
  *
  * @param cacheOptions - Optional {@link PeekOverallOptions}: `cache` injection (omitted → the Upstash
  *   cache from env, `null` → no cache; see {@link CacheOptions}), plus `marketContext` / `now` /
- *   `assetClass`, which must match the writer's so the peek key carries the same `:mctx=` digest.
+ *   `assetClass` / `skipFundamental`, which must match the writer's so the peek reads the same key.
  */
 export async function peekOverallAnalysisCache(
     symbol: string,
@@ -156,7 +167,8 @@ export async function peekOverallAnalysisCache(
         modelId,
         reasoning,
         locale,
-        marketContextFingerprint
+        marketContextFingerprint,
+        isFundamentalNotApplicable(cacheOptions ?? {})
     );
 
     const cached = await cache
@@ -171,7 +183,10 @@ export async function peekOverallAnalysisCache(
         // No optionsOiStale context: staleness is a function of the *current*
         // request's snapshot, which a content-free peek does not have. Surface
         // the field as undefined (omitted) rather than a stale boolean.
-        const result = normalizeOverallAnalysisResponse(cached);
+        const result = normalizeOverallAnalysisResponse(cached, {
+            fundamentalSkipped:
+                resolveFundamentalSkip(cacheOptions ?? {}) !== null,
+        });
         // Cache MISS semantics for poisoned entries: the normalizer never
         // returns null, so a corrupt/empty payload becomes a content-free
         // shape — treat that as a miss instead of serving an empty body.

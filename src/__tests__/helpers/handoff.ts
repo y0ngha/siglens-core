@@ -83,7 +83,7 @@ export function expectStaleStates(
         'not json',
         'null',
         '{}',
-        JSON.stringify({ ...stored, stateVersion: 1 }),
+        JSON.stringify({ ...stored, stateVersion: 2 }),
         JSON.stringify({ ...stored, promptVersion: 'older' }),
         JSON.stringify({ ...stored, kind: 'unknown' }),
         JSON.stringify({ ...stored, completion: undefined }),

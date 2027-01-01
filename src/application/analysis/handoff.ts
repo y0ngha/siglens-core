@@ -22,7 +22,7 @@ import {
  * post-processing that reads it, changes, so a state written before a deploy is refused
  * instead of being finished by code that expects another shape.
  */
-const HANDOFF_STATE_VERSION = 2;
+const HANDOFF_STATE_VERSION = 3;
 
 /**
  * Longest answer accepted. A full analysis is well under 30,000 characters; the bound only

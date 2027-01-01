@@ -12,6 +12,7 @@ import { runFundamentalAnalysis } from '@/application/fundamental/runFundamental
 import { runNewsAnalysis } from '@/application/news/runNewsAnalysis';
 import { runOptionsAnalysis } from '@/application/options/runOptionsAnalysis';
 import type {
+    FundamentalSkip,
     RunOverallAnalysisOptions,
     RunOverallAnalysisResult,
     SubmitOverallAnalysisApiKeyRequiredError,
@@ -20,7 +21,9 @@ import {
     assembleOverallRun,
     completeOverallRun,
     isEmptyOverallAnalysis,
+    isFundamentalNotApplicable,
     narrowOverallInputs,
+    resolveFundamentalSkip,
 } from '@/application/overall/overallRun';
 import {
     buildUsageLimitError,
@@ -273,12 +276,7 @@ export async function runOverallAnalysis(
           };
 
     type FundamentalRunResult =
-        | Awaited<ReturnType<typeof runFundamentalAnalysis>>
-        | {
-              status: 'no_fundamental_crypto';
-              code: 'no_fundamental_crypto';
-              error: string;
-          };
+        Awaited<ReturnType<typeof runFundamentalAnalysis>> | FundamentalSkip;
 
     // Options axis: skip gracefully when no snapshot or crypto
     const optionsRun: Promise<OptionsRunResult> =
@@ -313,30 +311,28 @@ export async function runOverallAnalysis(
                         : 'No usable future expiration in snapshot',
               });
 
-    // Fundamental axis: skip gracefully for crypto
-    const fundamentalRun: Promise<FundamentalRunResult> = isCrypto
-        ? Promise.resolve({
-              status: 'no_fundamental_crypto' as const,
-              code: 'no_fundamental_crypto' as const,
-              error: 'Crypto asset: fundamental axis skipped',
-          })
-        : runFundamentalAnalysis({
-              symbol,
-              modelId,
-              dataProvider: fundamentalProvider,
-              tier: topLevelTier ?? DEFAULT_TIER,
-              userApiKey: topLevelUserApiKey,
-              reasoning,
-              locale: options.locale,
-              currency: options.currency,
-              ...withoutUsage(options.fundamental),
-              skipEnqueueIfMiss: topLevelSkipEnqueueIfMiss,
-              force: effectiveAxisForce,
-              signal,
-              providerFallback: options.providerFallback,
-              keyPolicy: options.keyPolicy,
-              cache,
-          });
+    // Fundamental axis: skip gracefully for crypto and for instruments it does not apply to
+    const fundamentalSkip = resolveFundamentalSkip(options);
+    const fundamentalRun: Promise<FundamentalRunResult> =
+        fundamentalSkip !== null
+            ? Promise.resolve(fundamentalSkip)
+            : runFundamentalAnalysis({
+                  symbol,
+                  modelId,
+                  dataProvider: fundamentalProvider,
+                  tier: topLevelTier ?? DEFAULT_TIER,
+                  userApiKey: topLevelUserApiKey,
+                  reasoning,
+                  locale: options.locale,
+                  currency: options.currency,
+                  ...withoutUsage(options.fundamental),
+                  skipEnqueueIfMiss: topLevelSkipEnqueueIfMiss,
+                  force: effectiveAxisForce,
+                  signal,
+                  providerFallback: options.providerFallback,
+                  keyPolicy: options.keyPolicy,
+                  cache,
+              });
 
     const [technicalResult, fundamentalResult, newsResult, optionsResult] =
         await Promise.all([
@@ -501,7 +497,8 @@ export async function runOverallAnalysis(
     }
 
     // ── 6. Extract axis payloads ──
-    // At this point all axes are in { cached | done | no_chains_error | no_fundamental_crypto }
+    // At this point all axes are in { cached | done | no_chains_error | no_fundamental_crypto |
+    // no_fundamental_not_applicable } (news: or no_news)
     const technicalData = technicalResult.result as AnalysisResponse;
     const fundamentalData: FundamentalAnalysisResponse | null =
         fundamentalResult.status === 'cached' ||
@@ -583,6 +580,7 @@ export async function runOverallAnalysis(
             if (cached !== null) {
                 const result = normalizeOverallAnalysisResponse(cached, {
                     optionsOiStale: options.optionsOiStale,
+                    fundamentalSkipped: fundamentalSkip !== null,
                 });
                 await recordAnalysisUsageSafely(usage, modelId, occurredAt);
                 return { status: 'cached', result };
@@ -622,6 +620,7 @@ export async function runOverallAnalysis(
             financialsScorecard: options.financialsScorecard,
             investorFlowsScorecard: options.investorFlowsScorecard,
             assetClass,
+            skipFundamental: options.skipFundamental,
             locale: options.locale,
             currency: options.currency,
             krxTickTable: options.krxTickTable,
@@ -681,7 +680,10 @@ export async function runOverallAnalysis(
     );
 
     // ── 11. Normalize and cache ──
-    const result = completeOverallRun(JSON.parse(raw), { optionsOiStale });
+    const result = completeOverallRun(JSON.parse(raw), {
+        optionsOiStale,
+        fundamentalSkipped: fundamentalSkip !== null,
+    });
 
     if (isEmptyOverallAnalysis(result)) {
         console.warn('[RunOverallAnalysis] Empty overall analysis', { symbol });
@@ -701,7 +703,8 @@ export async function runOverallAnalysis(
             modelId,
             reasoning,
             options.locale,
-            marketContextFingerprint
+            marketContextFingerprint,
+            isFundamentalNotApplicable(options)
         );
         cache
             .set(peekKey, result, OVERALL_CACHE_TTL_SECONDS)

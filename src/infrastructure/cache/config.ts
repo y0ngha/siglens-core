@@ -378,6 +378,16 @@ function marketContextKeySuffix(fingerprint?: string): string {
 }
 
 /**
+ * Peek-pointer segment for an overall run that skipped the fundamental axis by option
+ * (`skipFundamental`, a fund). The pointer holds no input hash, so without it a result written
+ * before the consumer classified the symbol as a fund would be served as the fund's. Empty
+ * otherwise, crypto included, so those keys are the ones written before the option existed.
+ */
+function skipFundamentalKeySuffix(skipFundamental?: boolean): string {
+    return skipFundamental ? ':fundamental=skip' : '';
+}
+
+/**
  * @internal
  * The latest session boundary at or before `now` — the instant the previous
  * session's analyses stopped being "current". Mirrors the expiry boundary
@@ -1499,9 +1509,18 @@ export const BRIEFING_MODEL_ID = 'deepseek-v4.1-flash' as const;
  * analysis goes cold once (and the overall keys that read it): deploy outside U.S. and Korean
  * market hours, as for any technical bump.
  *
+ * `p44` — the "not measurable" sentences name only a cause the code knows (2027-01-01).
+ * `### Stop & Target Spacing` and `### Indicator Agreement` say that bars are missing only when
+ * the chart holds too few of them; otherwise they say what the block needs (a positive ATR, a
+ * usable last close). In `### Market Backdrop` a benchmark without a trend states what the trend
+ * rule needs instead of blaming a short history. Only a chart with such an unmeasurable block
+ * prints different text. No calculation, rule or response shape changes. Every exact and peek key
+ * of the technical analysis goes cold once (and the overall keys that read it): deploy outside
+ * U.S. and Korean market hours, as for any technical bump.
+ *
  * @internal
  */
-export const PROMPT_TEMPLATE_VERSION = 'p43' as const;
+export const PROMPT_TEMPLATE_VERSION = 'p44' as const;
 
 /**
  * @internal Redis key for the technical-analysis **peek pointer** — the latest
@@ -2791,6 +2810,11 @@ export function buildNewsCacheKey(
  * with a loss (see {@link FINANCIALS_PROMPT_TEMPLATE_VERSION} `p12`): a bump here would have
  * emptied the overall cache of every symbol for a change that touches only those companies.
  *
+ * `skipFundamental` (a fund has no fundamental axis) adds its own wording without a bump for the
+ * same reason: a prompt built without the option keeps its bytes, and with it the hashed
+ * fundamental result is `null`, which an equity run without the option never has. The peek
+ * pointer holds no hash, so it carries `:fundamental=skip` instead.
+ *
  * @internal
  */
 export const OVERALL_PROMPT_TEMPLATE_VERSION = 'p14' as const;
@@ -3068,6 +3092,9 @@ export function buildIndicatorTranslationCacheKey(nameHash: string): string {
  *   or nothing to print) adds nothing, so those keys are the ones written before the option existed.
  *   It keeps a context-free reader from being served a context-bearing generation (and the
  *   reverse), the same reason the technical pointer carries it.
+ * @param skipFundamental - Whether the run skipped the fundamental axis by option (never for
+ *   crypto, which skips it anyway). `true` adds `:fundamental=skip` before `:mctx=`;
+ *   `false`/`undefined` add nothing.
  * @returns The content-free peek cache key.
  */
 export function buildOverallPeekCacheKey(
@@ -3076,9 +3103,10 @@ export function buildOverallPeekCacheKey(
     modelId: string,
     reasoning?: boolean,
     locale?: AnalysisLocale,
-    marketContextFingerprint?: string
+    marketContextFingerprint?: string,
+    skipFundamental?: boolean
 ): string {
-    return `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:peek:${symbol}:${timeframe}:${modelId}:${OVERALL_PROMPT_TEMPLATE_VERSION}${reasoningKeySuffix(reasoning)}${localeKeySuffix(locale)}${marketContextKeySuffix(marketContextFingerprint)}`;
+    return `${CACHE_KEY_SCHEMA_VERSION}:analysis:overall:peek:${symbol}:${timeframe}:${modelId}:${OVERALL_PROMPT_TEMPLATE_VERSION}${reasoningKeySuffix(reasoning)}${localeKeySuffix(locale)}${skipFundamentalKeySuffix(skipFundamental)}${marketContextKeySuffix(marketContextFingerprint)}`;
 }
 
 /**

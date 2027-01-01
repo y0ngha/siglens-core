@@ -208,7 +208,9 @@ export function formatMarketBackdropBlock(
               } its ${BACKDROP_MA_PERIOD}-day average`;
     const trendLine = `${label}: trend ${
         trend === null
-            ? 'not measurable (too little benchmark history)'
+            ? // The reading holds no bar count, so this names what the rule needs, not a cause. No
+              // bare number either: a figure here could be read as an index price.
+              `not measurable (the rule needs enough benchmark history, a positive ATR(${ATR_DEFAULT_PERIOD}) and a positive close)`
             : `${trend} (same rule as the chart trend above)`
     }${average}.`;
     return [

@@ -95,10 +95,26 @@ const NO_TARGET_LEVEL =
     'none — no resistance level in the data lies that far above; a plan with no target that far above its zone is read as no setup, so say in exit that the first target has no level beyond one ATR instead of using a closer one';
 
 /**
+ * Why the spacing is not measured. Too few bars is a cause this code knows; with enough bars
+ * the sentence names what the block needs and not which part was missing (DOM-12).
+ */
+const spacingNotMeasurable = (barCount: number): string => {
+    const tooFewBars = barCount <= ATR_DEFAULT_PERIOD;
+    const need = tooFewBars
+        ? `ATR(${ATR_DEFAULT_PERIOD}) needs more than ${ATR_DEFAULT_PERIOD} bars and received ${barCount}`
+        : `the spacing needs a positive ATR(${ATR_DEFAULT_PERIOD}) and a usable last close, and at least one of them is unavailable here`;
+    const consequence = tooFewBars
+        ? 'Code cannot check the spacing without an ATR.'
+        : 'Code cannot check the spacing here.';
+    return `Not measurable: ${need}. Keep the stop below a support that lies clearly beyond the entry zone and the first target beyond the nearest resistance; do not anchor either on an at-price level. ${consequence}`;
+};
+
+/**
  * @internal
  *
- * Render the spacing block, or an explicit "not measurable" block when ATR cannot be
- * computed. Never vanishes silently: Step 2 of the action rules points at this block.
+ * Render the spacing block, or an explicit "not measurable" block when there is no positive
+ * ATR or no usable last close. Never vanishes silently: Step 2 of the action rules points at
+ * this block.
  */
 export function formatStopTargetSpacing(
     reference: MarketReference,
@@ -109,10 +125,7 @@ export function formatStopTargetSpacing(
     const atr = calculateATR(bars, ATR_DEFAULT_PERIOD).at(-1) ?? null;
     const close = bars.at(-1)?.close;
     if (atr === null || !(atr > 0) || close === undefined || !(close > 0)) {
-        return [
-            SPACING_HEADER,
-            `Not measurable: ATR(${ATR_DEFAULT_PERIOD}) needs more than ${ATR_DEFAULT_PERIOD} bars and received ${bars.length}. Keep the stop below a support that lies clearly beyond the entry zone and the first target beyond the nearest resistance; do not anchor either on an at-price level. Code cannot check the spacing without an ATR.`,
-        ];
+        return [SPACING_HEADER, spacingNotMeasurable(bars.length)];
     }
 
     const supports = printedSupportLevels(reference, quoting);

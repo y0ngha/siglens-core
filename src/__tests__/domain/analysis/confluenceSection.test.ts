@@ -590,6 +590,55 @@ describe('formatDeterministicMetricsSection', () => {
         expect(out).not.toMatch(/Agreeing indicator groups/);
     });
 
+    describe('names the bar count only when bars are the cause', () => {
+        const tallyLine = (barSeries: readonly Bar[]): string | undefined => {
+            const lines = formatDeterministicMetricsSection(
+                barSeries,
+                '30Min',
+                reference()
+            ).split('\n');
+            return lines[
+                lines.indexOf(
+                    '### Indicator Agreement (computed, 30Min bars)'
+                ) + 1
+            ];
+        };
+
+        it('at the minimum: too few bars', () => {
+            expect(tallyLine(bars(120))).toBe(
+                'Not measurable: the check needs more than 120 bars and received 120. This is an absence of measurement, not an absence of agreement — judge the indicators yourself for this chart.'
+            );
+        });
+
+        it.each([0, Number.NaN])(
+            'with enough bars and a last close of %d: the close',
+            close => {
+                const series = bars(160);
+                expect(
+                    tallyLine([
+                        ...series.slice(0, -1),
+                        { ...series[159], close },
+                    ])
+                ).toBe(
+                    'Not measurable: the check needs a usable last close, and it is unavailable here. This is an absence of measurement, not an absence of agreement — judge the indicators yourself for this chart.'
+                );
+            }
+        );
+
+        it('enough bars without a positive ATR are still measured', () => {
+            const still = bars(160, 100, 0).map(bar => ({
+                ...bar,
+                high: bar.close,
+                low: bar.close,
+            }));
+            expect(tallyLine(still)).not.toContain('Not measurable');
+        });
+
+        it('one bar above the minimum is measured', () => {
+            expect(tallyLine(bars(121))).not.toContain('Not measurable');
+        });
+    });
+
     it('skips levels the reference builder flagged at price', () => {
         const flagged: MarketReference = {
             short: horizon(

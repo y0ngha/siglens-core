@@ -11,11 +11,16 @@ vi.mock('@/application/usage');
 vi.mock('@/application/fundamental/runFundamentalAnalysis');
 vi.mock('@/application/options/runOptionsAnalysis');
 
-import { peekOverallAnalysisCache } from '@/application/overall/peekOverallAnalysisCache';
+import {
+    peekOverallAnalysisCache,
+    type PeekOverallOptions,
+} from '@/application/overall/peekOverallAnalysisCache';
+import { resolveFundamentalSkip } from '@/application/overall/overallRun';
 import { runOverallAnalysis } from '@/application/overall/runOverallAnalysis';
 import type { CacheProvider } from '@/domain/ports/cache';
 import { CRYPTO_SESSION } from '@/domain/session';
 import { makeKrSession } from '../../helpers/krSession';
+import { createInMemoryCache, minimalProvider } from './fixtures';
 import { callAnalysisAi } from '@/application/analysis/callAnalysisAi';
 import { createCacheProvider } from '@/infrastructure/cache/redis';
 import { runAnalysisForOverall } from '@/application/market/runAnalysis';
@@ -1627,6 +1632,350 @@ describe('runOverallAnalysis', () => {
             const secondKey = mockCacheGet.mock.calls[0]![0] as string;
 
             expect(secondKey).not.toBe(firstKey);
+        });
+    });
+
+    describe('skipFundamental', () => {
+        const NOT_APPLICABLE_LINE =
+            'The fundamental analysis axis does not apply to this instrument, so its absence is intentional and not missing data. Keep fundamentalBulletsKo as an empty array.';
+        const CRYPTO_LINE =
+            'This asset is a cryptocurrency and is not subject to corporate fundamental analysis. Keep fundamentalBulletsKo as an empty array.';
+        const fundOptions = (): RunOverallAnalysisOptions => ({
+            ...equityOptions(),
+            optionsSnapshot: futureOptionsSnapshot,
+            skipFundamental: true,
+        });
+        /** What a run read from the cache and sent to the model. */
+        const observe = async (options: RunOverallAnalysisOptions) => {
+            mockCacheGet.mockClear();
+            mockCallAnalysisAi.mockClear();
+            const result = await runOverallAnalysis(options);
+            expect(result.status).toBe('done');
+            return {
+                key: mockCacheGet.mock.calls[0]![0] as string,
+                prompt: (
+                    mockCallAnalysisAi.mock.calls[0]![0] as { prompt: string }
+                ).prompt,
+            };
+        };
+
+        it.each([
+            [
+                { assetClass: 'equity' as const, skipFundamental: true },
+                {
+                    status: 'no_fundamental_not_applicable',
+                    code: 'no_fundamental_not_applicable',
+                    error: 'The fundamental axis does not apply to this instrument',
+                },
+            ],
+            [
+                { skipFundamental: true },
+                {
+                    status: 'no_fundamental_not_applicable',
+                    code: 'no_fundamental_not_applicable',
+                    error: 'The fundamental axis does not apply to this instrument',
+                },
+            ],
+            [
+                { assetClass: 'crypto' as const, skipFundamental: true },
+                {
+                    status: 'no_fundamental_crypto',
+                    code: 'no_fundamental_crypto',
+                    error: 'Crypto asset: fundamental axis skipped',
+                },
+            ],
+            [
+                { assetClass: 'crypto' as const },
+                {
+                    status: 'no_fundamental_crypto',
+                    code: 'no_fundamental_crypto',
+                    error: 'Crypto asset: fundamental axis skipped',
+                },
+            ],
+            [{ assetClass: 'equity' as const, skipFundamental: false }, null],
+            [{}, null],
+        ])('%o resolves the fundamental axis to %o', (input, expected) => {
+            expect(resolveFundamentalSkip(input)).toEqual(expected);
+        });
+
+        it('calls no fundamental provider or model, and runs the other three axes as before', async () => {
+            const provider = { getProfile: vi.fn(), getKeyMetricsTtm: vi.fn() };
+            const options = {
+                ...fundOptions(),
+                fundamentalProvider:
+                    provider as unknown as FundamentalDataProvider,
+            };
+            await observe({ ...options, skipFundamental: undefined });
+            expect(mockRunFundamentalAnalysis).toHaveBeenCalledTimes(1);
+            const axisMocks = [
+                mockRunAnalysisForOverall,
+                mockRunNewsAnalysis,
+                mockRunOptionsAnalysis,
+            ];
+            const before = axisMocks.map(mock => mock.mock.calls[0]);
+            [mockRunFundamentalAnalysis, ...axisMocks].forEach(mock =>
+                mock.mockClear()
+            );
+
+            await observe(options);
+
+            expect(mockRunFundamentalAnalysis).not.toHaveBeenCalled();
+            expect(provider.getProfile).not.toHaveBeenCalled();
+            expect(provider.getKeyMetricsTtm).not.toHaveBeenCalled();
+            // The overall call itself is the only model call this layer makes.
+            expect(mockCallAnalysisAi).toHaveBeenCalledTimes(1);
+            axisMocks.forEach((mock, i) => {
+                expect(mock).toHaveBeenCalledTimes(1);
+                expect(mock.mock.calls[0]).toEqual(before[i]);
+            });
+        });
+
+        it('tells the overall model that the axis does not apply, without the crypto wording', async () => {
+            const { prompt } = await observe(fundOptions());
+            const lines = prompt.split('\n');
+            expect(
+                lines[lines.indexOf('## Axis 2 — Fundamental Analysis') + 1]
+            ).toBe(NOT_APPLICABLE_LINE);
+            expect(prompt).not.toContain(CRYPTO_LINE);
+            expect(prompt).not.toContain('(No fundamental data)');
+            expect(prompt).toContain(mockOptionsResult.summary);
+        });
+
+        it('leaves a crypto run exactly as it was: the crypto line, the key and no axis call', async () => {
+            const without = await observe(baseOptions());
+            const withOption = await observe({
+                ...baseOptions(),
+                skipFundamental: true,
+            });
+            expect(withOption).toEqual(without);
+            expect(without.prompt).toContain(CRYPTO_LINE);
+            expect(mockRunFundamentalAnalysis).not.toHaveBeenCalled();
+        });
+
+        it('uses another overall key than a run that read the fundamental axis', async () => {
+            const company = await observe({
+                ...fundOptions(),
+                skipFundamental: undefined,
+            });
+            const fund = await observe(fundOptions());
+            expect(fund.key).not.toBe(company.key);
+        });
+
+        it('keeps the key and the prompt of a run without the option', async () => {
+            const omitted = await observe(equityOptions());
+            // Golden: sha256 of the input-hash JSON `{t, f, n, o}` of these fixtures, computed
+            // outside the code under test. An option leaking into the hash changes it.
+            expect(omitted.key).toBe(
+                'v1:analysis:overall:AAPL:1Day:deepseek-v4.1-flash:p14:15eeb53a2319a300'
+            );
+            expect(
+                await observe({ ...equityOptions(), skipFundamental: false })
+            ).toEqual(omitted);
+            expect(mockRunFundamentalAnalysis).toHaveBeenCalledTimes(2);
+        });
+
+        it('records one usage, as a run with four axes does', async () => {
+            const usage = makeUsage();
+            await observe({ ...fundOptions(), tier: 'member', usage });
+            expect(mockCheckAnalysisUsageAllowed).toHaveBeenCalledTimes(1);
+            expect(mockRecordAnalysisUsageSafely).toHaveBeenCalledTimes(1);
+        });
+
+        describe('with a real cache', () => {
+            const MODEL_BULLETS = ['매출이 늘어요.'];
+            const companyOptions = (
+                cache: CacheProvider
+            ): RunOverallAnalysisOptions => ({ ...equityOptions(), cache });
+            const fundWith = (
+                cache: CacheProvider
+            ): RunOverallAnalysisOptions => ({
+                ...fundOptions(),
+                optionsSnapshot: undefined,
+                cache,
+            });
+            /** `[status, fundamentalBulletsKo]` of a run that has a result, or its status alone. */
+            const outcome = async (options: RunOverallAnalysisOptions) => {
+                const result = await runOverallAnalysis(options);
+                return 'result' in result
+                    ? [result.status, result.result.fundamentalBulletsKo]
+                    : [result.status];
+            };
+
+            beforeEach(() => {
+                // A model that writes fundamental bullets whatever it was told.
+                mockCallAnalysisAi.mockResolvedValue(
+                    JSON.stringify({
+                        ...mockOverallResult,
+                        fundamentalBulletsKo: MODEL_BULLETS,
+                    })
+                );
+            });
+
+            it('keeps the company and the fund results of one symbol apart', async () => {
+                const cache = createInMemoryCache();
+                expect(await outcome(companyOptions(cache))).toEqual([
+                    'done',
+                    MODEL_BULLETS,
+                ]);
+                expect(await outcome(fundWith(cache))).toEqual(['done', []]);
+                expect(await outcome(fundWith(cache))).toEqual(['cached', []]);
+                expect(mockCallAnalysisAi).toHaveBeenCalledTimes(2);
+                expect(await outcome(companyOptions(cache))).toEqual([
+                    'cached',
+                    MODEL_BULLETS,
+                ]);
+                // Changed fundamentals move the company key only.
+                mockRunFundamentalAnalysis.mockResolvedValue({
+                    status: 'done',
+                    result: {
+                        ...mockFundamentalResult,
+                        overallConclusionKo: '다른 결론.',
+                    },
+                });
+                expect(await outcome(companyOptions(cache))).toEqual([
+                    'done',
+                    MODEL_BULLETS,
+                ]);
+                expect(await outcome(fundWith(cache))).toEqual(['cached', []]);
+            });
+
+            it('with skipEnqueueIfMiss ends without a trigger on an empty cache and reads a warm one', async () => {
+                const cache = createInMemoryCache();
+                const probe = { ...fundWith(cache), skipEnqueueIfMiss: true };
+                expect(await outcome(probe)).toEqual(['miss_no_trigger']);
+                expect(mockCallAnalysisAi).not.toHaveBeenCalled();
+                await runOverallAnalysis(fundWith(cache));
+                expect(await outcome(probe)).toEqual(['cached', []]);
+                expect(mockCallAnalysisAi).toHaveBeenCalledTimes(1);
+                expect(mockRunFundamentalAnalysis).not.toHaveBeenCalled();
+            });
+
+            it('with force refreshes the other axes and still skips the fundamental one', async () => {
+                const cache = createInMemoryCache();
+                expect(
+                    await outcome({ ...fundWith(cache), force: true })
+                ).toEqual(['done', []]);
+                expect(mockRunFundamentalAnalysis).not.toHaveBeenCalled();
+                expect(mockRunAnalysisForOverall.mock.calls[0]![3]).toBe(true);
+                expect(mockRunNewsAnalysis).toHaveBeenCalledWith(
+                    expect.objectContaining({ force: true })
+                );
+            });
+
+            it.each([
+                ['a fund', fundOptions, []],
+                ['a crypto asset', baseOptions, []],
+                ['a company', equityOptions, MODEL_BULLETS],
+            ])(
+                'a cached entry with bullets reads back right for %s',
+                async (_name, options, expected) => {
+                    mockCacheGet.mockResolvedValueOnce({
+                        ...mockOverallResult,
+                        fundamentalBulletsKo: MODEL_BULLETS,
+                    });
+                    expect(await outcome(options())).toEqual([
+                        'cached',
+                        expected,
+                    ]);
+                }
+            );
+
+            it('empties the bullets of a crypto run too', async () => {
+                expect(await outcome(baseOptions())).toEqual(['done', []]);
+            });
+
+            it('a failing fundamental provider fails a company run and not a fund run', async () => {
+                const actual = await vi.importActual<
+                    typeof import('@/application/fundamental/runFundamentalAnalysis')
+                >('@/application/fundamental/runFundamentalAnalysis');
+                mockRunFundamentalAnalysis.mockImplementation(
+                    actual.runFundamentalAnalysis
+                );
+                const errorLog = vi
+                    .spyOn(console, 'error')
+                    .mockImplementation(() => undefined);
+                const getProfile = vi.fn(async () => {
+                    throw new Error('provider down');
+                });
+                const fundamentalProvider = {
+                    ...minimalProvider,
+                    getProfile,
+                } as FundamentalDataProvider;
+                const cache = createInMemoryCache();
+
+                expect(
+                    await outcome({ ...fundWith(cache), fundamentalProvider })
+                ).toEqual(['done', []]);
+                expect(getProfile).not.toHaveBeenCalled();
+                expect(
+                    await runOverallAnalysis({
+                        ...companyOptions(cache),
+                        fundamentalProvider,
+                    })
+                ).toMatchObject({ status: 'error', axis: 'fundamental' });
+                expect(getProfile).toHaveBeenCalledTimes(1);
+                errorLog.mockRestore();
+            });
+
+            describe('peekOverallAnalysisCache', () => {
+                const peek = (
+                    cache: CacheProvider,
+                    options: Pick<
+                        PeekOverallOptions,
+                        'skipFundamental' | 'assetClass'
+                    >
+                ) =>
+                    peekOverallAnalysisCache(
+                        'AAPL',
+                        'Apple Inc.',
+                        '1Day',
+                        'deepseek-v4.1-flash',
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        { cache, ...options }
+                    );
+
+                it.each([
+                    [true, true, []],
+                    [undefined, undefined, MODEL_BULLETS],
+                    [undefined, false, MODEL_BULLETS],
+                    [true, undefined, null],
+                    [undefined, true, null],
+                ])(
+                    'run with skipFundamental %s, peek with %s',
+                    async (written, peeked, expected) => {
+                        const cache = createInMemoryCache();
+                        await runOverallAnalysis({
+                            ...companyOptions(cache),
+                            skipFundamental: written,
+                        });
+                        const result = await peek(cache, {
+                            skipFundamental: peeked,
+                        });
+                        expect(result?.fundamentalBulletsKo ?? null).toEqual(
+                            expected
+                        );
+                    }
+                );
+
+                it('ignores the option for crypto, on both sides', async () => {
+                    const cache = createInMemoryCache();
+                    await runOverallAnalysis({
+                        ...baseOptions(),
+                        skipFundamental: true,
+                        cache,
+                    });
+                    for (const skipFundamental of [undefined, true]) {
+                        const result = await peek(cache, {
+                            skipFundamental,
+                            assetClass: 'crypto',
+                        });
+                        expect(result?.fundamentalBulletsKo).toEqual([]);
+                    }
+                });
+            });
         });
     });
 

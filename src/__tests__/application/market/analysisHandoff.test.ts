@@ -520,7 +520,7 @@ describe('analysis handoff', () => {
               "patternGeometries",
               "postProcess",
             ],
-            "version": 2,
+            "version": 3,
           }
         `);
     });

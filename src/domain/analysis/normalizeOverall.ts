@@ -65,6 +65,11 @@ function normalizeScenario(item: unknown): OverallScenario | null {
 export interface NormalizeOverallContext {
     /** When `true`, sets `optionsOiStale: true` on the normalized response. */
     optionsOiStale?: boolean;
+    /**
+     * When `true`, the run skipped the fundamental axis (crypto, or a fund): bullets the model
+     * wrote for it anyway have no source, so `fundamentalBulletsKo` is emptied.
+     */
+    fundamentalSkipped?: boolean;
 }
 
 /**
@@ -78,7 +83,7 @@ export interface NormalizeOverallContext {
  * scenario names fall back to `"neutral"`. Every axis bullet array except
  * `technicalBulletsKo` legitimately may be empty, because the prompt itself
  * instructs the model to leave it empty when that axis reports no data —
- * `fundamentalBulletsKo` (crypto has no corporate fundamentals),
+ * `fundamentalBulletsKo` (crypto and funds have no corporate fundamentals),
  * `newsBulletsKo` (no news items in the analysis window),
  * `optionsBulletsKo` (axis skipped or no listed options) and
  * `financialsBulletsKo` (no scorecard). For those four the empty-array default
@@ -105,7 +110,9 @@ export function normalizeOverallAnalysisResponse(
     return {
         headlineKo: asString(o.headlineKo),
         technicalBulletsKo: normalizeStringArray(o.technicalBulletsKo),
-        fundamentalBulletsKo: normalizeStringArray(o.fundamentalBulletsKo),
+        fundamentalBulletsKo: context.fundamentalSkipped
+            ? []
+            : normalizeStringArray(o.fundamentalBulletsKo),
         newsBulletsKo: normalizeStringArray(o.newsBulletsKo),
         optionsBulletsKo: normalizeStringArray(o.optionsBulletsKo),
         financialsBulletsKo: normalizeStringArray(o.financialsBulletsKo),

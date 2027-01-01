@@ -675,6 +675,18 @@ export interface IntraBarContext {
     readonly sessionBlock: readonly string[];
 }
 
+/**
+ * Why there is no tally. `evaluateConfluence` returns `null` for two reasons only: too few bars,
+ * or a last close that is not a finite positive number.
+ */
+const confluenceNotMeasurable = (barCount: number): string => {
+    const need =
+        barCount <= CONFLUENCE_MIN_BARS
+            ? `more than ${CONFLUENCE_MIN_BARS} bars and received ${barCount}`
+            : 'a usable last close, and it is unavailable here';
+    return `Not measurable: the check needs ${need}. This is an absence of measurement, not an absence of agreement — judge the indicators yourself for this chart.`;
+};
+
 const TREND_HEADER = '### Trend (computed)';
 
 /**
@@ -778,7 +790,7 @@ export function formatDeterministicMetricsSection(
               )
             : [
                   `### Indicator Agreement (computed, ${timeframe} bars)`,
-                  `Not measurable: the check needs more than ${CONFLUENCE_MIN_BARS} bars and received ${bars.length}. This is an absence of measurement, not an absence of agreement — judge the indicators yourself for this chart.`,
+                  confluenceNotMeasurable(bars.length),
               ];
 
     const pullback = formatPullbackSection(

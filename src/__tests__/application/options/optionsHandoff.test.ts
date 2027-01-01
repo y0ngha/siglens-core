@@ -137,7 +137,7 @@ describe('options handoff', () => {
 
     it('stores only what finishing needs: a change needs a new HANDOFF_STATE_VERSION', async () => {
         const stored = parseStored((await prepare()).state);
-        expect(stored).toMatchObject({ stateVersion: 2, kind: 'options' });
+        expect(stored).toMatchObject({ stateVersion: 3, kind: 'options' });
         expect(stored.completion).toEqual({
             analyzedAt: '2026-12-22T15:00:00.000Z',
         });
