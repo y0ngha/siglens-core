@@ -1,5 +1,19 @@
 # Changelog
 
+# [3.29.0](https://github.com/y0ngha/siglens-core/compare/v3.28.1...v3.29.0) (2027-01-01)
+
+### Bug Fixes
+
+* 가격 통계가 휴장일을 데이터 누락으로 안내하지 않게 한다 ([#542](https://github.com/y0ngha/siglens-core/issues/542)) ([d02e2da](https://github.com/y0ngha/siglens-core/commit/d02e2da85df47f740610b59c5986cb3a611bf285))
+* 반격선 캔들의 종가 근접 판정을 ATR 기준으로 맞춘다 ([#539](https://github.com/y0ngha/siglens-core/issues/539)) ([e6f48d8](https://github.com/y0ngha/siglens-core/commit/e6f48d8f9e92c449978438751973204fe66b4765))
+* 재무 점수표의 순현금 판정이 단기투자자산을 세게 한다 ([#538](https://github.com/y0ngha/siglens-core/issues/538)) ([32f67e9](https://github.com/y0ngha/siglens-core/commit/32f67e9210525d5dd1a43b9a0bae164f60099e02))
+* 종합 분석의 기술 축이 단독 분석과 같은 캐시 키를 쓰게 한다 ([#540](https://github.com/y0ngha/siglens-core/issues/540)) ([800e7b3](https://github.com/y0ngha/siglens-core/commit/800e7b302c59ce60e214979278ef0219527033a5))
+
+### Features
+
+* 기술적 분석 프롬프트에 사이클 단계 전환 시점과 52주 범위 안의 위치를 찍는다 ([#541](https://github.com/y0ngha/siglens-core/issues/541)) ([5ae2680](https://github.com/y0ngha/siglens-core/commit/5ae26807699d71c9df1901ad64a0b921bbd3279e))
+* 에이전트 시간대 규칙을 공개하고 구간 통계에 날짜 지정을 더한다 ([#537](https://github.com/y0ngha/siglens-core/issues/537)) ([4f8145c](https://github.com/y0ngha/siglens-core/commit/4f8145c306953f9f7b6ed83376da1c7d26aec78e))
+
 ## [3.28.1](https://github.com/y0ngha/siglens-core/compare/v3.28.0...v3.28.1) (2026-12-31)
 
 ### Bug Fixes
